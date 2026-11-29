@@ -29,7 +29,8 @@ export const GET = withApiHandler(async (req: NextRequest) => {
 
   return NextResponse.json(data, {
     headers: {
-      "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300",
+      // Fresh posts must be visible immediately — no shared caching.
+      "Cache-Control": "no-store",
     },
   });
 });

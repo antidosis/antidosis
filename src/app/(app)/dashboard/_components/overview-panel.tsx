@@ -110,7 +110,7 @@ export function OverviewPanel({
       href: "/needs/new",
       icon: Plus,
       cls: "text-sun border-sun/20 bg-sun/[0.035]",
-      title: isBusiness ? "Post a task" : "Post a need",
+      title: "Post a need",
       sub: "Start an exchange",
     },
     {
@@ -301,7 +301,7 @@ export function OverviewPanel({
           ) : allNeeds.length === 0 ? (
             <EmptyState
               className="border-0 py-8"
-              title={isBusiness ? "No tasks yet" : "No needs yet"}
+              title="No needs yet"
               description="Your latest posts and their signals will appear here."
             />
           ) : (

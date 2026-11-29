@@ -38,7 +38,10 @@ export const GET = withCors(
 
     return NextResponse.json(profiles, {
       headers: {
-        "Cache-Control": "public, s-maxage=120, stale-while-revalidate=600",
+        // Member-generated listings must read fresh: a stale CDN hit hides
+        // profiles the moment they go live. Harvest protection lives in the
+        // rate limiter above, not in shared caching.
+        "Cache-Control": "no-store",
       },
     });
   })

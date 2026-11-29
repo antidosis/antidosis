@@ -70,10 +70,10 @@ describe("GET /api/v1/pros", () => {
     expect(call.where.AND[0].OR).toBeDefined();
   });
 
-  it("sets cache-control header", async () => {
+  it("is never shared-cached so fresh listings appear immediately", async () => {
     mockProfileFindMany.mockResolvedValue([]);
     const res = await GET(makeRequest("http://localhost/api/v1/pros"));
-    expect(res.headers.get("Cache-Control")).toContain("s-maxage=120");
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
   });
 
   it("filters to businesses when type=businesses", async () => {

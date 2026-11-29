@@ -52,7 +52,9 @@ export const GET = withCors(
 
     return NextResponse.json(listing, {
       headers: {
-        "Cache-Control": "public, s-maxage=120, stale-while-revalidate=600",
+        // Fresh on every read — a stale hit here shows "listing unavailable"
+        // right after a member goes live.
+        "Cache-Control": "no-store",
       },
     });
   })

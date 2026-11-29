@@ -67,15 +67,11 @@ export function NeedsPanel({
   if (needs.length === 0) {
     return (
       <EmptyState
-        title={isBusiness ? "No tasks posted" : "No needs posted"}
-        description={
-          isBusiness
-            ? "Post a task and pick from locals who express interest."
-            : "Post your first need to start exchanging. Views, watchers and interest will appear on the post here."
-        }
+        title="No needs posted"
+        description="Post your first need to start exchanging. Views, watchers and interest will appear on the post here."
         action={
           <Button asChild size="sm">
-            <Link href="/needs/new">{isBusiness ? "Post a task" : "Post a need"}</Link>
+            <Link href="/needs/new">Post a need</Link>
           </Button>
         }
       />

@@ -168,9 +168,7 @@ describe("GET /api/v1/needs", () => {
 
     const res = await GET(makeRequest("http://localhost/api/v1/needs"));
 
-    expect(res.headers.get("Cache-Control")).toBe(
-      "public, s-maxage=60, stale-while-revalidate=300"
-    );
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
   });
 
   it("includes x-request-id header", async () => {

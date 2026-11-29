@@ -10,10 +10,12 @@ import {
   Clock,
   ExternalLink,
   Loader2,
+  MessageSquare,
   Package,
   PackageOpen,
   Pencil,
   Plus,
+  ShieldAlert,
   Store,
   Trash2,
   Truck,
@@ -845,33 +847,54 @@ function SellingPanel() {
       {builder.status === "approved" && (
         <div className="vessel p-5 md:p-6">
           <h3 className="text-lg font-medium text-gold">How selling works</h3>
-          <ol className="mt-3 grid gap-3 text-sm leading-relaxed text-ash sm:grid-cols-2">
-            <li className="flex gap-2.5">
-              <span className="font-mono text-sun/70">1</span>
-              List your gear with price, delivery options and the payment methods you accept.
-            </li>
-            <li className="flex gap-2.5">
-              <span className="font-mono text-sun/70">2</span>
-              Buyers message you through Relay (it lands in your inbox and notifications) — agree
-              the final price, postage and payment details in chat.
-            </li>
-            <li className="flex gap-2.5">
-              <span className="font-mono text-sun/70">3</span>
-              The buyer pays <span className="text-parchment">you directly</span> — bank transfer,
-              PayID, cash on pickup or your own checkout link. Antidosis never processes the
-              payment, never holds funds, and takes no cut during the pilot.
-            </li>
-            <li className="flex gap-2.5">
-              <span className="font-mono text-sun/70">4</span>
-              Ship it or meet up, then keep your stock status current so buyers aren&apos;t chasing
-              sold items.
-            </li>
+          <ol className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              {
+                icon: Package,
+                title: "List your gear",
+                body: "Price, delivery options and the payment methods you accept.",
+              },
+              {
+                icon: MessageSquare,
+                title: "Chat in Relay",
+                body: "Buyers message you — agree price, postage and payment in chat. It lands in your inbox and notifications.",
+              },
+              {
+                icon: Banknote,
+                title: "Get paid directly",
+                body: "Bank transfer, PayID, cash on pickup or your own checkout link. Antidosis never processes payments, never holds funds — no cut during the pilot.",
+              },
+              {
+                icon: Truck,
+                title: "Ship & update stock",
+                body: "Ship it or meet up, then mark sold items so buyers aren't chasing ghosts.",
+              },
+            ].map((step, index) => (
+              <li
+                key={step.title}
+                className="relative rounded-lg border border-line/60 bg-inset/40 p-4"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-md border border-mercury/25 bg-mercury/[0.06]">
+                    <step.icon className="h-4 w-4 text-mercury" />
+                  </span>
+                  <span className="font-mono text-xs text-sun/70">
+                    {String(index + 1).padStart(2, "0")}
+                  </span>
+                </div>
+                <p className="mt-3 text-sm font-medium text-parchment">{step.title}</p>
+                <p className="mt-1 text-[13px] leading-relaxed text-ash">{step.body}</p>
+              </li>
+            ))}
           </ol>
-          <p className="mt-3 rounded-md border border-line/60 bg-inset/40 px-3 py-2 text-xs leading-relaxed text-ash/80">
-            Safety: keep negotiations in Relay so both sides stay protected, never share your
-            PayID/bank details publicly (chat only, once agreed), and report suspicious buyers from
-            their profile.
-          </p>
+          <div className="mt-4 flex gap-3 rounded-lg border border-sun/20 bg-sun/[0.03] px-4 py-3">
+            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-sun" />
+            <p className="text-xs leading-relaxed text-ash">
+              <span className="font-medium text-parchment">Stay safe:</span> keep negotiations in
+              Relay so both sides stay protected, share PayID/bank details in chat only (never
+              publicly), and report suspicious buyers from their profile.
+            </p>
+          </div>
         </div>
       )}
 

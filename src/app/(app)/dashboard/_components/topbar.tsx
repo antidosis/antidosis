@@ -54,7 +54,7 @@ export function Topbar({
       <Button asChild size="sm" className="hidden md:inline-flex">
         <Link href="/needs/new">
           <Plus className="h-4 w-4" />
-          {isBusiness ? "Post a task" : "Post a need"}
+          Post a need
         </Link>
       </Button>
 
