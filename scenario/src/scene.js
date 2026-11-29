@@ -536,19 +536,97 @@ const cameraKeys = [
   { t: 110, p: [55, 52, 67], q: [0, 1.4, -2] },
   { t: 120, p: [52, 48, 64], q: [0, 1.4, -2] },
 ];
-const camPos = new THREE.Vector3(), camTarget = new THREE.Vector3(), nextCamPos = new THREE.Vector3(), nextCamTarget = new THREE.Vector3();
-function cinematicCamera(t) {
+const nextCamPos = new THREE.Vector3(), nextCamTarget = new THREE.Vector3();
+function cinematicPose(t, outPos, outTarget) {
   let index = 0;
   while (index < cameraKeys.length - 2 && t > cameraKeys[index + 1].t) index++;
   const a = cameraKeys[index], b = cameraKeys[index + 1], u = smooth(t, a.t, b.t);
-  camPos.fromArray(a.p).lerp(nextCamPos.fromArray(b.p), u);
-  camTarget.fromArray(a.q).lerp(nextCamTarget.fromArray(b.q), u);
-  if (camera.aspect < 0.9) camPos.sub(camTarget).multiplyScalar(1.45).add(camTarget);
-  camera.position.copy(camPos); controls.target.copy(camTarget); camera.lookAt(camTarget);
+  outPos.fromArray(a.p).lerp(nextCamPos.fromArray(b.p), u);
+  outTarget.fromArray(a.q).lerp(nextCamTarget.fromArray(b.q), u);
+}
+
+// Story-follow camera: the POV travels with the active exchange instead of
+// only watching fixed wide keyframes — a drifting corridor orbit while a
+// request is matched, a low chase shot behind the traveller on the road,
+// and a rising wide shot as trust is banked. Blended against the keyframes
+// and exponentially damped so story changes glide rather than cut.
+const desiredPos = new THREE.Vector3(), desiredTarget = new THREE.Vector3();
+const followPos = new THREE.Vector3(), followTarget = new THREE.Vector3();
+const followA = new THREE.Vector3(), followB = new THREE.Vector3(), followMid = new THREE.Vector3(), followTan = new THREE.Vector3();
+const smoothPos = new THREE.Vector3(), smoothTarget = new THREE.Vector3();
+let followWeight = 0, cameraPrimed = false;
+
+function storyFollowPose(key, t, outPos, outTarget) {
+  const def = storyDefs[key], runtime = storyRuntime[key];
+  if (!def || !runtime) return false;
+  const state = storyState(key, t), times = timesFor(def, runtime);
+  if (state === 'journey') {
+    const u = clamp((t - times.journeyStart) / def.journeyDuration, 0, 1);
+    const vehicle = def.agent !== 'person';
+    const point = runtime.road.getPoint(u);
+    followTan.copy(runtime.road.getTangent(clamp(u, 0.001, 0.999))).normalize();
+    outTarget.copy(point).addScaledVector(followTan, vehicle ? 5.2 : 3.2);
+    outTarget.y += vehicle ? 1.7 : 1.15;
+    outPos.copy(point).addScaledVector(followTan, vehicle ? -10.5 : -7.5);
+    outPos.y += vehicle ? 6.2 : 4.5;
+    outPos.x += Math.sin(t * 0.42) * 0.7;
+    outPos.z += Math.cos(t * 0.34) * 0.7;
+    return true;
+  }
+  followA.copy(at(def.requester, 1)); followB.copy(at(def.responder, 1));
+  if (state === 'unmatched' || state === 'isolated') {
+    const angle = t * 0.1;
+    outTarget.copy(followA); outTarget.y = 1;
+    outPos.set(followA.x + Math.cos(angle) * 13, 8.5, followA.z + Math.sin(angle) * 13);
+    return true;
+  }
+  const wide = state === 'complete' || state === 'trust';
+  const corridor = state === 'request' || state === 'matching' || state === 'agreed'
+    || state === 'agreed-online' || state === 'agreed-offline';
+  if (!wide && !corridor) return false;
+  const dist = nodeDistance(def.requester, def.responder);
+  followMid.copy(followA).lerp(followB, state === 'request' ? 0.3 : 0.5);
+  const perpX = -(followB.z - followA.z), perpZ = followB.x - followA.x;
+  const perpLen = Math.hypot(perpX, perpZ) || 1;
+  const drift = t * (wide ? 0.045 : 0.07);
+  const cos = Math.cos(drift), sin = Math.sin(drift);
+  const offX = (perpX / perpLen) * cos - (perpZ / perpLen) * sin;
+  const offZ = (perpX / perpLen) * sin + (perpZ / perpLen) * cos;
+  const reach = wide ? dist * 0.75 + 13 : dist * 0.55 + 9;
+  outTarget.copy(followMid); outTarget.y = 1;
+  outPos.set(followMid.x + offX * reach, wide ? dist * 0.5 + 11 : dist * 0.32 + 7, followMid.z + offZ * reach);
+  return true;
+}
+
+function updateCamera(t, dt) {
+  cinematicPose(t, desiredPos, desiredTarget);
+  const key = manualStory || activeStoryAt(t);
+  const want = key && t < 108 && storyFollowPose(key, t, followPos, followTarget) ? 1 : 0;
+  followWeight += (want - followWeight) * (1 - Math.exp(-dt * (want > followWeight ? 1.5 : 1.1)));
+  if (followWeight > 0.001) {
+    desiredPos.lerp(followPos, followWeight);
+    desiredTarget.lerp(followTarget, followWeight);
+  }
+  if (camera.aspect < 0.9) desiredPos.sub(desiredTarget).multiplyScalar(1.45).add(desiredTarget);
+  if (paused || !cameraPrimed) {
+    smoothPos.copy(desiredPos); smoothTarget.copy(desiredTarget); cameraPrimed = true;
+  } else {
+    const glide = 1 - Math.exp(-dt * (followWeight > 0.4 ? 2.6 : 4.2));
+    smoothPos.lerp(desiredPos, glide); smoothTarget.lerp(desiredTarget, glide);
+  }
+  camera.position.copy(smoothPos); controls.target.copy(smoothTarget); camera.lookAt(smoothTarget);
+  // A gentle FOV widen during road journeys adds speed without motion blur.
+  const fovTarget = 42 + (key && storyState(key, t) === 'journey' ? 5 : 0) * followWeight;
+  if (Math.abs(camera.fov - fovTarget) > 0.02) {
+    camera.fov = paused ? fovTarget : camera.fov + (fovTarget - camera.fov) * (1 - Math.exp(-dt * 2.4));
+    camera.updateProjectionMatrix();
+  }
 }
 
 let simT = 0, paused = reducedMotion || captureMode, meshOn = true, explore = false;
-let activeChapter = '', manualStory = null, selectedDetail = 'care';
+let paceScale = 1, readingHold = 0, paceChapter = '';
+function resetPace() { paceScale = 1; readingHold = 0; paceChapter = ''; }
+let activeChapter = '', cardSeen = false, manualStory = null, selectedDetail = 'care';
 const layers = { radio: true, people: true, resources: true, trust: true, labels: true };
 const ui = Object.fromEntries([
   'opening', 'story-card', 'story-time', 'story-place', 'story-title', 'story-copy', 'exchange-pair',
@@ -589,6 +667,18 @@ function setStoryCard(key, t) {
   const chapter = `${key || 'coast'}|${state}|${meshOn}|${offlineRelay}|${storyRuntime[key]?.currentPath?.path.join(',')}`;
   if (chapter === activeChapter) return;
   activeChapter = chapter;
+  if (cardSeen && !captureMode && !reducedMotion) {
+    // Staggered rise on each beat change so the swap reads as a transition,
+    // not a teleport.
+    const kids = ui['story-card'].children;
+    for (let i = 0; i < kids.length; i++) {
+      kids[i].animate(
+        [{ opacity: 0, transform: 'translateY(7px)' }, { opacity: 1, transform: 'none' }],
+        { duration: 460, delay: i * 55, easing: 'cubic-bezier(.22,.8,.3,1)', fill: 'backwards' },
+      );
+    }
+  }
+  cardSeen = true;
   if (key) {
     const def = storyDefs[key];
     ui['story-time'].textContent = `${def.number} · ${def.category}`;
@@ -659,6 +749,7 @@ function updateUi(t, force = false) {
   const endingOpacity = smooth(t, 112, 115);
   ui.ending.style.opacity = endingOpacity;
   ui.ending.setAttribute('aria-hidden', endingOpacity < 0.5 ? 'true' : 'false');
+  ui['story-card'].classList.toggle('reading', readingHold > 0 && !paused);
 
   const storyKey = manualStory || activeStoryAt(t);
   if (storyKey) {
@@ -797,7 +888,7 @@ function updateRadioRoute(runtime, t, active) {
   }
 }
 
-function sample(inputT, forceUi = true) {
+function sample(inputT, forceUi = true, dt = 1 / 60) {
   const t = ((inputT % DURATION) + DURATION) % DURATION;
   const stormAmount = smooth(t, 7, 14) * (1 - smooth(t, 102, 118));
   const internetAmount = 1 - smooth(t, 11, 17);
@@ -879,7 +970,8 @@ function sample(inputT, forceUi = true) {
   trustLayer.visible = layers.trust;
   world.radio.visible = layers.radio;
   labelObjects.forEach(label => { label.visible = layers.labels; });
-  if (!explore) cinematicCamera(t);
+  if (!explore) updateCamera(t, dt);
+  else if (Math.abs(camera.fov - 42) > 0.05) { camera.fov += (42 - camera.fov) * 0.08; camera.updateProjectionMatrix(); }
   updateUi(t, forceUi);
 }
 
@@ -912,12 +1004,30 @@ function adaptQuality(dt) {
     scene.traverse(object => { if (object.material) object.material.needsUpdate = true; });
   } else if (qualityStep === 3) disablePostPipeline();
 }
+// Reading pace: when the active exchange enters a new narrative beat, time
+// dilates so the story card can actually be read, then eases back to full
+// speed for journeys and transitions. Disabled for capture and
+// reduced-motion so renders stay deterministic.
+const READING_STATES = new Set(['request', 'matching', 'agreed', 'agreed-online', 'agreed-offline', 'complete', 'trust', 'unmatched', 'isolated', 'outage', 'awakening']);
 function tick() {
   const dt = Math.min(clock.getDelta(), 0.1);
   if (!paused) {
-    simT = (simT + dt) % DURATION;
+    if (!captureMode && !reducedMotion) {
+      const key = manualStory || activeStoryAt(simT);
+      const state = key ? storyState(key, simT) : simT < 18 ? 'outage' : 'awakening';
+      const chapter = `${key || 'coast'}|${state}`;
+      if (chapter !== paceChapter) {
+        paceChapter = chapter;
+        if (READING_STATES.has(state)) readingHold = clamp((key ? stageCopy(key, simT).length : 230) / 42, 2.6, 7);
+        else readingHold = Math.min(readingHold, 0.6);
+      }
+      if (readingHold > 0) readingHold -= dt;
+    }
+    const targetScale = readingHold > 0 ? 0.22 : 1;
+    paceScale += (targetScale - paceScale) * (1 - Math.exp(-dt * 3.4));
+    simT = (simT + dt * paceScale) % DURATION;
     if (manualStory) manualStory = null;
-    sample(simT, false); adaptQuality(dt); draw();
+    sample(simT, false, dt); adaptQuality(dt); draw();
   } else if (needsDraw) {
     // Paused scenes only redraw on demand — idle phones should not burn GPU.
     needsDraw = false; draw();
@@ -930,7 +1040,7 @@ if (!captureMode) renderer.setAnimationLoop(tick);
 window.__seek = value => {
   const numeric = Number(value);
   paused = true; simT = Number.isFinite(numeric) ? ((numeric % DURATION) + DURATION) % DURATION : 0;
-  explore = false; sample(simT); controls.update(); draw();
+  explore = false; resetPace(); sample(simT); controls.update(); draw();
 };
 window.__play = () => { if (captureMode) return; paused = false; manualStory = null; clock.getDelta(); updateUi(simT); };
 window.__pause = () => { paused = true; updateUi(simT); };
@@ -939,6 +1049,7 @@ window.__metrics = () => ({
   pixelRatio: renderer.getPixelRatio(), frameMs: Number(frameEMA.toFixed(2)), quality: qualityStep,
   tier: lowTier ? 'low' : 'high', post: Boolean(post), shadows: renderer.shadowMap.enabled,
   time: simT, meshOn, offlineRelay, relayImpact: { ...relayImpact }, layers: { ...layers },
+  pace: Number(paceScale.toFixed(2)), follow: Number(followWeight.toFixed(2)),
   places: Object.keys(world.geo.places).length, roads: world.roads.ways, homes: world.town.userData.count,
   trees: world.trees.userData.count, assetBounds: world.assetBounds,
   exchanges: Object.fromEntries(storyKeys.map(key => [key, {
@@ -981,10 +1092,10 @@ function selectRelay(key, announce = false) {
 document.querySelectorAll('[data-story]').forEach(button => button.addEventListener('click', () => focusStory(button.dataset.story)));
 ui['play-button'].addEventListener('click', () => { paused = !paused; if (!paused) manualStory = null; clock.getDelta(); updateUi(simT); });
 document.getElementById('restart-button').addEventListener('click', () => {
-  simT = 0; paused = captureMode || reducedMotion; explore = false; manualStory = null; sample(simT); clock.getDelta(); draw();
+  simT = 0; paused = captureMode || reducedMotion; explore = false; manualStory = null; resetPace(); sample(simT); clock.getDelta(); draw();
 });
 ui.timeline.addEventListener('input', event => {
-  simT = Number(event.target.value) % DURATION; paused = true; explore = false; manualStory = null; sample(simT); draw();
+  simT = Number(event.target.value) % DURATION; paused = true; explore = false; manualStory = null; resetPace(); sample(simT); draw();
 });
 document.getElementById('mesh-on').addEventListener('click', () => setMesh(true));
 document.getElementById('mesh-off').addEventListener('click', () => setMesh(false));
@@ -1000,7 +1111,7 @@ ui['relay-button'].addEventListener('click', () => {
     : `${name} restored · all routes recomputed.`);
 });
 ui['explore-button'].addEventListener('click', () => {
-  explore = !explore; if (!explore) cinematicCamera(simT); updateUi(simT); draw();
+  explore = !explore; if (!explore) { cameraPrimed = false; sample(simT); } updateUi(simT); draw();
 });
 document.getElementById('whole-coast-button').addEventListener('click', wholeCoast);
 ui['place-select'].addEventListener('change', () => { if (ui['place-select'].value) focusPlace(ui['place-select'].value); });

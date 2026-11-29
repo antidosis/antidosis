@@ -55,3 +55,21 @@ Hard rules learned from a mobile white-screen (lost WebGL context):
   `#fallback` panel — never leave a white or stuck screen.
 - `adaptQuality` sheds cost at runtime (pixel ratio → shadows → bloom) if frame
   time stays above ~30 ms.
+
+## Narrative systems
+
+- **Reading pace** (`tick` in `src/scene.js`): when the active exchange enters a
+  new story beat, sim time dilates to ~0.22× for a dwell scaled to the card copy
+  length (2.6–7 s wall time), then eases back to 1×. Journeys always run at full
+  speed. Disabled in `?capture=1` and `prefers-reduced-motion` so renders stay
+  deterministic. Reset via `resetPace()` on any manual seek/scrub/restart.
+- **Story-follow camera** (`updateCamera` / `storyFollowPose`): the POV blends
+  between the fixed keyframe track and a per-story pose — corridor orbit while
+  matching, a low damped chase shot behind the traveller during road journeys,
+  a slow orbit for unmatched/isolated requests, and a rising wide shot on
+  completion. Positions are exponentially damped (snapped when paused), and the
+  FOV widens ~5° during journeys. `window.__metrics()` reports `pace` and
+  `follow` for debugging.
+- **Card transitions**: story-card children get a staggered WAAPI rise on every
+  beat change; the stage track animates via CSS transitions; a `READING` chip
+  (`.pace-chip`) shows while pace is held.
