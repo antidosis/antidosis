@@ -9,7 +9,7 @@ import {
   Award,
   Briefcase,
   Building2,
-  Globe,
+  ChevronDown,
   Loader2,
   MapPin,
   Shield,
@@ -100,6 +100,12 @@ export default function ListingPage() {
                     <Shield className="h-3 w-3" /> ID verified
                   </Badge>
                 )}
+                {listing.credentials.length > 0 && (
+                  <Badge variant="outline" className="gap-1 text-ok">
+                    <Award className="h-3 w-3" /> {listing.credentials.length} verified credential
+                    {listing.credentials.length !== 1 ? "s" : ""}
+                  </Badge>
+                )}
                 <Badge variant="outline" className="gap-1 text-aero">
                   <Building2 className="h-3 w-3" /> Directory listing
                 </Badge>
@@ -143,6 +149,18 @@ export default function ListingPage() {
             listing.contact.socials.length > 0) && (
             <div className="mt-6 border-t border-line/60 pt-5">
               <ContactReveal profileId={listing.id} scope="listing" flags={listing.contact} />
+              {(listing.contact.website || listing.contact.socials.length > 0) && (
+                <p className="mt-3 text-xs leading-relaxed text-ash">
+                  External links leave Antidosis — check the address before you sign in or pay, and{" "}
+                  <ReportButton
+                    targetType="profile"
+                    targetId={listing.id}
+                    inline
+                    className="text-sun underline-offset-2 hover:underline"
+                  />{" "}
+                  anything suspicious.
+                </p>
+              )}
             </div>
           )}
         </div>
@@ -150,54 +168,8 @@ export default function ListingPage() {
 
       <div className="mt-8 grid items-start gap-8 lg:grid-cols-[minmax(0,1.55fr)_minmax(280px,0.75fr)]">
         <div className="space-y-8">
-          {/* Specialties — the searchable substance of the listing */}
-          {listing.specialties.length > 0 && (
-            <section>
-              <div className="mb-4 flex items-center justify-between border-b border-line pb-3">
-                <h2 className="flex items-center gap-2 text-base font-medium text-gold">
-                  <Award className="h-4 w-4 text-aero" /> Specialties
-                </h2>
-                <span className="font-mono text-xs text-ash">{listing.specialties.length}</span>
-              </div>
-              <div className="space-y-3">
-                {listing.specialties.map((specialty) => {
-                  const profession = getProfession(specialty.profession);
-                  const highlights = profession
-                    ? attributeHighlights(profession, parseAttributes(specialty.attributes))
-                    : [];
-                  return (
-                    <article
-                      key={specialty.profession}
-                      className="rounded-lg border border-aero/20 bg-aero/[0.04] p-5"
-                    >
-                      <h3 className="text-base font-medium text-aero">
-                        {professionDisplayLabel(specialty.profession)}
-                      </h3>
-                      {specialty.headline && (
-                        <p className="mt-2 text-sm leading-relaxed text-parchment">
-                          {specialty.headline}
-                        </p>
-                      )}
-                      {highlights.length > 0 && (
-                        <div className="mt-3 flex flex-wrap gap-1.5">
-                          {highlights.map((highlight) => (
-                            <span
-                              key={highlight}
-                              className="rounded border border-line/70 bg-inset/60 px-2 py-0.5 text-xs text-parchment"
-                            >
-                              {highlight}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                    </article>
-                  );
-                })}
-              </div>
-            </section>
-          )}
-
-          <section className="vessel rounded-lg p-6">
+          {/* About leads — who they are before what they do */}
+          <section className="vessel rounded-lg p-5 md:p-6">
             <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-mercury">About</p>
             <p className="mt-4 whitespace-pre-line text-base leading-relaxed text-parchment">
               {listing.directoryBio || "This listing has no introduction yet."}
@@ -220,72 +192,91 @@ export default function ListingPage() {
                 </div>
               </div>
             )}
-            {listing.skills.length > 0 && (
-              <div className="mt-6 border-t border-line/60 pt-5">
-                <h2 className="mb-3 text-sm font-medium text-gold">Skills and services</h2>
-                <div className="flex flex-wrap gap-2">
-                  {listing.skills.map((skill) => (
-                    <span
-                      key={skill.name}
-                      className="rounded-md border border-line bg-raise px-2.5 py-1 text-sm text-parchment"
-                    >
-                      {skill.name}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )}
           </section>
-        </div>
 
-        <aside className="space-y-8">
-          {(listing.contact.website || listing.contact.socials.length > 0) && (
+          {/* Specialties — compact cards, two-up, expanding only when asked */}
+          {listing.specialties.length > 0 && (
             <section>
               <div className="mb-4 flex items-center justify-between border-b border-line pb-3">
                 <h2 className="flex items-center gap-2 text-base font-medium text-gold">
-                  <Globe className="h-4 w-4 text-aero" /> Find them online
+                  <Award className="h-4 w-4 text-aero" /> Specialties
+                </h2>
+                <span className="font-mono text-xs text-ash">{listing.specialties.length}</span>
+              </div>
+              <div className="grid grid-cols-2 items-start gap-3">
+                {listing.specialties.map((specialty) => {
+                  const profession = getProfession(specialty.profession);
+                  const highlights = profession
+                    ? attributeHighlights(profession, parseAttributes(specialty.attributes))
+                    : [];
+                  const face = (
+                    <>
+                      <span className="min-w-0">
+                        <span className="block text-sm font-medium text-aero">
+                          {professionDisplayLabel(specialty.profession)}
+                        </span>
+                        {specialty.headline && (
+                          <span className="mt-1 line-clamp-2 block text-xs leading-relaxed text-parchment">
+                            {specialty.headline}
+                          </span>
+                        )}
+                      </span>
+                      {highlights.length > 0 && (
+                        <ChevronDown className="mt-0.5 h-4 w-4 shrink-0 text-ash transition-transform group-open:rotate-180" />
+                      )}
+                    </>
+                  );
+                  return highlights.length > 0 ? (
+                    <details
+                      key={specialty.profession}
+                      className="group rounded-lg border border-aero/20 bg-aero/[0.04] p-4 transition-colors open:border-aero/40 open:bg-aero/[0.06]"
+                    >
+                      <summary className="flex cursor-pointer list-none items-start justify-between gap-2 [&::-webkit-details-marker]:hidden">
+                        {face}
+                      </summary>
+                      <div className="mt-3 flex flex-wrap gap-1.5 border-t border-aero/15 pt-3">
+                        {highlights.map((highlight) => (
+                          <span
+                            key={highlight}
+                            className="rounded border border-line/70 bg-inset/60 px-2 py-0.5 text-xs text-parchment"
+                          >
+                            {highlight}
+                          </span>
+                        ))}
+                      </div>
+                    </details>
+                  ) : (
+                    <div
+                      key={specialty.profession}
+                      className="rounded-lg border border-aero/20 bg-aero/[0.04] p-4"
+                    >
+                      <div className="flex items-start justify-between gap-2">{face}</div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+        </div>
+
+        <aside className="space-y-8">
+          {listing.skills.length > 0 && (
+            <section>
+              <div className="mb-4 flex items-center justify-between border-b border-line pb-3">
+                <h2 className="flex items-center gap-2 text-base font-medium text-gold">
+                  <Briefcase className="h-4 w-4 text-aero" /> Skills and services
                 </h2>
               </div>
               <div className="flex flex-wrap gap-2">
-                {listing.contact.website && (
-                  <span className="inline-flex items-center gap-1.5 rounded-md border border-line px-3 py-2 text-sm text-ash">
-                    <Globe className="h-3.5 w-3.5" /> Website
-                    <span className="font-mono text-xs tracking-widest text-ash/60">•••</span>
-                  </span>
-                )}
-                {listing.contact.socials.map((platform) => (
+                {listing.skills.map((skill) => (
                   <span
-                    key={platform}
-                    className="inline-flex items-center gap-1.5 rounded-md border border-line px-3 py-2 text-sm capitalize text-ash"
+                    key={skill.name}
+                    className="rounded-md border border-line bg-raise px-2.5 py-1 text-sm text-parchment"
                   >
-                    <Globe className="h-3.5 w-3.5" /> {platform}
-                    <span className="font-mono text-xs tracking-widest text-ash/60">•••</span>
+                    {skill.name}
                   </span>
                 ))}
               </div>
-              <p className="mt-3 rounded-md border border-mercury/20 bg-mercury/[0.03] p-3 text-xs leading-relaxed text-ash">
-                External links leave Antidosis. Check the address before you sign in or pay
-                anything, confirm the business independently, and{" "}
-                <ReportButton
-                  targetType="profile"
-                  targetId={listing.id}
-                  inline
-                  className="text-sun underline-offset-2 hover:underline"
-                />{" "}
-                anything suspicious.
-              </p>
-            </section>
-          )}
-
-          {listing.credentials.length > 0 && (
-            <section className="rounded-lg border border-ok/20 bg-ok/[0.035] p-5">
-              <Shield className="h-5 w-5 text-ok" />
-              <h2 className="mt-3 text-sm font-medium text-gold">Public credentials</h2>
-              <p className="mt-2 text-sm leading-relaxed text-ash">
-                {listing.credentials.length} verified credential
-                {listing.credentials.length !== 1 ? "s" : ""} on file. Private identity documents
-                are never shown here.
-              </p>
             </section>
           )}
 

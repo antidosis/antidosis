@@ -6,20 +6,16 @@ import {
   ArrowRight,
   Award,
   BriefcaseBusiness,
-  Building2,
   Check,
   ChevronLeft,
-  FileText,
   Loader2,
   Lock,
   Plus,
   Search,
-  ShieldCheck,
   Sparkles,
   Trash2,
   X,
 } from "lucide-react";
-import type { FieldErrors, UseFormRegister } from "react-hook-form";
 import { mutate } from "swr";
 
 import { ActionProgress } from "@/components/ui/action-progress";
@@ -46,8 +42,6 @@ import {
 import { useApi } from "@/lib/swr-config";
 import { cn } from "@/lib/utils";
 
-import type { ProfileFormData } from "./profile-editor/types";
-
 interface SpecialtyRecord {
   id: string;
   profession: string;
@@ -59,12 +53,6 @@ interface SpecialtyRecord {
 interface DirectorySlotsSectionProps {
   /** Fired whenever slot-1 occupancy changes (claim or release). */
   onSlotChange?: (hasSlot: boolean) => void;
-  /** Business identity fields (trading name + ABN) shown once a slot is claimed. */
-  identity?: {
-    register: UseFormRegister<ProfileFormData>;
-    errors: FieldErrors<ProfileFormData>;
-    abnVerified: boolean;
-  };
 }
 
 const SLOT_NAMES = ["Primary specialty", "Second specialty", "Third specialty"];
@@ -87,7 +75,7 @@ function specialtyComplete(specialty: SpecialtyRecord): boolean {
   return attributeHighlights(profession, parseAttributes(specialty.attributes)).length > 0;
 }
 
-export function DirectorySlotsSection({ onSlotChange, identity }: DirectorySlotsSectionProps) {
+export function DirectorySlotsSection({ onSlotChange }: DirectorySlotsSectionProps) {
   const { data, isLoading } = useApi<{ specialties: SpecialtyRecord[]; unlockedSlots?: number }>(
     "/api/v1/profiles/me/specialties"
   );
@@ -324,71 +312,6 @@ export function DirectorySlotsSection({ onSlotChange, identity }: DirectorySlots
                     : "All slots are full."}
                 </p>
               ))}
-
-            {/* Business identity — claimed with the slot, not buried further down */}
-            {identity && (
-              <div className="mt-4 rounded-lg border border-line/70 bg-surface/20 p-4">
-                <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-aero">
-                  Business identity
-                </p>
-                <p className="mt-1 text-xs leading-relaxed text-ash">
-                  Appears on your directory listing — your trading name and ABN, never your personal
-                  details.
-                </p>
-                <div className="mt-3 grid gap-4 sm:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="profile-businessName">
-                      <span className="inline-flex items-center gap-1.5 normal-case tracking-normal">
-                        <Building2 className="h-3.5 w-3.5 text-aero" /> Business name
-                      </span>
-                    </Label>
-                    <Input
-                      id="profile-businessName"
-                      {...identity.register("businessName")}
-                      placeholder="e.g. Khoury Plumbing Co"
-                      maxLength={100}
-                      autoComplete="organization"
-                      className="text-base"
-                    />
-                    {identity.errors.businessName && (
-                      <p className="text-xs text-bad">{identity.errors.businessName.message}</p>
-                    )}
-                    <p className="text-xs text-ash">
-                      Your trading name — the directory shows this instead of your personal name.
-                    </p>
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="profile-abn">
-                      <span className="inline-flex items-center gap-1.5 normal-case tracking-normal">
-                        <FileText className="h-3.5 w-3.5 text-aero" /> ABN{" "}
-                        <span className="text-bad">*</span>
-                      </span>
-                    </Label>
-                    <Input
-                      id="profile-abn"
-                      {...identity.register("abn")}
-                      placeholder="12 345 678 901"
-                      inputMode="numeric"
-                      className="text-base"
-                    />
-                    {identity.errors.abn && (
-                      <p className="text-xs text-bad">{identity.errors.abn.message}</p>
-                    )}
-                    {identity.abnVerified ? (
-                      <p className="inline-flex items-center gap-1 text-xs text-ok">
-                        <ShieldCheck className="h-3 w-3" /> Confirmed against the Australian
-                        Business Register.
-                      </p>
-                    ) : (
-                      <p className="text-xs text-ash">
-                        11 digits, required for directory listings — appears on ATO (SERR) reports
-                        and business contracts.
-                      </p>
-                    )}
-                  </div>
-                </div>
-              </div>
-            )}
           </>
         )}
       </div>

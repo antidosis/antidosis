@@ -21,14 +21,13 @@ import { CredentialsSection } from "./credentials-section";
 import { DirectorySlotsSection } from "./directory-slots-section";
 import { AboutSection } from "./profile-editor/about-section";
 import { AcceptedExchangesSection } from "./profile-editor/accepted-exchanges-section";
-import { BusinessDetailsSection } from "./profile-editor/business-details-section";
 import { DirectoryBioSection } from "./profile-editor/directory-bio-section";
 import { IdentitySection } from "./profile-editor/identity-section";
 import { KnowledgeBox } from "./profile-editor/knowledge-box";
+import { ListingIdentitySection } from "./profile-editor/listing-identity-section";
 import { SocialLinksSection } from "./profile-editor/social-links-section";
 import type { EditorProfile, ProfileFormData, ProfileTab } from "./profile-editor/types";
 import { RevealAnalytics } from "./reveal-analytics";
-import { ShareBusinessCard } from "./share-business-card";
 
 interface ProfileSectionProps {
   initialProfile: EditorProfile;
@@ -418,9 +417,22 @@ export function ProfileSection({
               into any other tab and you&apos;re the{" "}
               <strong className="text-gold">member node</strong> again.
             </KnowledgeBox>
-            <DirectorySlotsSection
-              onSlotChange={handleSlotChange}
-              identity={{ register, errors, abnVerified: initialProfile.abnVerified }}
+            {(accountType === "business" || hasSpecialty) && (
+              <ListingIdentitySection
+                register={register}
+                setValue={setChangedValue}
+                errors={errors}
+                abnVerified={initialProfile.abnVerified}
+                showInDirectory={!!showInDirectory}
+                profileId={initialProfile.id}
+                shareProfile={initialProfile}
+              />
+            )}
+            <DirectorySlotsSection onSlotChange={handleSlotChange} />
+            <DirectoryBioSection
+              register={register}
+              control={control}
+              error={errors.directoryBio?.message}
             />
             <AcceptedExchangesSection
               control={control}
@@ -429,19 +441,6 @@ export function ProfileSection({
                 setHasUnsavedChanges(true);
                 clearErrors("root");
               }}
-            />
-            <DirectoryBioSection
-              register={register}
-              control={control}
-              error={errors.directoryBio?.message}
-            />
-            <BusinessDetailsSection
-              register={register}
-              setValue={setChangedValue}
-              showInDirectory={!!showInDirectory}
-              hasSpecialty={hasSpecialty}
-              errors={errors}
-              profileId={initialProfile.id}
             />
             {(accountType === "business" || hasSpecialty) && (
               <SocialLinksSection
@@ -455,9 +454,6 @@ export function ProfileSection({
                 showAudience={false}
                 variant="business"
               />
-            )}
-            {(accountType === "business" || hasSpecialty) && (
-              <ShareBusinessCard profile={initialProfile} />
             )}
             {(accountType === "business" || hasSpecialty) && <RevealAnalytics scope="listing" />}
           </div>
