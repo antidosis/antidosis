@@ -2,6 +2,20 @@
 const nextConfig = {
   async redirects() {
     return [
+      // The .com.au ccTLD consolidates onto the canonical .com — a permanent
+      // redirect passes link equity and avoids duplicate-content splitting.
+      {
+        source: "/:path*",
+        has: [{ type: "host", value: "antidosis.com.au" }],
+        destination: "https://antidosis.com/:path*",
+        permanent: true,
+      },
+      {
+        source: "/:path*",
+        has: [{ type: "host", value: "www.antidosis.com.au" }],
+        destination: "https://antidosis.com/:path*",
+        permanent: true,
+      },
       // The exchange console absorbed the plain needs index; detail/new pages keep their routes
       { source: "/needs", destination: "/exchange", permanent: false },
     ];
