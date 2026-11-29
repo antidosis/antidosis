@@ -454,45 +454,47 @@ export default function NeedsPage({ embedded = false, initialData }: NeedsListCl
               showing {startItem}–{endItem} of {total}
             </p>
           </div>
-          {needs.map((need, idx) => (
-            <Fragment key={need.id}>
-              <div
-                className={cn(
-                  "vessel p-5 mb-4",
-                  isBoosted(need) && "border-sun/50 shadow-[0_0_24px_rgba(245,166,35,0.08)]"
-                )}
-              >
-                {isBoosted(need) && (
-                  <p className="mb-3 flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.2em] text-sun">
-                    <Megaphone className="h-3 w-3" /> top listing
-                  </p>
-                )}
-                <Link href={`/needs/${need.id}`} className="block group">
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-start justify-between gap-2">
-                        <h3 className="text-base font-medium text-gold group-hover:text-sun transition-colors">
-                          {need.title}
-                        </h3>
-                        {need.needCategory &&
-                          (() => {
-                            const mode = getExchangeMode(need.needCategory);
-                            if (!mode) return null;
-                            return (
-                              <span
-                                className={`shrink-0 text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded border ${mode.twText} ${mode.twBorder} ${mode.twBg}`}
-                              >
-                                {mode.label}
-                              </span>
-                            );
-                          })()}
-                      </div>
-                      <p className="mt-1 line-clamp-2 text-sm text-parchment">{need.description}</p>
-                      <div className="mt-3 flex flex-wrap items-center gap-2">
+          <div className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-3">
+            {needs.map((need, idx) => (
+              <Fragment key={need.id}>
+                <div
+                  className={cn(
+                    "vessel flex flex-col p-3.5 md:p-5",
+                    isBoosted(need) && "border-sun/50 shadow-[0_0_24px_rgba(245,166,35,0.08)]"
+                  )}
+                >
+                  {isBoosted(need) && (
+                    <p className="mb-2.5 flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.2em] text-sun">
+                      <Megaphone className="h-3 w-3" /> top listing
+                    </p>
+                  )}
+                  <Link href={`/needs/${need.id}`} className="group flex flex-1 flex-col">
+                    <div className="flex items-start justify-between gap-2">
+                      <h3 className="line-clamp-2 min-w-0 text-sm font-medium text-gold transition-colors group-hover:text-sun md:text-base">
+                        {need.title}
+                      </h3>
+                      {need.needCategory &&
+                        (() => {
+                          const mode = getExchangeMode(need.needCategory);
+                          if (!mode) return null;
+                          return (
+                            <span
+                              className={`shrink-0 rounded border px-1.5 py-0.5 text-[9px] uppercase tracking-wider md:text-[10px] ${mode.twText} ${mode.twBorder} ${mode.twBg}`}
+                            >
+                              {mode.label}
+                            </span>
+                          );
+                        })()}
+                    </div>
+                    <p className="mt-1 line-clamp-2 text-xs text-parchment md:text-sm">
+                      {need.description}
+                    </p>
+                    {(need.urgency >= 5 || need.locationName) && (
+                      <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
                         {need.urgency >= 5 && (
                           <span
                             className={cn(
-                              "rounded border px-2 py-0.5 text-[11px] font-medium",
+                              "rounded border px-1.5 py-0.5 text-[10px] font-medium md:px-2 md:text-[11px]",
                               need.urgency >= 7
                                 ? "border-alert/40 bg-alert/10 text-alert"
                                 : "border-sun/30 bg-sun/5 text-sun"
@@ -502,24 +504,31 @@ export default function NeedsPage({ embedded = false, initialData }: NeedsListCl
                           </span>
                         )}
                         {need.locationName && (
-                          <span className="text-xs text-ash">
+                          <span className="truncate text-[11px] text-ash md:text-xs">
                             {displayLocation(need.locationName)}
                             {need.destinationName ? ` → ${need.destinationName}` : ""}
                           </span>
                         )}
                       </div>
-                      <div className="mt-3 flex flex-wrap items-center gap-2">
-                        {need.requiredSkills.map((skill) => (
+                    )}
+                    {need.requiredSkills.length > 0 && (
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                        {need.requiredSkills.slice(0, 3).map((skill) => (
                           <span
                             key={skill.id}
-                            className="px-2 py-0.5 text-xs text-ash bg-raise border border-line rounded"
+                            className="rounded border border-line bg-raise px-1.5 py-0.5 text-[10px] text-ash md:px-2 md:text-xs"
                           >
                             {skill.name}
                           </span>
                         ))}
+                        {need.requiredSkills.length > 3 && (
+                          <span className="text-[10px] text-ash/70">
+                            +{need.requiredSkills.length - 3}
+                          </span>
+                        )}
                       </div>
-                    </div>
-                    <span className="flex shrink-0 items-center gap-2 ml-2">
+                    )}
+                    <div className="mt-3 flex items-center gap-2">
                       <span
                         title={
                           nodeState(need) === "fresh"
@@ -528,13 +537,14 @@ export default function NeedsPage({ embedded = false, initialData }: NeedsListCl
                               ? "hot signal — 3+ interested"
                               : "steady signal"
                         }
-                        className={
+                        className={cn(
+                          "h-2 w-2 shrink-0 rounded-full",
                           nodeState(need) === "hot"
-                            ? "h-2 w-2 rounded-full bg-sun shadow-[0_0_8px_rgba(245,166,35,0.8)]"
+                            ? "bg-sun shadow-[0_0_8px_rgba(245,166,35,0.8)]"
                             : nodeState(need) === "fresh"
-                              ? "h-2 w-2 animate-pulse rounded-full bg-ok shadow-[0_0_8px_rgba(0,230,118,0.8)]"
-                              : "h-2 w-2 rounded-full bg-linehi"
-                        }
+                              ? "animate-pulse bg-ok shadow-[0_0_8px_rgba(0,230,118,0.8)]"
+                              : "bg-linehi"
+                        )}
                       />
                       <span
                         title={`${need._count.views ?? 0} views · ${need._count.watches ?? 0} watching · ${need._count.acceptances} interested`}
@@ -553,55 +563,55 @@ export default function NeedsPage({ embedded = false, initialData }: NeedsListCl
                           />
                         ))}
                       </span>
-                      <span className="text-xs text-ash uppercase tracking-wide">
+                      <span className="truncate text-[10px] uppercase tracking-wide text-ash md:text-xs">
                         {need._count.acceptances} interested
                       </span>
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between mt-4 pt-3 border-t border-line">
-                    <Link
-                      href={
-                        need.postedAs === "business"
-                          ? `/pros/${need.poster.id}`
-                          : `/profile/${need.poster.id}`
-                      }
-                      className="flex items-center gap-3 group"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <Avatar src={need.poster.avatarUrl} name={need.poster.fullName} size="sm" />
-                      <div className="text-sm text-parchment">
-                        <span className="text-gold group-hover:text-sun transition-colors">
-                          {need.postedAs === "business"
-                            ? need.posterBusinessName || need.poster.fullName || "business"
-                            : need.poster.fullName || "anonymous"}
-                        </span>
-                        {need.postedAs === "business" && (
-                          <span className="ml-2 rounded-sm border border-mercury/40 bg-mercury/10 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wide text-mercury">
-                            Business
+                    </div>
+                    <div className="mt-auto flex items-center justify-between gap-2 border-t border-line pt-3">
+                      <Link
+                        href={
+                          need.postedAs === "business"
+                            ? `/pros/${need.poster.id}`
+                            : `/profile/${need.poster.id}`
+                        }
+                        className="group/poster flex min-w-0 flex-1 items-center gap-2"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <Avatar src={need.poster.avatarUrl} name={need.poster.fullName} size="sm" />
+                        <span className="min-w-0 truncate text-xs text-parchment md:text-sm">
+                          <span className="text-gold transition-colors group-hover/poster:text-sun">
+                            {need.postedAs === "business"
+                              ? need.posterBusinessName || need.poster.fullName || "business"
+                              : need.poster.fullName || "anonymous"}
                           </span>
-                        )}
-                        {need.postedAs === "business"
-                          ? need.poster.businessRatingCount > 0 && (
-                              <span className="ml-2">
-                                {need.poster.businessRatingAvg.toFixed(1)}
+                          {need.postedAs === "business" ? (
+                            <span className="ml-1.5 rounded-sm border border-mercury/40 bg-mercury/10 px-1 py-0.5 font-mono text-[9px] uppercase tracking-wide text-mercury">
+                              Biz
+                            </span>
+                          ) : (
+                            need.poster.ratingCount > 0 && (
+                              <span className="ml-1.5 text-[10px] text-ash">
+                                ★ {need.poster.ratingAvg.toFixed(1)}
                               </span>
                             )
-                          : need.poster.ratingCount > 0 && (
-                              <span className="ml-2">{need.poster.ratingAvg.toFixed(1)}</span>
-                            )}
-                      </div>
-                    </Link>
-                    <div className="flex items-center gap-1.5 text-xs text-ash">
-                      {offerIcons[need.offerType as keyof typeof offerIcons]}
-                      <span className="truncate max-w-xs">{need.offerDescription}</span>
+                          )}
+                        </span>
+                      </Link>
+                      <span
+                        title={need.offerDescription}
+                        className="flex max-w-[45%] shrink-0 items-center gap-1 text-[10px] text-ash md:text-xs"
+                      >
+                        {offerIcons[need.offerType as keyof typeof offerIcons]}
+                        <span className="truncate">{need.offerDescription}</span>
+                      </span>
                     </div>
-                  </div>
-                </Link>
-              </div>
-              {/* Inline sponsored placement, reserved for Phase 2 (after the third card) */}
-              {idx === 2 && <SponsoredSlot placement="needs-inline" className="mb-4" />}
-            </Fragment>
-          ))}
+                  </Link>
+                </div>
+                {/* Inline sponsored placement, reserved for Phase 2 (after the third card) */}
+                {idx === 2 && <SponsoredSlot placement="needs-inline" className="col-span-full" />}
+              </Fragment>
+            ))}
+          </div>
 
           {/* Pagination */}
           {totalPages > 1 && (
