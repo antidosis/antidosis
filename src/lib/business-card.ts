@@ -158,9 +158,38 @@ const MAX_CHIPS = 4;
 
 /** QR plate geometry — bottom-right corner, inside the frame. */
 const QR_PLATE_X = 996;
-const QR_PLATE_Y = 430;
+const QR_PLATE_Y = 424;
 const QR_PLATE_SIZE = 116;
 const QR_INNER_PAD = 8;
+
+/** Average glyph widths for the card's fonts, used for fit/wrap estimates. */
+const ACCEPTS_CHAR_WIDTH = 12.8;
+const SUBTITLE_CHAR_WIDTH = 15;
+
+/**
+ * Every accepted-exchange item must fit — pack them greedily into up to two
+ * lines instead of truncating the list. A third line would collide with the
+ * footer, so overflow beyond two lines is ellipsised as a last resort.
+ */
+function layoutAccepts(items: string[], maxWidth: number): string[] {
+  const lines: string[] = [];
+  let current = "";
+  for (const raw of items) {
+    const item = raw.toUpperCase();
+    const candidate = current ? `${current}  ·  ${item}` : item;
+    if (candidate.length * ACCEPTS_CHAR_WIDTH <= maxWidth || !current) {
+      current = candidate;
+    } else {
+      lines.push(current);
+      current = item;
+    }
+  }
+  if (current) lines.push(current);
+  if (lines.length > 2) {
+    return [lines[0], fitCardText(lines.slice(1).join("  ·  "), maxWidth, ACCEPTS_CHAR_WIDTH)];
+  }
+  return lines;
+}
 
 function chipSvg(
   text: string,
@@ -207,21 +236,19 @@ export function renderBusinessCardSvg(fields: BusinessCardFields): string {
     : `<text x="${FRAME_RIGHT}" y="182" text-anchor="end" fill="${texture.accent}" font-family="Arial, sans-serif" font-size="34" font-weight="700" letter-spacing="6">ANTIDOSIS</text>`;
 
   const name = fitCardText(fields.name, 780, 34);
-  const subtitle = fields.subtitle ? fitCardText(fields.subtitle, 800, 15) : null;
+  const subtitle = fields.subtitle
+    ? fitCardText(fields.subtitle, fields.abn ? 520 : 800, SUBTITLE_CHAR_WIDTH)
+    : null;
   const line = fields.line ? fitCardText(fields.line, CONTENT_WIDTH, 12) : null;
   const presence = fields.presence ? fitCardText(fields.presence, CONTENT_WIDTH, 10.5) : null;
   const hasQr = Boolean(fields.qrDataUrl);
-  // When the QR plate occupies the bottom-right, the ACCEPTS line and the ABN
-  // stop short of it so nothing ever renders underneath the code.
-  const accepts =
-    fields.accepts && fields.accepts.length > 0
-      ? fitCardText(
-          fields.accepts.join("  ·  ").toUpperCase(),
-          hasQr ? QR_PLATE_X - (FRAME_LEFT + 128) - 24 : CONTENT_WIDTH - 150,
-          12.8
-        )
-      : null;
-  const chipsY = presence ? 330 : 318;
+  // The QR plate occupies the bottom-right, so ACCEPTS stops short of it —
+  // and wraps to a second line rather than dropping exchange options.
+  const acceptsLines = layoutAccepts(
+    fields.accepts ?? [],
+    hasQr ? QR_PLATE_X - (FRAME_LEFT + 128) - 24 : CONTENT_WIDTH - 150
+  );
+  const chipsY = presence ? 322 : 310;
   const chips = layoutSpecialtyChips(
     fields.specialties ?? [],
     chipsY,
@@ -229,8 +256,24 @@ export function renderBusinessCardSvg(fields: BusinessCardFields): string {
     texture.accentSoft
   );
 
+  // ABN sits on the subtitle line, right of the primary specialty — part of
+  // the identity block, not buried in the footer.
+  const abnBlock = fields.abn
+    ? `<text x="${subtitle ? FRAME_LEFT + Math.ceil(subtitle.length * SUBTITLE_CHAR_WIDTH) + 36 : FRAME_LEFT}" y="204" fill="${texture.sub}" font-family="monospace" font-size="18" letter-spacing="1">ABN ${xmlEscape(fields.abn)}</text>`
+    : "";
+
+  const acceptsBlock =
+    acceptsLines.length > 0
+      ? `<text x="${FRAME_LEFT}" y="412" fill="${texture.accent}" font-family="monospace" font-size="19" letter-spacing="3">ACCEPTS</text>${acceptsLines
+          .map(
+            (acceptLine, index) =>
+              `<text x="${FRAME_LEFT + 128}" y="${412 + index * 28}" fill="${texture.ink}" font-family="Arial, sans-serif" font-size="21">${xmlEscape(acceptLine)}</text>`
+          )
+          .join("")}`
+      : "";
+
   const qrBlock = hasQr
-    ? `<rect x="${QR_PLATE_X}" y="${QR_PLATE_Y}" width="${QR_PLATE_SIZE}" height="${QR_PLATE_SIZE}" rx="12" fill="#f4f6f5"/><image href="${fields.qrDataUrl}" x="${QR_PLATE_X + QR_INNER_PAD}" y="${QR_PLATE_Y + QR_INNER_PAD}" width="${QR_PLATE_SIZE - QR_INNER_PAD * 2}" height="${QR_PLATE_SIZE - QR_INNER_PAD * 2}"/><text x="${QR_PLATE_X + QR_PLATE_SIZE / 2}" y="${QR_PLATE_Y + QR_PLATE_SIZE + 22}" text-anchor="middle" fill="${texture.sub}" font-family="monospace" font-size="14" letter-spacing="2">SCAN FOR FULL LISTING</text>`
+    ? `<rect x="${QR_PLATE_X}" y="${QR_PLATE_Y}" width="${QR_PLATE_SIZE}" height="${QR_PLATE_SIZE}" rx="12" fill="#f4f6f5"/><image href="${fields.qrDataUrl}" x="${QR_PLATE_X + QR_INNER_PAD}" y="${QR_PLATE_Y + QR_INNER_PAD}" width="${QR_PLATE_SIZE - QR_INNER_PAD * 2}" height="${QR_PLATE_SIZE - QR_INNER_PAD * 2}"/><text x="${FRAME_RIGHT}" y="${QR_PLATE_Y + QR_PLATE_SIZE + 20}" text-anchor="end" fill="${texture.sub}" font-family="monospace" font-size="11" letter-spacing="1.5">SCAN FOR FULL LISTING</text>`
     : "";
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
@@ -248,20 +291,16 @@ export function renderBusinessCardSvg(fields: BusinessCardFields): string {
   <rect x="44" y="44" width="6" height="542" fill="${texture.accent}" fill-opacity=".75"/>
   <text x="${FRAME_RIGHT}" y="100" text-anchor="end" fill="${texture.accent}" font-family="monospace" font-size="19" letter-spacing="4">ANTIDOSIS DIRECTORY</text>
   ${logoImage}
-  <text x="${FRAME_LEFT}" y="170" fill="${texture.ink}" font-family="Georgia, 'Times New Roman', serif" font-size="56" font-weight="700">${xmlEscape(name)}</text>
-  ${subtitle ? `<text x="${FRAME_LEFT}" y="222" fill="${texture.accentSoft}" font-family="monospace" font-size="25">${xmlEscape(subtitle)}</text>` : ""}
-  <rect x="${FRAME_LEFT}" y="250" width="${CONTENT_WIDTH}" height="1" fill="${texture.accent}" fill-opacity=".2"/>
-  ${line ? `<text x="${FRAME_LEFT}" y="${presence ? 280 : 286}" fill="${texture.sub}" font-family="Arial, sans-serif" font-size="22">${xmlEscape(line)}</text>` : ""}
-  ${presence ? `<text x="${FRAME_LEFT}" y="308" fill="${texture.sub}" font-family="monospace" font-size="18"><tspan fill="${texture.accent}" letter-spacing="2">WEB </tspan>${xmlEscape(presence)}</text>` : ""}
+  <text x="${FRAME_LEFT}" y="152" fill="${texture.ink}" font-family="Georgia, 'Times New Roman', serif" font-size="56" font-weight="700">${xmlEscape(name)}</text>
+  ${subtitle ? `<text x="${FRAME_LEFT}" y="204" fill="${texture.accentSoft}" font-family="monospace" font-size="25">${xmlEscape(subtitle)}</text>` : ""}
+  ${abnBlock}
+  <rect x="${FRAME_LEFT}" y="236" width="${CONTENT_WIDTH}" height="1" fill="${texture.accent}" fill-opacity=".2"/>
+  ${line ? `<text x="${FRAME_LEFT}" y="${presence ? 268 : 274}" fill="${texture.sub}" font-family="Arial, sans-serif" font-size="22">${xmlEscape(line)}</text>` : ""}
+  ${presence ? `<text x="${FRAME_LEFT}" y="296" fill="${texture.sub}" font-family="monospace" font-size="18"><tspan fill="${texture.accent}" letter-spacing="2">WEB</tspan><tspan dx="14">${xmlEscape(presence)}</tspan></text>` : ""}
   ${chips}
-  ${
-    accepts
-      ? `<text x="${FRAME_LEFT}" y="424" fill="${texture.accent}" font-family="monospace" font-size="19" letter-spacing="3">ACCEPTS</text><text x="${FRAME_LEFT + 128}" y="424" fill="${texture.ink}" font-family="Arial, sans-serif" font-size="21">${xmlEscape(accepts)}</text>`
-      : ""
-  }
+  ${acceptsBlock}
   <text x="${FRAME_LEFT}" y="490" fill="${texture.ink}" font-family="Georgia, 'Times New Roman', serif" font-size="29" font-weight="600">${xmlEscape(fields.cta)}</text>
   <text x="${FRAME_LEFT}" y="540" fill="${texture.accent}" font-family="monospace" font-size="19">${xmlEscape(fitCardText(fields.url, hasQr ? QR_PLATE_X - FRAME_LEFT - 240 : 640, 11.5))}</text>
-  ${fields.abn ? `<text x="${hasQr ? QR_PLATE_X - 24 : FRAME_RIGHT}" y="540" text-anchor="end" fill="${texture.sub}" font-family="monospace" font-size="18">ABN ${xmlEscape(fields.abn)}</text>` : ""}
   ${qrBlock}
 </svg>`;
 }

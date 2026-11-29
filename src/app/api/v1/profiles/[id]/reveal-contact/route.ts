@@ -128,6 +128,60 @@ export const POST = withCors(
       return NextResponse.json({ error: "No contact details are shared" }, { status: 404 });
     }
 
+    // Granular mode: the web UI reveals one row at a time so the audit log and
+    // the owner's per-field counters reflect what was actually taken. Older
+    // clients (mobile) POST without a body and get the legacy reveal-all.
+    let body: { scope?: unknown; field?: unknown } = {};
+    try {
+      body = await req.json();
+    } catch {
+      // No JSON body — legacy reveal-all.
+    }
+    const field = typeof body.field === "string" ? body.field : null;
+
+    if (field) {
+      const scope = body.scope === "personal" ? ("personal" as const) : ("listing" as const);
+      const group = scope === "listing" ? listing : personal;
+      let value: string | null = null;
+      let links: { platform: string; url: string }[] = [];
+      if (field === "phone") value = group?.phone ?? null;
+      else if (field === "email") value = scope === "listing" ? (listing?.email ?? null) : null;
+      else if (field === "website") {
+        value =
+          scope === "listing"
+            ? (listing?.links.find((link) => link.platform.toLowerCase() === "website")?.url ??
+              null)
+            : null;
+      } else if (field === "socials") {
+        links =
+          scope === "listing"
+            ? (listing?.links.filter((link) => link.platform.toLowerCase() !== "website") ?? [])
+            : (personal?.links ?? []);
+      } else {
+        return NextResponse.json({ error: "Unknown contact field" }, { status: 400 });
+      }
+
+      if (!value && links.length === 0) {
+        return NextResponse.json({ error: "That contact detail isn't shared" }, { status: 404 });
+      }
+
+      await prisma.contactReveal.create({
+        data: {
+          viewerId,
+          targetId: target.id,
+          scope,
+          fields: JSON.stringify([field]),
+          ip: clientIp(req),
+          userAgent: req.headers.get("user-agent")?.slice(0, 300) ?? null,
+        },
+      });
+
+      return NextResponse.json(
+        { scope, field, value, links },
+        { headers: { "Cache-Control": "private, no-store" } }
+      );
+    }
+
     const fields = [
       ...(listing?.phone || personal?.phone ? ["phone"] : []),
       ...(listing?.email ? ["email"] : []),

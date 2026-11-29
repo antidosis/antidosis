@@ -1,9 +1,11 @@
 import { type NextRequest, NextResponse } from "next/server";
 
 import { withApiHandler } from "@/lib/api-handler";
+import { prisma } from "@/lib/prisma";
 import { getDirectoryProfile } from "@/lib/public-content";
 import { getRateLimitIdentifier, rateLimit } from "@/lib/rate-limit";
 import { resolveEntityId } from "@/lib/resolve-id";
+import { HANDLE_FORMAT_RE } from "@/lib/schemas";
 import { isBlockedAgent } from "@/lib/security/bots";
 import { withCors } from "@/lib/security/cors";
 
@@ -29,7 +31,20 @@ export const GET = withCors(
       );
     }
 
-    const id = await resolveEntityId("profile", params.id);
+    // Accept a full UUID, a unique id prefix, or the member's @handle — the
+    // handle keeps shared listing links short enough to say out loud.
+    let id = await resolveEntityId("profile", params.id);
+    if (!id) {
+      const raw = params.id.startsWith("@") ? params.id.slice(1) : params.id;
+      const handle = raw.toLowerCase();
+      if (HANDLE_FORMAT_RE.test(handle)) {
+        const byHandle = await prisma.profile.findUnique({
+          where: { handle },
+          select: { id: true },
+        });
+        id = byHandle?.id ?? null;
+      }
+    }
     if (!id) return NextResponse.json({ error: "Listing not found" }, { status: 404 });
 
     const listing = await getDirectoryProfile(id);

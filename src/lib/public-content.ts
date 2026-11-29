@@ -160,6 +160,8 @@ export interface DirectoryContactFlags {
 
 export interface DirectoryProfile {
   id: string;
+  /** Public @handle — powers short shareable listing URLs. */
+  handle: string | null;
   fullName: string | null;
   /** Trading name — directory cards show this over fullName when set. */
   businessName: string | null;
@@ -230,6 +232,7 @@ export async function getDirectoryProfiles(
     take: 100,
     select: {
       id: true,
+      handle: true,
       fullName: true,
       businessName: true,
       avatarUrl: true,
@@ -317,6 +320,7 @@ export async function getDirectoryProfile(id: string): Promise<DirectoryProfile 
     },
     select: {
       id: true,
+      handle: true,
       fullName: true,
       businessName: true,
       avatarUrl: true,

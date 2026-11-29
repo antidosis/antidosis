@@ -61,7 +61,7 @@ describe("renderBusinessCardSvg", () => {
     const svg = render({
       specialties: ["Web developer", "App developer", "Graphic designer", "Digital marketer / SEO"],
     });
-    const rects = [...svg.matchAll(/<rect x="(\d+)" y="318" width="(\d+)"/g)];
+    const rects = [...svg.matchAll(/<rect x="(\d+)" y="310" width="(\d+)"/g)];
     expect(rects.length).toBe(4);
     for (const rect of rects) {
       expect(Number(rect[1]) + Number(rect[2])).toBeLessThanOrEqual(1112);
@@ -73,6 +73,17 @@ describe("renderBusinessCardSvg", () => {
 
   it("omits the ACCEPTS line when nothing is selected", () => {
     expect(render({ accepts: [] })).not.toContain("ACCEPTS");
+  });
+
+  it("wraps ACCEPTS to a second line instead of dropping options", () => {
+    const svg = render({
+      accepts: ["Cash & bank transfer", "Goods", "Services", "Negotiable", "IOU", "Work exchange"],
+    });
+    // Both wrapped lines render (y=412 and y=440) and nothing is ellipsised.
+    expect(svg).toContain('y="412"');
+    expect(svg).toContain('y="440"');
+    expect(svg).toContain("WORK EXCHANGE");
+    expect(svg).not.toContain("…");
   });
 
   it("escapes XML special characters in the trading name", () => {
@@ -120,20 +131,29 @@ describe("renderBusinessCardSvg", () => {
   it("renders the presence line when links exist, and shifts the chips down", () => {
     const svg = render({ presence: "hekaweb.com  ·  instagram @hekaweb" });
     expect(svg).toContain("hekaweb.com");
-    expect(svg).toContain("WEB ");
-    // Chips drop from y=318 to y=330 to make room for the presence line.
-    expect(svg).toContain('y="330"');
+    expect(svg).toContain(">WEB</tspan>");
+    // Chips drop from y=310 to y=322 to make room for the presence line.
+    expect(svg).toContain('y="322"');
     expect(render()).not.toContain("WEB ");
   });
 
-  it("embeds the QR plate and keeps ACCEPTS/ABN clear of it", () => {
+  it("puts the ABN on the subtitle line, right of the specialty", () => {
+    const svg = render();
+    // Subtitle and ABN share the identity line (y=204); the footer is clear.
+    expect(svg).toContain('y="204"');
+    expect(svg).toContain("ABN 12 345 678 901");
+    expect(svg).not.toContain('<text x="1112" y="540"');
+    // Without a subtitle the ABN takes the subtitle slot itself.
+    expect(render({ subtitle: null })).toContain('<text x="88" y="204"');
+  });
+
+  it("embeds the QR plate with the scan caption clear of the frame", () => {
     const qrDataUrl = "data:image/png;base64,AAAA";
     const svg = render({ qrDataUrl });
     expect(svg).toContain(`href="${qrDataUrl}"`);
     expect(svg).toContain("SCAN FOR FULL LISTING");
-    // ABN end-anchors left of the plate (x=972) instead of the frame edge.
-    expect(svg).toContain('x="972"');
-    expect(svg).not.toContain('<text x="1112" y="540"');
+    // Caption end-anchors at the frame edge, 26px above the inner frame bottom.
+    expect(svg).toContain('<text x="1112" y="560"');
     expect(render({ qrDataUrl: null })).not.toContain("SCAN FOR FULL LISTING");
   });
 });

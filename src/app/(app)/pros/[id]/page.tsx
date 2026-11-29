@@ -77,7 +77,7 @@ export default function ListingPage() {
           <ArrowLeft className="mr-2 h-4 w-4" /> Directory
         </Link>
         <div className="flex items-center gap-3">
-          <ProfileActions url={`https://antidosis.com/pros/${id}`} />
+          <ProfileActions url={`https://antidosis.com/pros/${listing.handle ?? id}`} />
           <ReportButton targetType="profile" targetId={listing.id} />
         </div>
       </div>

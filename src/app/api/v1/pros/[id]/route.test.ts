@@ -6,11 +6,13 @@ import { GET } from "./route";
 
 // ─── Prisma mocks ───
 const mockProfileFindFirst = vi.fn();
+const mockProfileFindUnique = vi.fn();
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     profile: {
       findFirst: (...args: unknown[]) => mockProfileFindFirst(...args),
+      findUnique: (...args: unknown[]) => mockProfileFindUnique(...args),
     },
   },
 }));
@@ -108,5 +110,30 @@ describe("GET /api/v1/pros/[id]", () => {
       { params: { id: "d77c9f75-b27d-41a6-bfcb-6069c9884e35" } }
     );
     expect(res.status).toBe(404);
+  });
+
+  it("resolves @handle URLs to the profile id", async () => {
+    mockProfileFindUnique.mockResolvedValue({ id: LIVE_PROFILE.id });
+    mockProfileFindFirst.mockResolvedValue(LIVE_PROFILE);
+    const res = await GET(makeRequest("http://localhost/api/v1/pros/hekaweb"), {
+      params: { id: "hekaweb" },
+    });
+    expect(res.status).toBe(200);
+    expect(mockProfileFindUnique).toHaveBeenCalledWith({
+      where: { handle: "hekaweb" },
+      select: { id: true },
+    });
+    expect(mockProfileFindFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ id: LIVE_PROFILE.id }) })
+    );
+  });
+
+  it("404s an unknown handle without querying the listing", async () => {
+    mockProfileFindUnique.mockResolvedValue(null);
+    const res = await GET(makeRequest("http://localhost/api/v1/pros/nobody"), {
+      params: { id: "nobody" },
+    });
+    expect(res.status).toBe(404);
+    expect(mockProfileFindFirst).not.toHaveBeenCalled();
   });
 });

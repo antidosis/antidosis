@@ -28,6 +28,8 @@ import { cn } from "@/lib/utils";
 interface ShareBusinessCardProps {
   profile: {
     id: string;
+    /** Public @handle — the card links to the short /pros/<handle> URL. */
+    handle?: string | null;
     fullName: string | null;
     businessName: string | null;
     avatarUrl: string | null;
@@ -96,7 +98,8 @@ export function ShareBusinessCard({ profile, actions }: ShareBusinessCardProps) 
     () => businessPresenceLine(presenceLinksFrom(profile.businessSocialLinks)),
     [profile.businessSocialLinks]
   );
-  const listingUrl = `${window.location.origin}/pros/${profile.id}`;
+  const listingSlug = profile.handle || profile.id;
+  const listingUrl = `${window.location.origin}/pros/${listingSlug}`;
   const contactLine =
     [profile.locationName, profile.businessPhone, profile.businessEmail]
       .filter(Boolean)
@@ -146,7 +149,7 @@ export function ShareBusinessCard({ profile, actions }: ShareBusinessCardProps) 
         presence: presenceLine || null,
         qrDataUrl,
         cta: "Find us in the Antidosis directory.",
-        url: `antidosis.com/pros/${profile.id}`,
+        url: `antidosis.com/pros/${listingSlug}`,
         texture,
         logoDataUrl,
       }),
@@ -157,7 +160,7 @@ export function ShareBusinessCard({ profile, actions }: ShareBusinessCardProps) 
       ratingLine,
       acceptLabels,
       profile.abn,
-      profile.id,
+      listingSlug,
       presenceLine,
       qrDataUrl,
       texture,

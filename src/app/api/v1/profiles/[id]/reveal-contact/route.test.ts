@@ -48,6 +48,18 @@ function makeRequest(userAgent: string | null = BROWSER_UA): NextRequest {
   }) as NextRequest;
 }
 
+function makeFieldRequest(scope: "listing" | "personal", field: string): NextRequest {
+  return new Request(`http://localhost/api/v1/profiles/${TARGET_ID}/reveal-contact`, {
+    method: "POST",
+    headers: {
+      "x-forwarded-for": "1.2.3.4",
+      "user-agent": BROWSER_UA,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ scope, field }),
+  }) as NextRequest;
+}
+
 const LIVE_LISTING = {
   id: TARGET_ID,
   bannedAt: null,
@@ -186,6 +198,71 @@ describe("POST /api/v1/profiles/[id]/reveal-contact", () => {
       )
     );
     const res = await POST(makeRequest(), { params: { id: TARGET_ID } });
+    expect(res.status).toBe(404);
+    expect(mockContactRevealCreate).not.toHaveBeenCalled();
+  });
+
+  it("granular mode reveals a single field and audits only that field", async () => {
+    authed();
+    const res = await POST(makeFieldRequest("listing", "phone"), { params: { id: TARGET_ID } });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toEqual({ scope: "listing", field: "phone", value: "0457189685", links: [] });
+    const audit = mockContactRevealCreate.mock.calls[0][0].data;
+    expect(JSON.parse(audit.fields)).toEqual(["phone"]);
+    expect(audit.scope).toBe("listing");
+  });
+
+  it("granular website reveal returns just the website URL", async () => {
+    authed();
+    const res = await POST(makeFieldRequest("listing", "website"), { params: { id: TARGET_ID } });
+    const body = await res.json();
+    expect(body.value).toBe("https://hekaweb.com");
+    expect(body.links).toEqual([]);
+  });
+
+  it("granular socials reveal returns the scope's non-website links", async () => {
+    authed();
+    const listing = await POST(makeFieldRequest("listing", "socials"), {
+      params: { id: TARGET_ID },
+    });
+    expect((await listing.json()).links).toEqual([
+      { platform: "facebook", url: "https://facebook.com/hekaweb" },
+    ]);
+
+    authed();
+    const personal = await POST(makeFieldRequest("personal", "socials"), {
+      params: { id: TARGET_ID },
+    });
+    expect((await personal.json()).links).toEqual([
+      { platform: "instagram", url: "https://instagram.com/martin" },
+    ]);
+  });
+
+  it("granular mode 404s a field the scope does not share", async () => {
+    authed();
+    const res = await POST(makeFieldRequest("personal", "email"), { params: { id: TARGET_ID } });
+    expect(res.status).toBe(404);
+    expect(mockContactRevealCreate).not.toHaveBeenCalled();
+  });
+
+  it("granular mode rejects unknown fields", async () => {
+    authed();
+    const res = await POST(makeFieldRequest("listing", "password"), {
+      params: { id: TARGET_ID },
+    });
+    expect(res.status).toBe(400);
+    expect(mockContactRevealCreate).not.toHaveBeenCalled();
+  });
+
+  it("granular listing fields respect the live-listing gate", async () => {
+    authed();
+    mockProfileFindUnique.mockImplementation((args: { where: Record<string, string> }) =>
+      Promise.resolve(
+        "userId" in args.where ? { id: "viewer-1" } : { ...LIVE_LISTING, showInDirectory: false }
+      )
+    );
+    const res = await POST(makeFieldRequest("listing", "phone"), { params: { id: TARGET_ID } });
     expect(res.status).toBe(404);
     expect(mockContactRevealCreate).not.toHaveBeenCalled();
   });
