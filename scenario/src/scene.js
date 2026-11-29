@@ -511,7 +511,7 @@ function stageCopy(key, t) {
   if (state === 'waiting') return `A ${def.category.toLowerCase()} request is queued in ${def.requester}. Follow the full agreement to see its scope, responder, return, and real road journey.`;
   if (state === 'unmatched') return `${def.need} remains a real local possibility, but no new responder can be discovered through the unavailable internet. Existing physical agreements are unaffected.`;
   if (state === 'isolated') return `Removing ${routeName(offlineRelay)} leaves no route between ${def.requester} and ${def.responder}. Restore the relay or inspect another exchange.`;
-  if (state === 'request') return def.requestDetail;
+  if (state === 'request') return `A new ${def.category.toLowerCase()} request is being composed in ${def.requester} — the scope, the timing, and what they can offer in return.`;
   if (state === 'matching') return `${def.requestDetail} The concise request is crossing ${runtime.currentPath?.hops || 0} actual graph hops toward ${def.responder}.`;
   if (state === 'agreed-online' || state === 'agreed-offline') return def.agreement;
   if (state === 'agreed') return `${def.responseDetail} ${def.agreement}`;
@@ -662,19 +662,41 @@ function activeStoryAt(t) {
   return active;
 }
 
+// Sub-beats inside one phase evolve the card in place — only a genuine phase
+// change (or a new story) replays the full staggered swap. Without this, the
+// request → matching append and the agreed-online → agreed-offline transition
+// re-animated near-identical text, which read as the slide "duplicating".
+const CARD_PHASE = {
+  quiet: 'idle', waiting: 'idle', request: 'match', matching: 'match',
+  'agreed-online': 'agreed', 'agreed-offline': 'agreed', agreed: 'agreed',
+  journey: 'journey', complete: 'done', trust: 'done',
+  unmatched: 'blocked', isolated: 'blocked',
+};
+let lastCardAnimKey = '';
+
 function setStoryCard(key, t) {
   const state = key ? storyState(key, t) : t < 18 ? 'outage' : 'awakening';
   const chapter = `${key || 'coast'}|${state}|${meshOn}|${offlineRelay}|${storyRuntime[key]?.currentPath?.path.join(',')}`;
   if (chapter === activeChapter) return;
   activeChapter = chapter;
-  if (cardSeen && !captureMode && !reducedMotion) {
-    // Staggered rise on each beat change so the swap reads as a transition,
-    // not a teleport.
-    const kids = ui['story-card'].children;
-    for (let i = 0; i < kids.length; i++) {
-      kids[i].animate(
-        [{ opacity: 0, transform: 'translateY(7px)' }, { opacity: 1, transform: 'none' }],
-        { duration: 460, delay: i * 55, easing: 'cubic-bezier(.22,.8,.3,1)', fill: 'backwards' },
+  const animKey = `${key || 'coast'}|${CARD_PHASE[state] ?? state}|${meshOn}`;
+  const phaseChanged = animKey !== lastCardAnimKey;
+  lastCardAnimKey = animKey;
+  if (!captureMode && !reducedMotion && cardSeen) {
+    if (phaseChanged) {
+      // Full beat change: staggered rise across the card.
+      const kids = ui['story-card'].children;
+      for (let i = 0; i < kids.length; i++) {
+        kids[i].animate(
+          [{ opacity: 0, transform: 'translateY(7px)' }, { opacity: 1, transform: 'none' }],
+          { duration: 460, delay: i * 55, easing: 'cubic-bezier(.22,.8,.3,1)', fill: 'backwards' },
+        );
+      }
+    } else {
+      // Same phase, evolving detail: only the copy paragraph breathes.
+      ui['story-copy'].animate(
+        [{ opacity: 0.2 }, { opacity: 1 }],
+        { duration: 380, easing: 'ease-out' },
       );
     }
   }
