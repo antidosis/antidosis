@@ -12,6 +12,9 @@ export const fetcher = async (url: string) => {
 export const defaultConfig: SWRConfiguration = {
   fetcher,
   revalidateOnFocus: true,
+  // Focus revalidation is throttled: without this every window focus refires
+  // every active query at once, which reads as sitewide jank on slow tabs.
+  focusThrottleInterval: 15000,
   revalidateOnReconnect: true,
   dedupingInterval: 5000,
   keepPreviousData: true,

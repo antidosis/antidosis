@@ -22,154 +22,126 @@ export const GET = withApiHandler(
     }
 
     const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    const isAuthenticated = !!user;
 
-    // Determine viewer role
-    let profileId: string | null = null;
-    let isPoster = false;
-    if (isAuthenticated) {
-      const profile = await prisma.profile.findUnique({
-        where: { userId: user.id },
-        select: { id: true },
-      });
-      if (profile) {
-        profileId = profile.id;
-        const needPoster = await prisma.need.findUnique({
-          where: { id: needId },
-          select: { posterId: true },
-        });
-        isPoster = needPoster?.posterId === profile.id;
-      }
-    }
-
-    const need = await prisma.need.findUnique({
-      where: { id: needId },
-      include: {
-        poster: isAuthenticated
-          ? {
-              select: {
-                id: true,
-                fullName: true,
-                avatarUrl: true,
-                bio: true,
-                ratingAvg: true,
-                ratingCount: true,
-                locationName: true,
-                isVerified: true,
-                isPro: true,
-                jobsCompleted: true,
-                skills: true,
-                socialLinks: { where: { isPublic: true } },
-              },
-            }
-          : {
-              select: {
-                id: true,
-                fullName: true,
-                avatarUrl: true,
-                isVerified: true,
-              },
-            },
-        requiredSkills: true,
-        // Poster sees all acceptances and contracts
-        // Non-poster sees only their own acceptance (if any)
-        // Guest sees nothing
-        acceptances: isPoster
-          ? {
-              where: { status: { not: "removed" } },
-              select: {
-                id: true,
-                userId: true,
-                message: true,
-                status: true,
-                posterMarkedComplete: true,
-                fulfillerMarkedComplete: true,
-                user: {
-                  select: {
-                    id: true,
-                    fullName: true,
-                    avatarUrl: true,
-                    bio: true,
-                    locationName: true,
-                    isVerified: true,
-                    ratingAvg: true,
-                    ratingCount: true,
-                    jobsCompleted: true,
-                    skills: true,
-                    credentials: {
-                      select: { id: true, title: true, issuedBy: true, isVerified: true },
-                    },
-                  },
-                },
-              },
-            }
-          : profileId
-            ? {
-                where: { userId: profileId },
-                select: {
-                  id: true,
-                  userId: true,
-                  message: true,
-                  status: true,
-                  posterMarkedComplete: true,
-                  fulfillerMarkedComplete: true,
-                  user: {
-                    select: {
-                      id: true,
-                      fullName: true,
-                      avatarUrl: true,
-                      bio: true,
-                      locationName: true,
-                      isVerified: true,
-                      ratingAvg: true,
-                      ratingCount: true,
-                      jobsCompleted: true,
-                      skills: true,
-                      credentials: {
-                        select: { id: true, title: true, issuedBy: true, isVerified: true },
-                      },
-                    },
-                  },
-                },
-              }
-            : false,
-        contracts: isPoster
-          ? {
-              where: { status: { not: "cancelled" } },
-              include: {
-                partyA: { select: { id: true, fullName: true } },
-                partyB: { select: { id: true, fullName: true } },
-              },
-            }
-          : false,
-        _count: { select: { watches: true } },
+    // Auth and the core need row race each other — the poster select is the
+    // full one for everyone; guest fields are normalised away below, so the
+    // query no longer waits on knowing who's asking.
+    const [
+      {
+        data: { user },
       },
-    });
+      need,
+    ] = await Promise.all([
+      supabase.auth.getUser(),
+      prisma.need.findUnique({
+        where: { id: needId },
+        include: {
+          poster: {
+            select: {
+              id: true,
+              fullName: true,
+              avatarUrl: true,
+              bio: true,
+              ratingAvg: true,
+              ratingCount: true,
+              locationName: true,
+              isVerified: true,
+              isPro: true,
+              jobsCompleted: true,
+              skills: true,
+              socialLinks: { where: { isPublic: true } },
+            },
+          },
+          requiredSkills: true,
+          _count: { select: { watches: true } },
+        },
+      }),
+    ]);
+    const isAuthenticated = !!user;
 
     if (!need) {
       return NextResponse.json({ error: "Need not found" }, { status: 404 });
     }
 
-    // Watch state for the signed-in viewer (drives the watch toggle).
-    let isWatching = false;
-    if (profileId) {
-      const watch = await prisma.needWatch.findUnique({
-        where: { needId_userId: { needId: need.id, userId: profileId } },
+    // The viewer's profile id decides which acceptances/contracts they see —
+    // one lookup, then everything else batches in parallel.
+    let profileId: string | null = null;
+    if (user) {
+      const profile = await prisma.profile.findUnique({
+        where: { userId: user.id },
         select: { id: true },
       });
-      isWatching = !!watch;
+      profileId = profile?.id ?? null;
     }
+    const isPoster = profileId !== null && need.posterId === profileId;
+
+    const acceptanceSelect = {
+      id: true,
+      userId: true,
+      message: true,
+      status: true,
+      posterMarkedComplete: true,
+      fulfillerMarkedComplete: true,
+      user: {
+        select: {
+          id: true,
+          fullName: true,
+          avatarUrl: true,
+          bio: true,
+          locationName: true,
+          isVerified: true,
+          ratingAvg: true,
+          ratingCount: true,
+          jobsCompleted: true,
+          skills: true,
+          credentials: {
+            select: { id: true, title: true, issuedBy: true, isVerified: true },
+          },
+        },
+      },
+    } as const;
+
+    const [acceptances, contracts, watch] = await Promise.all([
+      // Poster sees all acceptances; a signed-in non-poster sees only their
+      // own; guests see none.
+      isPoster
+        ? prisma.acceptance.findMany({
+            where: { needId: need.id, status: { not: "removed" } },
+            select: acceptanceSelect,
+          })
+        : profileId
+          ? prisma.acceptance.findMany({
+              where: { needId: need.id, userId: profileId },
+              select: acceptanceSelect,
+            })
+          : Promise.resolve([]),
+      isPoster
+        ? prisma.contract.findMany({
+            where: { needId: need.id, status: { not: "cancelled" } },
+            include: {
+              partyA: { select: { id: true, fullName: true } },
+              partyB: { select: { id: true, fullName: true } },
+            },
+          })
+        : Promise.resolve([]),
+      profileId
+        ? prisma.needWatch.findUnique({
+            where: { needId_userId: { needId: need.id, userId: profileId } },
+            select: { id: true },
+          })
+        : Promise.resolve(null),
+    ]);
+    const isWatching = !!watch;
+
+    const merged = { ...need, acceptances, contracts };
 
     // Normalize poster fields for guests so the client doesn't crash
     const safeNeed =
-      !isAuthenticated && need.poster
+      !isAuthenticated && merged.poster
         ? {
-            ...need,
+            ...merged,
             poster: {
-              ...need.poster,
+              ...merged.poster,
               bio: null,
               ratingAvg: 0,
               ratingCount: 0,
@@ -180,7 +152,7 @@ export const GET = withApiHandler(
               socialLinks: [],
             },
           }
-        : need;
+        : merged;
 
     return NextResponse.json({ need: safeNeed, isWatching });
   }

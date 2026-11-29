@@ -139,6 +139,7 @@ export default function NeedDetailClient({ needId }: { needId: string }) {
   /* poster profile expand */
   const [profileExpanded, setProfileExpanded] = useState(false);
   const [credentials, setCredentials] = useState<Credential[]>([]);
+  const [hiddenVerifiedCount, setHiddenVerifiedCount] = useState(0);
   const [credLoading, setCredLoading] = useState(false);
 
   /* description expand */
@@ -172,24 +173,27 @@ export default function NeedDetailClient({ needId }: { needId: string }) {
 
   /* -- init -- */
   useEffect(() => {
-    async function init() {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (user) {
-        try {
+    // Content first: the need + messages fetch immediately (the API reads the
+    // session cookie itself). Auth/profile resolve in parallel and only gate
+    // viewer-specific UI — they no longer block the page's data waterfall.
+    fetchNeed();
+    fetchMessages();
+    (async () => {
+      try {
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+        if (user) {
           const res = await fetch("/api/v1/profiles/me");
           if (res.ok) {
             const profile = await res.json();
             setProfileId(profile.id);
           }
-        } catch {
-          /* ignore */
         }
+      } catch {
+        /* viewer stays anonymous — page still works */
       }
-      await Promise.all([fetchNeed(), fetchMessages()]);
-    }
-    init();
+    })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -254,15 +258,20 @@ export default function NeedDetailClient({ needId }: { needId: string }) {
   }, [needId]);
 
   /* -- lazy credentials -- */
+  const [credentialsLoaded, setCredentialsLoaded] = useState(false);
   const fetchCredentials = useCallback(
     async (posterId: string) => {
-      if (credentials.length > 0 || credLoading) return;
+      // Latch on a fetched flag, not list length: an empty result (all
+      // credentials private) must not retrigger the fetch on every render.
+      if (credentialsLoaded) return;
+      setCredentialsLoaded(true);
       setCredLoading(true);
       try {
         const res = await fetch(`/api/v1/profiles/${posterId}/credentials`);
         if (res.ok) {
           const data = await res.json();
           setCredentials(data.credentials ?? []);
+          setHiddenVerifiedCount(data.hiddenVerifiedCount ?? 0);
         }
       } catch (err) {
         console.error("Failed to fetch credentials:", err);
@@ -270,7 +279,7 @@ export default function NeedDetailClient({ needId }: { needId: string }) {
         setCredLoading(false);
       }
     },
-    [credentials.length, credLoading]
+    [credentialsLoaded]
   );
 
   useEffect(() => {
@@ -580,6 +589,7 @@ export default function NeedDetailClient({ needId }: { needId: string }) {
           onToggleExpand={() => setProfileExpanded(!profileExpanded)}
           credentials={credentials}
           credLoading={credLoading}
+          hiddenVerifiedCount={hiddenVerifiedCount}
           onAuthRequired={handleAuthRequired}
           postedAs={need.postedAs}
           posterBusinessName={need.posterBusinessName}

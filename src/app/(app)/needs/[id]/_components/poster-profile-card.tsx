@@ -44,6 +44,9 @@ interface PosterProfileCardProps {
   onToggleExpand: () => void;
   credentials: Credential[];
   credLoading: boolean;
+  /** Verified-but-private credentials on file — shown as a trust note when
+   *  nothing is public. */
+  hiddenVerifiedCount?: number;
   onAuthRequired: (register?: boolean) => void;
   /** Business-posted needs lead with the business identity; the personal
    *  card below becomes "the person behind the business". */
@@ -58,6 +61,7 @@ export function PosterProfileCard({
   onToggleExpand,
   credentials,
   credLoading,
+  hiddenVerifiedCount = 0,
   onAuthRequired,
   postedAs,
   posterBusinessName,
@@ -181,7 +185,15 @@ export function PosterProfileCard({
                 loading...
               </div>
             ) : credentials.length === 0 ? (
-              <p className="text-xs text-ash">no public credentials</p>
+              hiddenVerifiedCount > 0 ? (
+                <p className="flex items-center gap-1.5 text-xs text-ash">
+                  <Shield className="h-3 w-3 text-ok" />
+                  {hiddenVerifiedCount} verified credential
+                  {hiddenVerifiedCount !== 1 ? "s" : ""} on file — details kept private.
+                </p>
+              ) : (
+                <p className="text-xs text-ash">no public credentials</p>
+              )
             ) : (
               <div className="space-y-2">
                 {credentials.map((cred) => (

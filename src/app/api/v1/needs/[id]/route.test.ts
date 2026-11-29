@@ -13,6 +13,8 @@ const mockTransaction = vi.fn();
 const mockNeedSkillDeleteMany = vi.fn();
 const mockNeedWatchFindUnique = vi.fn();
 const mockAcceptanceCount = vi.fn();
+const mockAcceptanceFindMany = vi.fn();
+const mockContractFindMany = vi.fn();
 const mockSpecialtyCount = vi.fn();
 
 vi.mock("@/lib/prisma", () => ({
@@ -30,6 +32,10 @@ vi.mock("@/lib/prisma", () => ({
     },
     acceptance: {
       count: (...args: unknown[]) => mockAcceptanceCount(...args),
+      findMany: (...args: unknown[]) => mockAcceptanceFindMany(...args),
+    },
+    contract: {
+      findMany: (...args: unknown[]) => mockContractFindMany(...args),
     },
     directorySpecialty: {
       count: (...args: unknown[]) => mockSpecialtyCount(...args),
@@ -92,25 +98,43 @@ function makeAuthUser(
 }
 
 describe("GET /api/v1/needs/[id]", () => {
+  const NEED_ID = "b1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d";
+  const CORE_NEED = {
+    id: NEED_ID,
+    title: "Test Need",
+    posterId: "poster-profile",
+    poster: {
+      id: "poster-1",
+      fullName: "Poster",
+      avatarUrl: null,
+      isVerified: true,
+      bio: null,
+      ratingAvg: 0,
+      ratingCount: 0,
+      locationName: null,
+      isPro: false,
+      jobsCompleted: 0,
+      skills: [],
+      socialLinks: [],
+    },
+    requiredSkills: [],
+  };
+
   beforeEach(() => {
     vi.clearAllMocks();
     mockNeedFindUnique.mockReset();
     mockProfileFindUnique.mockReset();
+    mockAcceptanceFindMany.mockResolvedValue([]);
+    mockContractFindMany.mockResolvedValue([]);
+    mockNeedWatchFindUnique.mockResolvedValue(null);
   });
 
   it("returns need for unauthenticated guest with normalized poster fields", async () => {
     mockGetUser.mockResolvedValue({ data: { user: null }, error: null });
-    mockNeedFindUnique.mockResolvedValue({
-      id: "b1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
-      title: "Test Need",
-      poster: { id: "poster-1", fullName: "Poster", avatarUrl: null, isVerified: true },
-      requiredSkills: [],
-      acceptances: false,
-      contracts: false,
-    });
+    mockNeedFindUnique.mockResolvedValue(CORE_NEED);
 
     const res = await GET(makeRequest("http://localhost/api/v1/needs/need-1"), {
-      params: { id: "b1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d" },
+      params: { id: NEED_ID },
     });
     const body = await res.json();
 
@@ -122,77 +146,52 @@ describe("GET /api/v1/needs/[id]", () => {
     expect(body.need.poster.isPro).toBe(false);
     expect(body.need.poster.jobsCompleted).toBe(0);
     expect(body.need.poster.skills).toEqual([]);
+    // Guests never trigger viewer-scoped queries.
+    expect(body.need.acceptances).toEqual([]);
+    expect(body.need.contracts).toEqual([]);
+    expect(mockAcceptanceFindMany).not.toHaveBeenCalled();
+    expect(mockContractFindMany).not.toHaveBeenCalled();
   });
 
-  it("returns need for authenticated non-poster", async () => {
+  it("returns need for authenticated non-poster with only their own acceptance", async () => {
     mockGetUser.mockResolvedValue({ data: { user: makeAuthUser() }, error: null });
-    mockProfileFindUnique.mockResolvedValue({
-      id: "profile-1",
-      mobileVerified: true,
-      bannedAt: null,
-    });
-    mockNeedFindUnique.mockResolvedValueOnce({ posterId: "poster-profile" }).mockResolvedValueOnce({
-      id: "b1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
-      title: "Test Need",
-      poster: {
-        id: "poster-1",
-        fullName: "Poster",
-        avatarUrl: null,
-        isVerified: true,
-        bio: null,
-        ratingAvg: 0,
-        ratingCount: 0,
-        locationName: null,
-        isPro: false,
-        jobsCompleted: 0,
-        skills: [],
-        socialLinks: [],
-      },
-      requiredSkills: [],
-      acceptances: [],
-      contracts: false,
-    });
+    mockProfileFindUnique.mockResolvedValue({ id: "profile-1" });
+    mockNeedFindUnique.mockResolvedValue(CORE_NEED);
+    mockAcceptanceFindMany.mockResolvedValue([{ id: "acc-own", status: "pending" }]);
 
     const res = await GET(makeRequest("http://localhost/api/v1/needs/need-1"), {
-      params: { id: "b1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d" },
+      params: { id: NEED_ID },
     });
     const body = await res.json();
 
     expect(res.status).toBe(200);
     expect(body.need.title).toBe("Test Need");
+    expect(mockAcceptanceFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { needId: NEED_ID, userId: "profile-1" } })
+    );
+    expect(mockContractFindMany).not.toHaveBeenCalled();
+    expect(body.need.acceptances).toHaveLength(1);
+    expect(body.need.contracts).toEqual([]);
   });
 
   it("returns need for authenticated poster with acceptances and contracts", async () => {
     mockGetUser.mockResolvedValue({ data: { user: makeAuthUser() }, error: null });
     mockProfileFindUnique.mockResolvedValue({ id: "poster-profile" });
-    mockNeedFindUnique.mockResolvedValueOnce({ posterId: "poster-profile" }).mockResolvedValueOnce({
-      id: "b1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
-      title: "Test Need",
-      poster: {
-        id: "poster-1",
-        fullName: "Poster",
-        avatarUrl: null,
-        isVerified: true,
-        bio: null,
-        ratingAvg: 0,
-        ratingCount: 0,
-        locationName: null,
-        isPro: false,
-        jobsCompleted: 0,
-        skills: [],
-        socialLinks: [],
-      },
-      requiredSkills: [],
-      acceptances: [{ id: "acc-1", status: "accepted" }],
-      contracts: [{ id: "con-1", status: "active" }],
-    });
+    mockNeedFindUnique.mockResolvedValue(CORE_NEED);
+    mockAcceptanceFindMany.mockResolvedValue([{ id: "acc-1", status: "accepted" }]);
+    mockContractFindMany.mockResolvedValue([{ id: "con-1", status: "active" }]);
 
     const res = await GET(makeRequest("http://localhost/api/v1/needs/need-1"), {
-      params: { id: "b1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d" },
+      params: { id: NEED_ID },
     });
     const body = await res.json();
 
     expect(res.status).toBe(200);
+    expect(mockAcceptanceFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { needId: NEED_ID, status: { not: "removed" } },
+      })
+    );
     expect(body.need.acceptances).toHaveLength(1);
     expect(body.need.contracts).toHaveLength(1);
   });
@@ -202,7 +201,7 @@ describe("GET /api/v1/needs/[id]", () => {
     mockNeedFindUnique.mockResolvedValue(null);
 
     const res = await GET(makeRequest("http://localhost/api/v1/needs/need-1"), {
-      params: { id: "b1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d" },
+      params: { id: NEED_ID },
     });
     const body = await res.json();
 
@@ -212,17 +211,10 @@ describe("GET /api/v1/needs/[id]", () => {
 
   it("includes x-request-id header", async () => {
     mockGetUser.mockResolvedValue({ data: { user: null }, error: null });
-    mockNeedFindUnique.mockResolvedValue({
-      id: "b1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
-      title: "Test Need",
-      poster: { id: "poster-1", fullName: "Poster", avatarUrl: null, isVerified: true },
-      requiredSkills: [],
-      acceptances: false,
-      contracts: false,
-    });
+    mockNeedFindUnique.mockResolvedValue(CORE_NEED);
 
     const res = await GET(makeRequest("http://localhost/api/v1/needs/need-1"), {
-      params: { id: "b1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d" },
+      params: { id: NEED_ID },
     });
 
     expect(res.headers.get("x-request-id")).toMatch(/^\w+-\w+$/);

@@ -1,3 +1,5 @@
+import { cache } from "react";
+
 import { notFound } from "next/navigation";
 
 import type { Metadata } from "next";
@@ -11,30 +13,35 @@ type Props = {
   params: Promise<{ id: string }>;
 };
 
+// generateMetadata and the page both need this row — React cache() shares a
+// single query between them per request instead of paying two DB round trips.
+const getNeedMeta = cache(async (id: string) => {
+  const needId = await resolveEntityId("need", id);
+  if (!needId) return null;
+  return prisma.need.findUnique({
+    where: { id: needId },
+    select: {
+      id: true,
+      title: true,
+      description: true,
+      needCategory: true,
+      offerType: true,
+      offerDescription: true,
+      isLocal: true,
+      locationName: true,
+      poster: {
+        select: {
+          fullName: true,
+          locationName: true,
+        },
+      },
+    },
+  });
+});
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
-  const needId = await resolveEntityId("need", id);
-  const need = needId
-    ? await prisma.need.findUnique({
-        where: { id: needId },
-        select: {
-          id: true,
-          title: true,
-          description: true,
-          needCategory: true,
-          offerType: true,
-          offerDescription: true,
-          isLocal: true,
-          locationName: true,
-          poster: {
-            select: {
-              fullName: true,
-              locationName: true,
-            },
-          },
-        },
-      })
-    : null;
+  const need = await getNeedMeta(id);
 
   if (!need) {
     return {
@@ -90,17 +97,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function NeedDetailPage({ params }: Props) {
   const { id } = await params;
-  const needId = await resolveEntityId("need", id);
-  const needExists = needId
-    ? await prisma.need.findUnique({
-        where: { id: needId },
-        select: { id: true },
-      })
-    : null;
+  const need = await getNeedMeta(id);
 
-  if (!needExists) {
+  if (!need) {
     notFound();
   }
 
-  return <NeedDetailClient needId={needExists.id} />;
+  return <NeedDetailClient needId={need.id} />;
 }
