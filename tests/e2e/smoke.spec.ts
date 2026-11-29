@@ -42,10 +42,11 @@ test.describe("Smoke tests", () => {
     const navigation = page.getByRole("navigation", { name: "Main navigation" });
     await navigation.getByRole("link", { name: "Learn", exact: true }).hover();
     await expect(navigation.getByRole("link", { name: /Interactive demos/ })).toBeVisible();
-    // Store is a direct link with no dropdown — hovering it closes the open hub
-    await navigation.getByRole("link", { name: "Store", exact: true }).hover();
+    // Hovering another hub closes the open one and exposes its own spokes
+    await navigation.getByRole("link", { name: "Off-grid", exact: true }).hover();
     await expect(navigation.getByRole("link", { name: /How it works/ })).toBeHidden();
-    await navigation.getByRole("link", { name: "Store", exact: true }).click();
+    await expect(navigation.getByRole("link", { name: /Mesh store/ })).toBeVisible();
+    await navigation.getByRole("link", { name: /Mesh store/ }).click();
     await expect(page).toHaveURL(/\/store/);
   });
 
@@ -56,10 +57,12 @@ test.describe("Smoke tests", () => {
     await page.getByRole("button", { name: "Toggle menu" }).click();
     const navigation = page.getByRole("navigation", { name: "Mobile navigation" });
     await navigation.getByRole("button", { name: "Open Exchange links" }).click();
-    await expect(navigation.getByRole("link", { name: "Directory", exact: true })).toBeVisible();
-    // Store has no spokes — it is a plain link without an expand control
-    await expect(navigation.getByRole("button", { name: "Open Store links" })).toHaveCount(0);
-    await navigation.getByRole("link", { name: "Store", exact: true }).click();
+    await expect(
+      navigation.getByRole("link", { name: "People & businesses", exact: true })
+    ).toBeVisible();
+    // Off-grid expands through its own explicit control, then navigates via a spoke
+    await navigation.getByRole("button", { name: "Open Off-grid links" }).click();
+    await navigation.getByRole("link", { name: "Mesh store", exact: true }).click();
     await expect(page).toHaveURL(/\/store/);
   });
 
