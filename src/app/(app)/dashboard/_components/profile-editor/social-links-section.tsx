@@ -66,6 +66,11 @@ export function SocialLinksSection({
     <SectionCard
       tone="social"
       title={variant === "business" ? "Business web & social presence" : "Social profiles"}
+      description={
+        variant === "business"
+          ? "Where the business lives online — website and social profiles on your directory listing. Direct contact (phone, email) lives in Listing identity above."
+          : undefined
+      }
     >
       {fields.length === 0 && (
         <p className="mb-4 text-xs text-ash">No links yet — add your first below.</p>

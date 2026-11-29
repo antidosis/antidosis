@@ -150,6 +150,16 @@ export const EXCHANGE_MODES = [
     twBg: "bg-alert/5",
     twBgSolid: "bg-alert",
   },
+  {
+    value: "iou",
+    label: "IOU / Lending",
+    example: "e.g. Lend me $150 until payday — I'll repay $170",
+    color: "var(--x-e8b830)",
+    twText: "text-sunhi",
+    twBorder: "border-sunhi/30",
+    twBg: "bg-sunhi/5",
+    twBgSolid: "bg-sunhi",
+  },
 
   /* ─── Social / Sharing family (oranges) ─── */
   {
@@ -268,7 +278,7 @@ export const EXCHANGE_MODES = [
   /* ─── Wildcard ─── */
   {
     value: "eccentric",
-    label: "Eccentric",
+    label: "Other / Eccentric",
     example: "e.g. Teach my parrot to talk — name your price",
     color: "var(--x-f54d99)",
     twText: "text-magenta",
@@ -305,6 +315,7 @@ export const INCOMPATIBLE_EXCHANGE_MODES: Record<string, string[]> = {
     "borrow-lend",
     "money-for-service",
     "money-for-goods",
+    "iou",
   ],
   item: [
     "skill-swap",
@@ -315,6 +326,7 @@ export const INCOMPATIBLE_EXCHANGE_MODES: Record<string, string[]> = {
     "paid-work",
     "money-for-service",
     "money-for-goods",
+    "iou",
   ],
   money: [
     "goods-swap",
@@ -348,6 +360,7 @@ const NEED_SIDE: Record<string, ExchangeSide> = {
   "paid-work": "service",
   "money-for-service": "service",
   "money-for-goods": "goods",
+  iou: "money",
   "community-help": "service",
   "free-giveaway": "open",
   "borrow-lend": "goods",
@@ -412,4 +425,5 @@ export const AUTO_EXCHANGE_MODE: Record<string, ExchangeMode> = {
   "item+money": "goods-for-money",
   "service+money": "service-for-money",
   "money+item": "money-for-goods",
+  "money+money": "iou",
 };

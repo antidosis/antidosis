@@ -12,18 +12,21 @@ import {
   Radio,
   ShieldCheck,
 } from "lucide-react";
-import type { FieldErrors, UseFormRegister, UseFormSetValue } from "react-hook-form";
+import type { Control, FieldErrors, UseFormRegister, UseFormSetValue } from "react-hook-form";
 
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
+import { AcceptedExchangesSection } from "./accepted-exchanges-section";
 import { SectionCard } from "./section-card";
 import type { ProfileFormData } from "./types";
+import { RevealStatsDisclosure } from "../reveal-analytics";
 import { ShareBusinessCard } from "../share-business-card";
 
 interface ListingIdentitySectionProps {
   register: UseFormRegister<ProfileFormData>;
   setValue: UseFormSetValue<ProfileFormData>;
+  control: Control<ProfileFormData>;
   errors: FieldErrors<ProfileFormData>;
   abnVerified: boolean;
   showInDirectory: boolean;
@@ -31,22 +34,27 @@ interface ListingIdentitySectionProps {
   profileId: string;
   /** Profile data for the embedded business card. */
   shareProfile: ComponentProps<typeof ShareBusinessCard>["profile"];
+  /** Marks the form dirty when accepted-exchange chips change. */
+  onExchangesChanged: () => void;
 }
 
 /**
  * The directory tab's answer to the public tab's Identity section: the
  * listing's identity fields on the left, the shareable business card as the
  * right-hand aside — the same layout members already learned on their public
- * profile.
+ * profile. The aside uses the space under the wide card for the listing's
+ * accepted-exchange chips, so the tab doesn't grow another full section.
  */
 export function ListingIdentitySection({
   register,
   setValue,
+  control,
   errors,
   abnVerified,
   showInDirectory,
   profileId,
   shareProfile,
+  onExchangesChanged,
 }: ListingIdentitySectionProps) {
   return (
     <SectionCard
@@ -54,11 +62,22 @@ export function ListingIdentitySection({
       title="Listing identity"
       description="How the business appears in the directory — trading name, ABN, live status and contact. Never your personal details."
       aside={
-        <div>
-          <p className="mb-2 font-mono text-[10px] uppercase tracking-[0.2em] text-ash">
-            Your business card
-          </p>
-          <ShareBusinessCard profile={shareProfile} />
+        <div className="space-y-4">
+          <div>
+            <p className="mb-2 font-mono text-[10px] uppercase tracking-[0.2em] text-ash">
+              Your business card
+            </p>
+            <ShareBusinessCard
+              profile={shareProfile}
+              actions={<RevealStatsDisclosure scope="listing" />}
+            />
+          </div>
+          <AcceptedExchangesSection
+            compact
+            control={control}
+            setValue={setValue}
+            onChanged={onExchangesChanged}
+          />
         </div>
       }
     >

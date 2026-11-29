@@ -1,10 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 
-import { Building2, Download, Loader2, Share2, ShieldCheck } from "lucide-react";
+import { Download, Loader2, Share2 } from "lucide-react";
 
-import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { CopyLinkButton } from "@/components/ui/copy-link";
 import { useToast } from "@/components/ui/toast";
@@ -42,6 +41,8 @@ interface ShareBusinessCardProps {
     ratingCount: number;
     acceptedExchanges: string[];
   };
+  /** Optional trailing content in the material row (e.g. reveal stats). */
+  actions?: ReactNode;
 }
 
 interface SpecialtyRecord {
@@ -69,7 +70,7 @@ function presenceLinksFrom(raw: ShareBusinessCardProps["profile"]["businessSocia
  * trading name leads, and the listing's accepted exchange forms are on the
  * face — it reads as a business card, not a profile card.
  */
-export function ShareBusinessCard({ profile }: ShareBusinessCardProps) {
+export function ShareBusinessCard({ profile, actions }: ShareBusinessCardProps) {
   const { toast } = useToast();
   const [sharing, setSharing] = useState(false);
   const [downloading, setDownloading] = useState(false);
@@ -78,20 +79,29 @@ export function ShareBusinessCard({ profile }: ShareBusinessCardProps) {
     "/api/v1/profiles/me/specialties"
   );
 
-  const specialties = (specialtiesData?.specialties ?? []).filter(
-    (specialty) => specialty.slot === 1
+  const specialties = useMemo(
+    () => (specialtiesData?.specialties ?? []).filter((specialty) => specialty.slot === 1),
+    [specialtiesData]
   );
   const name = profile.businessName || profile.fullName || "Antidosis listing";
-  const specialtyLabels = specialties.map((specialty) =>
-    professionDisplayLabel(specialty.profession)
+  const specialtyLabels = useMemo(
+    () => specialties.map((specialty) => professionDisplayLabel(specialty.profession)),
+    [specialties]
   );
-  const acceptLabels = parseExchangeModes(profile.acceptedExchanges).map(exchangeModeLabel);
-  const presenceLine = businessPresenceLine(presenceLinksFrom(profile.businessSocialLinks));
+  const acceptLabels = useMemo(
+    () => parseExchangeModes(profile.acceptedExchanges).map(exchangeModeLabel),
+    [profile.acceptedExchanges]
+  );
+  const presenceLine = useMemo(
+    () => businessPresenceLine(presenceLinksFrom(profile.businessSocialLinks)),
+    [profile.businessSocialLinks]
+  );
   const listingUrl = `${window.location.origin}/pros/${profile.id}`;
   const contactLine =
     [profile.locationName, profile.businessPhone, profile.businessEmail]
       .filter(Boolean)
       .join("  ·  ") || "Central Coast NSW";
+  const ratingLine = formatRatingLine(profile.ratingAvg, profile.ratingCount);
 
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   useEffect(() => {
@@ -107,6 +117,53 @@ export function ShareBusinessCard({ profile }: ShareBusinessCardProps) {
       cancelled = true;
     };
   }, [listingUrl]);
+
+  const [logoDataUrl, setLogoDataUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    fetchSiteLogoDataUrl()
+      .then((logo) => {
+        if (!cancelled) setLogoDataUrl(logo);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // One SVG is the single source of truth: the display view renders it
+  // directly, and download/share rasterise the exact same markup — what you
+  // see is literally what you get.
+  const cardSvg = useMemo(
+    () =>
+      renderBusinessCardSvg({
+        name,
+        subtitle: specialtyLabels[0] ?? "Directory listing",
+        line: `${contactLine}${ratingLine ? `  ·  ${ratingLine}` : ""}`,
+        specialties: specialtyLabels,
+        accepts: acceptLabels,
+        abn: profile.abn ? formatAbnDisplay(profile.abn) : null,
+        presence: presenceLine || null,
+        qrDataUrl,
+        cta: "Find us in the Antidosis directory.",
+        url: `antidosis.com/pros/${profile.id}`,
+        texture,
+        logoDataUrl,
+      }),
+    [
+      name,
+      specialtyLabels,
+      contactLine,
+      ratingLine,
+      acceptLabels,
+      profile.abn,
+      profile.id,
+      presenceLine,
+      qrDataUrl,
+      texture,
+      logoDataUrl,
+    ]
+  );
 
   async function nativeShare() {
     setSharing(true);
@@ -132,22 +189,7 @@ export function ShareBusinessCard({ profile }: ShareBusinessCardProps) {
   async function downloadCard() {
     setDownloading(true);
     try {
-      const logo = await fetchSiteLogoDataUrl();
-      const svg = renderBusinessCardSvg({
-        name,
-        subtitle: specialtyLabels[0] ?? "Directory listing",
-        line: contactLine,
-        specialties: specialtyLabels,
-        accepts: acceptLabels,
-        abn: profile.abn ? formatAbnDisplay(profile.abn) : null,
-        presence: presenceLine || null,
-        qrDataUrl,
-        cta: "Find us in the Antidosis directory.",
-        url: `antidosis.com/pros/${profile.id}`,
-        texture,
-        logoDataUrl: logo,
-      });
-      await downloadSvgAsPng(svg, `antidosis-listing-${profile.id.slice(0, 8)}-card.png`);
+      await downloadSvgAsPng(cardSvg, `antidosis-listing-${profile.id.slice(0, 8)}-card.png`);
       toast("Business card downloaded as PNG", "success");
     } catch {
       toast("Couldn't create the card — please try another browser", "error");
@@ -155,8 +197,6 @@ export function ShareBusinessCard({ profile }: ShareBusinessCardProps) {
       setDownloading(false);
     }
   }
-
-  const ratingLine = formatRatingLine(profile.ratingAvg, profile.ratingCount);
 
   return (
     <div>
@@ -179,170 +219,16 @@ export function ShareBusinessCard({ profile }: ShareBusinessCardProps) {
             style={{ backgroundColor: option.base, backgroundImage: option.cssBackground }}
           />
         ))}
+        {actions && <span className="ml-auto flex items-center">{actions}</span>}
       </div>
 
+      {/* The exact SVG that download/share rasterise — display can never drift
+          from the saved card. */}
       <div
-        className="relative overflow-hidden rounded-xl border"
-        style={{
-          backgroundColor: texture.base,
-          backgroundImage: texture.cssBackground,
-          borderColor: `${texture.accent}40`,
-        }}
-      >
-        {/* frame + spine — mirrors the PNG render */}
-        <div
-          className="pointer-events-none absolute inset-3 rounded-lg border"
-          style={{ borderColor: `${texture.accent}4d` }}
-        />
-        <div
-          className="pointer-events-none absolute bottom-3 left-3 top-3 w-1.5"
-          style={{ backgroundColor: `${texture.accent}bf` }}
-        />
-
-        <div className="relative flex flex-col p-6 pl-8 sm:p-7 sm:pl-9">
-          <div className="flex items-start justify-between gap-4">
-            <div className="flex min-w-0 items-center gap-4">
-              <Avatar
-                src={profile.avatarUrl}
-                name={name}
-                size="lg"
-                className="h-16 w-16 shrink-0"
-                style={{ boxShadow: `0 0 0 2px ${texture.accent}40` }}
-              />
-              <div className="min-w-0 flex-1">
-                <p className="flex items-center gap-1.5">
-                  <span
-                    className="heading-display truncate text-2xl leading-tight"
-                    style={{ color: texture.ink }}
-                  >
-                    {name}
-                  </span>
-                  {profile.isVerified && (
-                    <ShieldCheck className="h-4 w-4 shrink-0" style={{ color: texture.accent }} />
-                  )}
-                </p>
-                <p
-                  className="mt-0.5 flex items-center gap-1.5 font-mono text-sm"
-                  style={{ color: texture.accentSoft }}
-                >
-                  <Building2 className="h-3.5 w-3.5 shrink-0" />
-                  <span className="truncate">{specialtyLabels[0] ?? "Directory listing"}</span>
-                </p>
-                <p
-                  className="mt-1.5 truncate text-xs"
-                  style={{ color: texture.sub }}
-                  title={contactLine}
-                >
-                  {contactLine}
-                  {ratingLine ? `  ·  ${ratingLine}` : ""}
-                </p>
-                {presenceLine && (
-                  <p
-                    className="mt-1 truncate font-mono text-[11px]"
-                    style={{ color: texture.sub }}
-                    title={presenceLine}
-                  >
-                    <span
-                      className="mr-1.5 uppercase tracking-[0.2em]"
-                      style={{ color: texture.accent }}
-                    >
-                      Web
-                    </span>
-                    {presenceLine}
-                  </p>
-                )}
-              </div>
-            </div>
-            <div className="flex shrink-0 flex-col items-end gap-2">
-              <span
-                className="whitespace-nowrap font-mono text-[8px] uppercase tracking-[0.25em] sm:text-[9px]"
-                style={{ color: `${texture.accent}b3` }}
-              >
-                Antidosis directory
-              </span>
-              <img
-                src="/images/logo-sm.webp"
-                alt="Antidosis"
-                className="h-12 w-auto sm:h-14"
-                style={{ filter: `drop-shadow(0 0 14px ${texture.accent}66)` }}
-              />
-            </div>
-          </div>
-
-          {specialtyLabels.length > 0 && (
-            <div className="mt-4 flex flex-wrap gap-1.5">
-              {specialtyLabels.slice(0, 4).map((label) => (
-                <span
-                  key={label}
-                  className="rounded-md border px-2.5 py-1 text-xs"
-                  style={{
-                    borderColor: `${texture.accent}66`,
-                    color: texture.accentSoft,
-                    backgroundColor: `${texture.accent}1a`,
-                  }}
-                >
-                  {label}
-                </span>
-              ))}
-              {specialtyLabels.length > 4 && (
-                <span
-                  className="rounded-md border px-2.5 py-1 text-xs"
-                  style={{ borderColor: `${texture.accent}40`, color: texture.sub }}
-                >
-                  +{specialtyLabels.length - 4}
-                </span>
-              )}
-            </div>
-          )}
-
-          {acceptLabels.length > 0 && (
-            <p className="mt-4 font-mono text-[11px] leading-relaxed">
-              <span className="mr-2 uppercase tracking-[0.2em]" style={{ color: texture.accent }}>
-                Accepts
-              </span>
-              <span style={{ color: texture.ink }}>{acceptLabels.join("  ·  ")}</span>
-            </p>
-          )}
-
-          <div
-            className="mt-5 flex items-end justify-between gap-4 border-t pt-4"
-            style={{ borderColor: `${texture.accent}26` }}
-          >
-            <div className="min-w-0">
-              <p className="heading-display text-lg leading-snug" style={{ color: texture.ink }}>
-                Find us in the Antidosis directory.
-              </p>
-              <div className="mt-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <p className="min-w-0 truncate font-mono text-xs" style={{ color: texture.accent }}>
-                  antidosis.com/pros/{profile.id}
-                </p>
-                {profile.abn && (
-                  <p className="shrink-0 font-mono text-[11px]" style={{ color: texture.sub }}>
-                    ABN {formatAbnDisplay(profile.abn)}
-                  </p>
-                )}
-              </div>
-            </div>
-            {qrDataUrl && (
-              <div className="shrink-0 text-center">
-                <div className="rounded-lg bg-[#f4f6f5] p-1.5">
-                  <img
-                    src={qrDataUrl}
-                    alt={`QR code linking to the ${name} directory listing`}
-                    className="h-16 w-16 sm:h-20 sm:w-20"
-                  />
-                </div>
-                <p
-                  className="mt-1 font-mono text-[7px] uppercase tracking-[0.18em] sm:text-[8px]"
-                  style={{ color: texture.sub }}
-                >
-                  Scan for full listing
-                </p>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
+        className="overflow-hidden rounded-xl border [&>svg]:block [&>svg]:h-auto [&>svg]:w-full"
+        style={{ borderColor: `${texture.accent}40`, backgroundColor: texture.base }}
+        dangerouslySetInnerHTML={{ __html: cardSvg }}
+      />
 
       <div className="mt-3 flex flex-wrap gap-2">
         <CopyLinkButton url={listingUrl} label="Copy listing link" />

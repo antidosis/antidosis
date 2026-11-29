@@ -22,6 +22,7 @@ describe("EXCHANGE_MODES", () => {
     expect(values).toContain("creative");
     expect(values).toContain("eccentric");
     expect(values).toContain("promotion");
+    expect(values).toContain("iou");
   });
 
   it("has unique values", () => {
@@ -95,6 +96,13 @@ describe("INCOMPATIBLE_EXCHANGE_MODES", () => {
     }
   });
 
+  it("iou is a money-side mode: hidden for service/item offers, kept for money", () => {
+    expect(INCOMPATIBLE_EXCHANGE_MODES.service).toContain("iou");
+    expect(INCOMPATIBLE_EXCHANGE_MODES.item).toContain("iou");
+    expect(INCOMPATIBLE_EXCHANGE_MODES.money).not.toContain("iou");
+    expect(exchangeNeedSide("iou")).toBe("money");
+  });
+
   it("all incompatible values are valid exchange modes", () => {
     for (const modes of Object.values(INCOMPATIBLE_EXCHANGE_MODES)) {
       for (const mode of modes) {
@@ -153,6 +161,39 @@ describe("cascade helpers", () => {
   it("ambiguous pairs have no auto mode", () => {
     expect(AUTO_EXCHANGE_MODE["service+item"]).toBeUndefined();
     expect(AUTO_EXCHANGE_MODE["money+service"]).toBeUndefined();
-    expect(AUTO_EXCHANGE_MODE["money+money"]).toBeUndefined();
+  });
+
+  it("money for money auto-selects the IOU / lending mode", () => {
+    expect(AUTO_EXCHANGE_MODE["money+money"]).toBe("iou");
+    expect(compatibleExchangeModes("money", "money").map((m) => m.value)).toContain("iou");
+  });
+
+  it("no need×offer pair is dead — every pair surfaces a specific (non-open) mode", () => {
+    const OPEN = new Set([
+      "money-for-anything",
+      "free-giveaway",
+      "creative",
+      "experiences",
+      "backpacker-life",
+      "promotion",
+      "eccentric",
+    ]);
+    for (const offer of ["service", "item", "money"]) {
+      for (const need of ["service", "item", "money"] as NeedTypeChoice[]) {
+        const specific = compatibleExchangeModes(offer, need).filter((m) => !OPEN.has(m.value));
+        expect(specific.length, `${offer} offering, needing ${need}`).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it("every mode is reachable from at least one pair", () => {
+    for (const mode of EXCHANGE_MODES) {
+      const reachable = ["service", "item", "money"].some((offer) =>
+        (["service", "item", "money"] as NeedTypeChoice[]).some((need) =>
+          compatibleExchangeModes(offer, need).some((m) => m.value === mode.value)
+        )
+      );
+      expect(reachable, mode.value).toBe(true);
+    }
   });
 });

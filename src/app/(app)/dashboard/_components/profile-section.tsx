@@ -20,7 +20,6 @@ import type { CredentialData } from "./credential-list";
 import { CredentialsSection } from "./credentials-section";
 import { DirectorySlotsSection } from "./directory-slots-section";
 import { AboutSection } from "./profile-editor/about-section";
-import { AcceptedExchangesSection } from "./profile-editor/accepted-exchanges-section";
 import { DirectoryBioSection } from "./profile-editor/directory-bio-section";
 import { IdentitySection } from "./profile-editor/identity-section";
 import { KnowledgeBox } from "./profile-editor/knowledge-box";
@@ -421,11 +420,16 @@ export function ProfileSection({
               <ListingIdentitySection
                 register={register}
                 setValue={setChangedValue}
+                control={control}
                 errors={errors}
                 abnVerified={initialProfile.abnVerified}
                 showInDirectory={!!showInDirectory}
                 profileId={initialProfile.id}
                 shareProfile={initialProfile}
+                onExchangesChanged={() => {
+                  setHasUnsavedChanges(true);
+                  clearErrors("root");
+                }}
               />
             )}
             <DirectorySlotsSection onSlotChange={handleSlotChange} />
@@ -433,14 +437,6 @@ export function ProfileSection({
               register={register}
               control={control}
               error={errors.directoryBio?.message}
-            />
-            <AcceptedExchangesSection
-              control={control}
-              setValue={setValue}
-              onChanged={() => {
-                setHasUnsavedChanges(true);
-                clearErrors("root");
-              }}
             />
             {(accountType === "business" || hasSpecialty) && (
               <SocialLinksSection
@@ -455,7 +451,6 @@ export function ProfileSection({
                 variant="business"
               />
             )}
-            {(accountType === "business" || hasSpecialty) && <RevealAnalytics scope="listing" />}
           </div>
         )}
 
