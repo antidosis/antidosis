@@ -103,6 +103,28 @@ describe("INCOMPATIBLE_EXCHANGE_MODES", () => {
     expect(exchangeNeedSide("iou")).toBe("money");
   });
 
+  it("hire modes split by direction: offering hire keeps goods offers, seeking hire keeps money offers", () => {
+    // Offering the use of your gear (hire-for-money) is a goods-side offer.
+    expect(INCOMPATIBLE_EXCHANGE_MODES.item).not.toContain("hire-for-money");
+    expect(INCOMPATIBLE_EXCHANGE_MODES.service).toContain("hire-for-money");
+    expect(INCOMPATIBLE_EXCHANGE_MODES.money).toContain("hire-for-money");
+    // Seeking to hire (money-for-hire) is a money-side offer.
+    expect(INCOMPATIBLE_EXCHANGE_MODES.money).not.toContain("money-for-hire");
+    expect(INCOMPATIBLE_EXCHANGE_MODES.service).toContain("money-for-hire");
+    expect(INCOMPATIBLE_EXCHANGE_MODES.item).toContain("money-for-hire");
+    expect(exchangeNeedSide("hire-for-money")).toBe("money");
+    expect(exchangeNeedSide("money-for-hire")).toBe("goods");
+  });
+
+  it("hire modes surface alongside buy/sell on the goods↔money pairs", () => {
+    const selling = compatibleExchangeModes("item", "money").map((m) => m.value);
+    expect(selling).toContain("goods-for-money");
+    expect(selling).toContain("hire-for-money");
+    const hiring = compatibleExchangeModes("money", "item").map((m) => m.value);
+    expect(hiring).toContain("money-for-goods");
+    expect(hiring).toContain("money-for-hire");
+  });
+
   it("all incompatible values are valid exchange modes", () => {
     for (const modes of Object.values(INCOMPATIBLE_EXCHANGE_MODES)) {
       for (const mode of modes) {

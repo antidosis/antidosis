@@ -197,6 +197,20 @@ export function NeedContent({ need, descExpanded, onToggleDesc }: NeedContentPro
         return null;
       })()}
 
+      {/* ========== CARE-WORK NOTICE ========== */}
+      {need.needCategory === "care-support" && (
+        <div className="bg-alert/10 border border-alert/30 p-3 mb-6">
+          <div className="flex items-start gap-2">
+            <ShieldAlert className="h-3.5 w-3.5 text-alert mt-0.5 flex-shrink-0" />
+            <p className="text-xs text-parchment">
+              Care &amp; support work — if this involves children, older people or people with
+              disability, ask for a verified Working With Children Check or criminal history check
+              before agreeing. Verified credentials show on the helper&apos;s profile.
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* ========== DESCRIPTION ========== */}
       <div className="mb-6">
         <p className="text-sm text-parchment leading-relaxed whitespace-pre-line">{displayDesc}</p>

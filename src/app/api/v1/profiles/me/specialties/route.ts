@@ -12,6 +12,7 @@ import {
   professionDisplayLabel,
   professionKeyFromInput,
 } from "@/lib/professions";
+import { regulatedRequirement, regulatedRequirementMessage } from "@/lib/regulated-work";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -150,6 +151,30 @@ export const POST = withApiHandler(async (req: NextRequest) => {
   const attributes = validateAttributes(professionKey, body.attributes);
   if ("error" in attributes) {
     return NextResponse.json({ error: attributes.error }, { status: 400 });
+  }
+
+  // Regulated work (children, older people, people with disability) needs a
+  // verified credential before the specialty can exist — self-declared
+  // checkboxes are not accepted for this category of work.
+  const regulated = regulatedRequirement(professionKey);
+  if (regulated) {
+    const verifiedCredential = await prisma.credential.findFirst({
+      where: {
+        profileId: profile.id,
+        type: { in: regulated.credentialTypes },
+        isVerified: true,
+      },
+      select: { id: true },
+    });
+    if (!verifiedCredential) {
+      return NextResponse.json(
+        {
+          error: regulatedRequirementMessage(professionDisplayLabel(professionKey), regulated),
+          code: "REGULATED_CREDENTIAL_REQUIRED",
+        },
+        { status: 403 }
+      );
+    }
   }
 
   // One listing per profession per member — checked before slot allocation so

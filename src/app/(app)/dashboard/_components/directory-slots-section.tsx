@@ -12,6 +12,7 @@ import {
   Lock,
   Plus,
   Search,
+  ShieldAlert,
   Sparkles,
   Trash2,
   X,
@@ -39,6 +40,7 @@ import {
   type Profession,
   type SpecialtyAttributes,
 } from "@/lib/professions";
+import { isRegulatedProfession } from "@/lib/regulated-work";
 import { useApi } from "@/lib/swr-config";
 import { cn } from "@/lib/utils";
 
@@ -454,6 +456,8 @@ function ProfessionPicker({
     }
   }
 
+  const selectedRegulated = selected.filter(isRegulatedProfession);
+
   return (
     <div
       className="border-t border-line/60 bg-inset/30 p-4 sm:p-5"
@@ -480,6 +484,19 @@ function ProfessionPicker({
           </button>
         </div>
       </div>
+
+      {selectedRegulated.length > 0 && (
+        <div className="mb-4 flex gap-2.5 rounded-lg border border-sun/25 bg-sun/[0.05] px-3 py-2.5">
+          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-sun" />
+          <p className="text-xs leading-relaxed text-ash">
+            <span className="font-medium text-parchment">Verified check required.</span>{" "}
+            {selectedRegulated.map((key) => professionDisplayLabel(key)).join(", ")}{" "}
+            {selectedRegulated.length === 1 ? "involves" : "involve"} work with children or
+            vulnerable people — a verified Working With Children Check or criminal history check
+            (added in Trust &amp; ID) is required before the listing goes live.
+          </p>
+        </div>
+      )}
 
       {/* Search — filters across every industry */}
       <div className="relative mb-4 max-w-md">

@@ -11,6 +11,7 @@ const mockSpecialtyFindMany = vi.fn();
 const mockSpecialtyFindFirst = vi.fn();
 const mockSpecialtyCreate = vi.fn();
 const mockSpecialtyCount = vi.fn();
+const mockCredentialFindFirst = vi.fn();
 /** ABN returned when the account-type sync reads the profile — set per test. */
 let syncAbn: string | null = "12345678901";
 /** Slots the member has unlocked — set per test (1 = free tier). */
@@ -27,6 +28,9 @@ vi.mock("@/lib/prisma", () => ({
       findFirst: (...args: unknown[]) => mockSpecialtyFindFirst(...args),
       create: (...args: unknown[]) => mockSpecialtyCreate(...args),
       count: (...args: unknown[]) => mockSpecialtyCount(...args),
+    },
+    credential: {
+      findFirst: (...args: unknown[]) => mockCredentialFindFirst(...args),
     },
   },
 }));
@@ -405,5 +409,90 @@ describe("POST /api/v1/profiles/me/specialties", () => {
     );
     expect(res.status).toBe(404);
     expect(mockSpecialtyCreate).not.toHaveBeenCalled();
+  });
+
+  it("blocks regulated professions without a verified credential", async () => {
+    authed();
+    mockSpecialtyFindMany.mockResolvedValue([]);
+    mockCredentialFindFirst.mockResolvedValue(null);
+
+    const res = await POST(
+      makeRequest("http://localhost/api/v1/profiles/me/specialties", {
+        method: "POST",
+        body: JSON.stringify({ profession: "babysitter" }),
+      })
+    );
+
+    expect(res.status).toBe(403);
+    const body = await res.json();
+    expect(body.code).toBe("REGULATED_CREDENTIAL_REQUIRED");
+    expect(body.error).toContain("Working With Children Check");
+    expect(mockSpecialtyCreate).not.toHaveBeenCalled();
+    expect(mockCredentialFindFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          profileId: "profile-1",
+          type: { in: ["wwcc"] },
+          isVerified: true,
+        }),
+      })
+    );
+  });
+
+  it("allows regulated professions once the credential is verified", async () => {
+    authed();
+    mockSpecialtyFindMany.mockResolvedValue([]);
+    mockCredentialFindFirst.mockResolvedValue({ id: "cred-1" });
+    mockSpecialtyCreate.mockResolvedValue({ id: "s1", profession: "babysitter", slot: 1 });
+
+    const res = await POST(
+      makeRequest("http://localhost/api/v1/profiles/me/specialties", {
+        method: "POST",
+        body: JSON.stringify({ profession: "babysitter" }),
+      })
+    );
+
+    expect(res.status).toBe(201);
+    expect(mockSpecialtyCreate).toHaveBeenCalled();
+  });
+
+  it("accepts a criminal history check for aged care and disability support", async () => {
+    authed();
+    mockSpecialtyFindMany.mockResolvedValue([]);
+    mockCredentialFindFirst.mockResolvedValue({ id: "cred-2" });
+    mockSpecialtyCreate.mockResolvedValue({ id: "s1", profession: "aged_care", slot: 1 });
+
+    const res = await POST(
+      makeRequest("http://localhost/api/v1/profiles/me/specialties", {
+        method: "POST",
+        body: JSON.stringify({ profession: "aged_care" }),
+      })
+    );
+
+    expect(res.status).toBe(201);
+    expect(mockCredentialFindFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          type: { in: ["criminal_history", "wwcc"] },
+          isVerified: true,
+        }),
+      })
+    );
+  });
+
+  it("does not gate unregulated professions on credentials", async () => {
+    authed();
+    mockSpecialtyFindMany.mockResolvedValue([]);
+    mockSpecialtyCreate.mockResolvedValue({ id: "s1", profession: "plumber", slot: 1 });
+
+    const res = await POST(
+      makeRequest("http://localhost/api/v1/profiles/me/specialties", {
+        method: "POST",
+        body: JSON.stringify({ profession: "plumber" }),
+      })
+    );
+
+    expect(res.status).toBe(201);
+    expect(mockCredentialFindFirst).not.toHaveBeenCalled();
   });
 });
