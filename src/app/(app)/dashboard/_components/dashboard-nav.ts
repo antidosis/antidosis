@@ -6,7 +6,6 @@ import {
   Inbox,
   LayoutDashboard,
   LifeBuoy,
-  Package,
   Radio,
   Settings,
   Store,
@@ -21,7 +20,6 @@ export type DashboardTabId =
   | "watchlist"
   | "inbox"
   | "relay"
-  | "orders"
   | "mesh-store"
   | "profile"
   | "settings"
@@ -94,20 +92,12 @@ export const DASHBOARD_TABS: DashboardTab[] = [
     subtitle: "Direct messages, channels, friends, blocks and recent relay activity",
   },
   {
-    id: "orders",
-    label: "Store Orders",
-    shortLabel: "Orders",
-    icon: Package,
-    section: "network",
-    subtitle: "Mesh store purchases — payment, flashing and delivery status",
-  },
-  {
     id: "mesh-store",
     label: "Mesh Store",
     shortLabel: "Mesh",
     icon: Store,
     section: "network",
-    subtitle: "Your builder application, product shelf and mesh pilot presence",
+    subtitle: "Mesh hardware you have ordered, and your builder shelf in the store",
   },
   {
     id: "profile",

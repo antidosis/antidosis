@@ -10,6 +10,7 @@ import {
   Clock,
   ExternalLink,
   Loader2,
+  Package,
   PackageOpen,
   Pencil,
   Plus,
@@ -26,7 +27,10 @@ import { useToast } from "@/components/ui/toast";
 import type { MeshPaymentTerm } from "@/lib/schemas/store";
 import { deliverySummary, paymentTermLabel } from "@/lib/store-delivery";
 import { EXTRA_SLOT_MONTHLY_AUD, FREE_PRODUCT_SLOTS } from "@/lib/store-slots";
+import { useApi } from "@/lib/swr-config";
 import { cn } from "@/lib/utils";
+
+import { OrdersPanel } from "./orders-panel";
 
 type MeshProduct = {
   id: string;
@@ -551,6 +555,64 @@ function SlotPips({ used, limit }: { used: number; limit: number }) {
  * publicly at /store.
  */
 export function MeshStorePanel() {
+  const [view, setView] = useState<"orders" | "selling">("orders");
+  const { data: ordersData } = useApi<{ orders: { status: string }[] }>(
+    "/api/v1/store/orders/mine"
+  );
+  const orders = ordersData?.orders ?? [];
+  const activeOrders = orders.filter(
+    (order) => !["delivered", "cancelled"].includes(order.status)
+  ).length;
+
+  return (
+    <div>
+      {/* Buying and selling are two faces of the same store — one tab, one toggle. */}
+      <div
+        role="tablist"
+        aria-label="Mesh store sections"
+        className="mb-5 grid grid-cols-2 gap-2 rounded-lg border border-line bg-surface/35 p-2 sm:max-w-md"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={view === "orders"}
+          onClick={() => setView("orders")}
+          className={cn(
+            "flex min-h-11 items-center justify-center gap-2 rounded-md border px-3 py-2.5 text-sm transition-colors",
+            view === "orders"
+              ? "border-sun/30 bg-sun/[0.08] text-sun"
+              : "border-transparent text-ash hover:bg-surface hover:text-parchment"
+          )}
+        >
+          <Package className="h-4 w-4" /> My orders
+          {activeOrders > 0 && (
+            <span className="rounded-full border border-sun/40 bg-sun/10 px-1.5 py-0.5 font-mono text-[10px] leading-none text-sun">
+              {activeOrders}
+            </span>
+          )}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={view === "selling"}
+          onClick={() => setView("selling")}
+          className={cn(
+            "flex min-h-11 items-center justify-center gap-2 rounded-md border px-3 py-2.5 text-sm transition-colors",
+            view === "selling"
+              ? "border-mercury/30 bg-mercury/[0.08] text-mercury"
+              : "border-transparent text-ash hover:bg-surface hover:text-parchment"
+          )}
+        >
+          <Store className="h-4 w-4" /> Selling
+        </button>
+      </div>
+
+      {view === "orders" ? <OrdersPanel /> : <SellingPanel />}
+    </div>
+  );
+}
+
+function SellingPanel() {
   const { toast } = useToast();
   const [builder, setBuilder] = useState<MeshBuilder | null>(null);
   const [slotRequestPending, setSlotRequestPending] = useState(false);

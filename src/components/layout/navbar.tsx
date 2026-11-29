@@ -35,30 +35,42 @@ const NAV_HUBS: NavHub[] = [
     label: "Exchange",
     matches: ["/exchange", "/needs", "/pros", "/terminal"],
     links: [
-      { href: "/exchange", label: "Needs", description: "Browse local requests and offers" },
+      { href: "/exchange", label: "Browse needs", description: "Local requests and offers" },
       { href: "/needs/new", label: "Post a need", description: "Quick or detailed posting" },
       {
         href: "/exchange?band=directory",
-        label: "Directory",
-        description: "People, skills and local businesses",
+        label: "People & businesses",
+        description: "The directory — skills, credentials and reputation",
       },
       {
         href: "/exchange?band=relay",
-        label: "Relay",
-        description: "Community channels and direct messages",
+        label: "Community Relay",
+        description: "Channels and direct messages with verified members",
       },
     ],
   },
   {
     href: "/store",
-    label: "Store",
-    matches: ["/store"],
-    links: [],
+    label: "Off-grid",
+    matches: ["/store", "/scenario"],
+    links: [
+      {
+        href: "/store",
+        label: "Mesh store",
+        description: "Nodes, parts and builders — hardware for the mesh",
+      },
+      {
+        href: "/scenario",
+        label: "Mesh scenario",
+        description: "Watch the coast stay on the air in 3D",
+        hard: true,
+      },
+    ],
   },
   {
     href: "/how-it-works",
     label: "Learn",
-    matches: ["/how-it-works", "/demo", "/examples", "/blog", "/safety"],
+    matches: ["/how-it-works", "/demo", "/examples", "/blog"],
     links: [
       {
         href: "/how-it-works",
@@ -72,17 +84,6 @@ const NAV_HUBS: NavHub[] = [
       },
       { href: "/examples", label: "Exchange ideas", description: "Practical ways to participate" },
       { href: "/blog", label: "Journal", description: "Guides, safety and community stories" },
-      {
-        href: "/safety",
-        label: "Safety & trust",
-        description: "Verification, contracts, guarded links and reporting",
-      },
-      {
-        href: "/scenario",
-        label: "Mesh scenario",
-        description: "Watch the coast stay on the air in 3D",
-        hard: true,
-      },
     ],
   },
 ];

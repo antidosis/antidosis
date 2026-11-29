@@ -23,7 +23,6 @@ import { InboxPanel } from "./_components/inbox-panel";
 import { MeshStorePanel } from "./_components/mesh-store-panel";
 import { NeedsPanel } from "./_components/needs-panel";
 import { OffersPanel } from "./_components/offers-panel";
-import { OrdersPanel } from "./_components/orders-panel";
 import { OverviewPanel } from "./_components/overview-panel";
 import type { ProfileTab } from "./_components/profile-editor/types";
 import { ProfileSection } from "./_components/profile-section";
@@ -84,6 +83,8 @@ type CredentialData = {
 
 function parseTab(value: string | null): DashboardTabId {
   if (value === "analytics") return "needs";
+  // The orders tab folded into the mesh store hub — keep old links working.
+  if (value === "orders") return "mesh-store";
   return (DASHBOARD_TABS.some((tab) => tab.id === value) ? value : "overview") as DashboardTabId;
 }
 
@@ -210,9 +211,6 @@ function DashboardPageInner() {
             </DashboardPanel>
             <DashboardPanel id="relay" activeTab={tab} mounted={visited.has("relay")}>
               <RelayPanel />
-            </DashboardPanel>
-            <DashboardPanel id="orders" activeTab={tab} mounted={visited.has("orders")}>
-              <OrdersPanel />
             </DashboardPanel>
             <DashboardPanel id="mesh-store" activeTab={tab} mounted={visited.has("mesh-store")}>
               <MeshStorePanel />

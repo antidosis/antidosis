@@ -162,7 +162,7 @@ export function OrderPanel({
           from your dashboard.
         </p>
         <Button asChild size="sm" variant="secondary" className="mt-3">
-          <Link href="/dashboard?tab=orders">Track this order</Link>
+          <Link href="/dashboard?tab=mesh-store">Track this order</Link>
         </Button>
       </div>
     );
