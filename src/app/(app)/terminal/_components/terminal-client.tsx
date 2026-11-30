@@ -1323,12 +1323,15 @@ export default function TerminalClient() {
     e?.preventDefault();
     if (isLoading) return; // re-entry guard: never double-send
     const text = (voiceText ?? input).trim();
-    // Allow empty input through to wizards (for optional skip) and pending choices
-    const allowEmpty = !!wizard || !!pendingChoices;
+    // Allow empty input through to wizards (for optional skip, console rooms
+    // only — the wizard lives at the desk) and pending choices
+    const allowEmpty = (!!wizard && activeContext.type === "console") || !!pendingChoices;
     if (!text && pendingAttachments.length === 0 && !allowEmpty) return;
 
-    // Wizard mode
-    if (wizard) {
+    // Wizard mode — the wizard lives in the console rooms (it auto-moved you
+    // to the trade desk when it started). Input in a channel or DM while a
+    // flow is open goes to that room normally; the flow waits at the desk.
+    if (wizard && activeContext.type === "console") {
       if (text === "/cancel" || text === "/quit" || text === "/abort") {
         addSys("Wizard cancelled.", "info");
         setWizard(null);
@@ -1985,6 +1988,9 @@ export default function TerminalClient() {
   }
 
   // ─── Render ────────────────────────────────────────────────
+  // The wizard only owns the composer in console rooms (trade desk / base
+  // station). In channels and DMs it waits at the desk and chat works normally.
+  const wizardHere = !!wizard && activeContext?.type === "console";
   return (
     <div
       className="flex h-[85dvh] font-mono"
@@ -2210,7 +2216,7 @@ export default function TerminalClient() {
                 placeholder={
                   isListening
                     ? "Listening... speak now"
-                    : wizard
+                    : wizardHere
                       ? "Type your response..."
                       : pendingChoices
                         ? "Enter a number..."
@@ -2232,7 +2238,7 @@ export default function TerminalClient() {
               />
               <button
                 type="button"
-                disabled={!!wizard || !!pendingChoices || uploading}
+                disabled={wizardHere || !!pendingChoices || uploading}
                 className={
                   (isListening ? "animate-pulse " : "") + "disabled:opacity-30 select-none"
                 }
@@ -2460,7 +2466,7 @@ export default function TerminalClient() {
           {callOutOffer &&
             activeContext?.type === "channel" &&
             activeContext.id === callOutOffer.channelId &&
-            !wizard && (
+            !wizardHere && (
               <div
                 className="mb-1 flex items-center justify-between gap-2 rounded border px-2 py-1.5 text-[11px]"
                 style={{ borderColor: "var(--term-accent)", color: "var(--term-text)" }}
@@ -2490,7 +2496,7 @@ export default function TerminalClient() {
             )}
 
           {/* Net controls — one-tap actions for members who don't know the commands yet */}
-          {!input && !wizard && !pendingChoices && (
+          {!input && !wizardHere && !pendingChoices && (
             <div className="mb-1 flex flex-wrap gap-1.5">
               {(activeContext?.type === "console" && activeContext.name === "Trade desk"
                 ? [
@@ -2527,7 +2533,7 @@ export default function TerminalClient() {
             </div>
           )}
 
-          {input.startsWith("/") && input.length > 1 && !wizard && !pendingChoices && (
+          {input.startsWith("/") && input.length > 1 && !wizardHere && !pendingChoices && (
             <div className="mt-1 flex flex-wrap gap-1">
               {(tabSuggestions.length > 0
                 ? tabSuggestions.map((s) => ({ name: s.name, description: s.description }))

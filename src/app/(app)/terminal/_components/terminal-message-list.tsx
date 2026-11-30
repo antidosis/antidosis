@@ -218,7 +218,9 @@ export function TerminalMessageList({
             </div>
           ))}
 
-          {wizard && (
+          {/* The wizard belongs to the console rooms (trade desk / base station) —
+              it waits there while you visit channels, never follows you. */}
+          {wizard && activeContext?.type === "console" && (
             <div className="border-l-2 pl-3" style={{ borderColor: "var(--term-accent)" }}>
               <p className="text-[11px] font-semibold" style={{ color: "var(--term-accent)" }}>
                 Wizard
