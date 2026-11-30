@@ -1275,7 +1275,6 @@ async function postDetailedNeed(world: World, actor: Actor, title: string): Prom
     "", // needValue (skip)
     "", // deadline (skip)
     "", // timeRange (skip)
-    "", // availableDays (skip)
     "", // images (skip)
     "money", // offerType
     "", // needCategory (skip)

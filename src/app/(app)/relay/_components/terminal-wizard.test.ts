@@ -166,7 +166,6 @@ describe("terminal-wizard", () => {
       for (const field of [
         "needValue",
         "deadline",
-        "availableDays",
         "needCategory",
         "requiredSkills",
         "requiresContract",
@@ -248,7 +247,6 @@ describe("terminal-wizard", () => {
       "", // needValue (optional)
       "", // deadline (optional)
       "", // timeRange (optional)
-      "", // availableDays (optional)
       "", // images (optional)
       "service", // offerType
       "1", // needCategory
@@ -278,7 +276,6 @@ describe("terminal-wizard", () => {
       "", // needValue (optional)
       "", // deadline (optional)
       "", // timeRange (optional)
-      "", // availableDays (optional)
       "", // images (optional)
       "service", // offerType
       "rideshare", // needCategory
@@ -428,19 +425,19 @@ describe("terminal-wizard", () => {
 
     it("validates offer type choice", () => {
       let wizard = createWizard("post");
-      // Advance to offerType step (step 8)
-      const inputs = ["detailed", "Fix roof", "It's leaking", "", "", "", "", "", "invalid"];
+      // Advance to offerType step (step 7)
+      const inputs = ["detailed", "Fix roof", "It's leaking", "", "", "", "", "invalid"];
       for (const input of inputs) {
         const result = advanceWizard(wizard, input);
         wizard = result.state;
       }
-      expect(wizard.step).toBe(8);
+      expect(wizard.step).toBe(7);
       expect(wizard.prompt).toContain("Please choose");
     });
 
     it("splits comma-separated required skills into a list", () => {
       const inputs = [...DETAILED_POST_INPUTS];
-      inputs[13] = "plumbing, gas fitting ,,";
+      inputs[12] = "plumbing, gas fitting ,,";
       const wizard = walkPost(inputs);
       expect(wizard.data.requiredSkills).toEqual(["plumbing", "gas fitting"]);
     });
@@ -451,7 +448,7 @@ describe("terminal-wizard", () => {
     });
 
     it("maps the postedAs choice for business and personal", () => {
-      const business = walkPost(DETAILED_POST_INPUTS.map((v, i) => (i === 15 ? "2" : v)));
+      const business = walkPost(DETAILED_POST_INPUTS.map((v, i) => (i === 14 ? "2" : v)));
       expect(business.data.postedAs).toBe("business");
       const personal = walkPost(DETAILED_POST_INPUTS);
       expect(personal.data.postedAs).toBe("personal");
@@ -459,15 +456,15 @@ describe("terminal-wizard", () => {
 
     it("validates location", () => {
       const inputs = [...DETAILED_POST_INPUTS];
-      inputs[16] = "NotAPlace";
+      inputs[15] = "NotAPlace";
       const wizard = walkPost(inputs);
-      expect(wizard.step).toBe(16);
+      expect(wizard.step).toBe(15);
       expect(wizard.prompt).toContain("Not a valid Central Coast suburb");
     });
 
     it("accepts valid location", () => {
       const wizard = walkPost(DETAILED_POST_INPUTS);
-      expect(wizard.step).toBe(17); // Review step
+      expect(wizard.step).toBe(16); // Review step
       expect(wizard.data.locationName).toBe("woy_woy_2256");
     });
 
@@ -536,21 +533,21 @@ describe("terminal-wizard", () => {
 
     it("wraps a typed image URL into an array", () => {
       let wizard = createWizard("post");
-      for (const input of ["detailed", "Fix roof", "It's leaking", "", "", "", ""]) {
+      for (const input of ["detailed", "Fix roof", "It's leaking", "", "", ""]) {
         wizard = advanceWizard(wizard, input).state;
       }
       const result = advanceWizard(wizard, "https://example.com/photo.jpg");
-      expect(result.state.step).toBe(8);
+      expect(result.state.step).toBe(7);
       expect(result.state.data.images).toEqual(["https://example.com/photo.jpg"]);
     });
 
     it("rejects an invalid typed image URL", () => {
       let wizard = createWizard("post");
-      for (const input of ["detailed", "Fix roof", "It's leaking", "", "", "", ""]) {
+      for (const input of ["detailed", "Fix roof", "It's leaking", "", "", ""]) {
         wizard = advanceWizard(wizard, input).state;
       }
       const result = advanceWizard(wizard, "notaurl");
-      expect(result.state.step).toBe(7);
+      expect(result.state.step).toBe(6);
       expect(result.state.prompt).toContain("valid URL");
     });
 
@@ -574,7 +571,6 @@ describe("terminal-wizard", () => {
         "",
         "",
         "",
-        "",
         "service",
         "1",
         "$100",
@@ -582,7 +578,7 @@ describe("terminal-wizard", () => {
         wizard = advanceWizard(wizard, input).state;
       }
       const result = advanceWizard(wizard, "80abc");
-      expect(result.state.step).toBe(11);
+      expect(result.state.step).toBe(10);
       expect(result.state.prompt).toContain("valid number");
     });
 
@@ -596,7 +592,6 @@ describe("terminal-wizard", () => {
         "",
         "",
         "",
-        "",
         "service",
         "1",
         "$100",
@@ -604,7 +599,7 @@ describe("terminal-wizard", () => {
         wizard = advanceWizard(wizard, input).state;
       }
       const result = advanceWizard(wizard, "80");
-      expect(result.state.step).toBe(12);
+      expect(result.state.step).toBe(11);
       expect(result.state.data.offerValue).toBe("80");
     });
 
@@ -659,7 +654,7 @@ describe("terminal-wizard", () => {
 
     it("completes on /yes at review step", () => {
       const wizard = walkPost(DETAILED_POST_INPUTS);
-      expect(wizard.step).toBe(17);
+      expect(wizard.step).toBe(16);
       expect(wizard.prompt).toContain("Ready to Post?");
       // /yes at the review step completes immediately
       const result = advanceWizard(wizard, "/yes");
@@ -671,7 +666,7 @@ describe("terminal-wizard", () => {
       const wizard = walkPost(DETAILED_POST_INPUTS);
       const result = advanceWizard(wizard, "no wait typo");
       expect(result.done).toBe(false);
-      expect(result.state.step).toBe(17);
+      expect(result.state.step).toBe(16);
       expect(result.state.prompt).toContain("/yes to confirm");
       expect(result.state.data._review).toBeUndefined();
     });
@@ -756,36 +751,13 @@ describe("terminal-wizard", () => {
       expect(ok.state.data.needValue).toBe("250");
     });
 
-    it("parses availableDays from numbers, codes and names into week order", () => {
-      const toAvailableDays = () => {
-        let wizard = createWizard("post");
-        for (const input of ["detailed", "Fix roof", "It's leaking", "", "", ""]) {
-          wizard = advanceWizard(wizard, input).state;
-        }
-        return wizard;
-      };
-
-      const byNumbers = advanceWizard(toAvailableDays(), "6, 1");
-      expect(byNumbers.state.data.availableDays).toEqual(["mon", "sat"]);
-
-      const byNames = advanceWizard(toAvailableDays(), "Wednesday, mon, wed");
-      expect(byNames.state.data.availableDays).toEqual(["mon", "wed"]);
-
-      const invalid = advanceWizard(toAvailableDays(), "funday");
-      expect(invalid.state.step).toBe(6);
-      expect(invalid.state.prompt).toContain("Please pick days");
-    });
-
     it("shows the new fields on the detailed review", () => {
       const inputs = [...DETAILED_POST_INPUTS];
       inputs[3] = "250"; // needValue
-      inputs[6] = "1,3"; // availableDays
       const wizard = walkPost(inputs);
       expect(wizard.prompt).toContain("Ready to Post?");
       expect(wizard.prompt).toContain("Ask Value");
       expect(wizard.prompt).toContain("$250");
-      expect(wizard.prompt).toContain("Days");
-      expect(wizard.prompt).toContain("Mon, Wed");
     });
 
     it("quick mode never asks for needValue or availableDays", () => {

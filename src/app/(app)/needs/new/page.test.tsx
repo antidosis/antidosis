@@ -36,41 +36,29 @@ function postButton() {
 }
 
 describe("CreateNeedPage value and detail fields", () => {
-  it("shows the optional assumed and estimated value inputs in quick mode", async () => {
+  it("keeps quick mode to the essentials — value inputs are detailed-only", async () => {
     render(<CreateNeedPage />);
 
-    expect(screen.getByLabelText(/What's your ask worth\? \(\$\)/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/Value of your offer \(\$\)/i)).toBeInTheDocument();
-    expect(screen.getByText(/Your honest estimate of what this job is worth/i)).toBeInTheDocument();
-    expect(screen.getByText(/gives\s+you a record at tax time/i)).toBeInTheDocument();
-    // Detailed-only sections stay hidden in quick mode
-    expect(screen.queryByText("Days and timing")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/What's your ask worth\? \(\$\)/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Value of your offer \(\$\)/i)).not.toBeInTheDocument();
   });
 
-  it("detailed mode reveals the conversion section with honest copy and day chips", async () => {
+  it("detailed mode reveals the value inputs with plain-words helper copy", async () => {
     render(<CreateNeedPage />);
     fireEvent.click(screen.getByRole("button", { name: /Detailed post/i }));
 
-    expect(await screen.findByText("Days and timing")).toBeInTheDocument();
-    expect(
-      screen.getByText(/Helpers respond faster when they can see the days and timing upfront/i)
-    ).toBeInTheDocument();
-    expect(screen.getByLabelText(/How long should the job take/i)).toBeInTheDocument();
-
-    const mon = screen.getByRole("button", { name: "Mon" });
-    const sat = screen.getByRole("button", { name: "Sat" });
-    expect(mon).toHaveAttribute("aria-pressed", "false");
-    fireEvent.click(mon);
-    fireEvent.click(sat);
-    expect(mon).toHaveAttribute("aria-pressed", "true");
-    expect(sat).toHaveAttribute("aria-pressed", "true");
-    // Toggling off works too
-    fireEvent.click(mon);
-    expect(mon).toHaveAttribute("aria-pressed", "false");
+    expect(await screen.findByLabelText(/What's your ask worth\? \(\$\)/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Value of your offer \(\$\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Your honest estimate of what this job is worth/i)).toBeInTheDocument();
+    expect(screen.getByText(/gives\s+you a record at tax time/i)).toBeInTheDocument();
+    // The detailed toggle carries the conversion flag
+    expect(screen.getByText("More responses")).toBeInTheDocument();
   });
 
-  it("keeps the essentials visually first — value inputs sit inside the need and offer sections", async () => {
+  it("value inputs sit inside the need and offer sections in detailed mode", async () => {
     render(<CreateNeedPage />);
+    fireEvent.click(screen.getByRole("button", { name: /Detailed post/i }));
+    await screen.findByLabelText(/ask worth/i);
     const needSection = screen.getByText("What do you need?").closest("section");
     const offerSection = screen.getByText("What can you offer?").closest("section");
     expect(needSection?.contains(screen.getByLabelText(/ask worth/i))).toBe(true);

@@ -138,55 +138,6 @@ const POSTED_AS_CHOICES = [
   },
 ];
 
-// Mirrors WEEKDAY_CODES in src/lib/schemas/needs.ts (kept local so this
-// module stays free of schema imports the wizard tests mock around).
-const WEEKDAY_CHOICES = [
-  { value: "mon", label: "Monday" },
-  { value: "tue", label: "Tuesday" },
-  { value: "wed", label: "Wednesday" },
-  { value: "thu", label: "Thursday" },
-  { value: "fri", label: "Friday" },
-  { value: "sat", label: "Saturday" },
-  { value: "sun", label: "Sunday" },
-];
-
-const WEEKDAY_SHORT: Record<string, string> = {
-  mon: "Mon",
-  tue: "Tue",
-  wed: "Wed",
-  thu: "Thu",
-  fri: "Fri",
-  sat: "Sat",
-  sun: "Sun",
-};
-
-/**
- * Parse a comma-separated weekday pick (numbers 1-7, codes, or full names)
- * into deduped weekday codes in week order. Null = invalid input.
- */
-function parseWeekdayList(value: string): string[] | null {
-  const tokens = value
-    .split(",")
-    .map((t) => t.trim().toLowerCase())
-    .filter(Boolean);
-  if (tokens.length === 0) return null;
-  const picked = new Set<string>();
-  for (const token of tokens) {
-    let code: string | undefined;
-    if (/^\d+$/.test(token)) {
-      const num = parseInt(token, 10);
-      code = num >= 1 && num <= WEEKDAY_CHOICES.length ? WEEKDAY_CHOICES[num - 1].value : undefined;
-    } else {
-      code = WEEKDAY_CHOICES.find(
-        (d) => d.value === token || d.label.toLowerCase() === token
-      )?.value;
-    }
-    if (!code) return null;
-    picked.add(code);
-  }
-  return WEEKDAY_CHOICES.map((d) => d.value).filter((code) => picked.has(code));
-}
-
 function numberedChoiceTransform(choices: { value: string }[]) {
   return (value: string) => {
     const v = value.trim().toLowerCase();
@@ -250,18 +201,6 @@ const POST_WIZARD_STEPS: WizardStep[] = [
     prompt: "How long do you think this will take?",
     placeholder: "e.g. 2 hours, 1 weekend (optional — press Enter to skip)",
     validate: minMaxValidator(0, 100),
-    optional: true,
-  },
-  {
-    field: "availableDays",
-    type: "multiselect",
-    prompt: "Which days suit this need? Answer with numbers or names, comma-separated.",
-    choices: WEEKDAY_CHOICES,
-    validate: (value) =>
-      parseWeekdayList(value)
-        ? null
-        : "Please pick days from the list — numbers or names, comma-separated (e.g. 1,3 or mon,wed).",
-    transform: (value) => parseWeekdayList(value) ?? undefined,
     optional: true,
   },
   {
@@ -766,15 +705,7 @@ export function getSteps(type: WizardState["type"], data: WizardData): WizardSte
       // buildNeedSubmitBody), same rule as images.
       return withDestinationStep(
         POST_WIZARD_STEPS.filter(
-          (s) =>
-            ![
-              "postMode",
-              "postedAs",
-              "images",
-              "offerImages",
-              "needValue",
-              "availableDays",
-            ].includes(s.field)
+          (s) => !["postMode", "postedAs", "images", "offerImages", "needValue"].includes(s.field)
         ),
         data
       );
@@ -1024,7 +955,6 @@ const POST_FIELD_LABELS: Record<string, string> = {
   needValue: "Ask Value",
   deadline: "Deadline",
   timeRange: "Time",
-  availableDays: "Days",
   images: "Need Photos",
   offerType: "Offer Type",
   needCategory: "Category",
@@ -1059,10 +989,6 @@ function formatPostField(field: string, data: WizardData): string {
       return str(data.offerValue) ? `$${str(data.offerValue)}` : "—";
     case "needValue":
       return str(data.needValue) ? `$${str(data.needValue)}` : "—";
-    case "availableDays": {
-      const days = Array.isArray(data.availableDays) ? (data.availableDays as string[]) : [];
-      return days.length > 0 ? days.map((d) => WEEKDAY_SHORT[d] ?? d).join(", ") : "—";
-    }
     case "requiredSkills": {
       const skills = Array.isArray(data.requiredSkills) ? (data.requiredSkills as string[]) : [];
       return skills.length > 0 ? truncate(skills.join(", "), 40) : "—";

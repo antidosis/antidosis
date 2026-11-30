@@ -11,14 +11,12 @@ import {
   Building2,
   Calendar,
   CircleDollarSign,
-  Clock,
   Handshake,
   Info,
   Package,
   Phone,
   Shield,
   SlidersHorizontal,
-  TrendingUp,
   User,
   Wrench,
   Zap,
@@ -44,7 +42,6 @@ import {
 import { detectRegulatedTrade } from "@/lib/regulated-trades";
 import { detectRegulatedWork } from "@/lib/regulated-work";
 import { createNeedSchema } from "@/lib/schemas";
-import { WEEKDAY_CODES, WEEKDAY_LABELS } from "@/lib/schemas/needs";
 import { createClient } from "@/lib/supabase/client";
 import { URGENT_CONTACT_MIN } from "@/lib/urgency";
 import { cn } from "@/lib/utils";
@@ -430,22 +427,24 @@ export default function CreateNeedPage() {
                 <p className="text-sm text-bad">{errors.description.message}</p>
               )}
             </div>
-            <div className="space-y-2 sm:max-w-xs">
-              <Label htmlFor="need-value">What&apos;s your ask worth? ($) — optional</Label>
-              <Input
-                id="need-value"
-                type="number"
-                min="0"
-                placeholder="0.00"
-                className="text-base"
-                {...register("needValue", { valueAsNumber: true })}
-              />
-              {errors.needValue && <p className="text-sm text-bad">{errors.needValue.message}</p>}
-              <p className="text-xs text-ash">
-                Your honest estimate of what this job is worth — it anchors a fair exchange for both
-                sides.
-              </p>
-            </div>
+            {mode === "detailed" && (
+              <div className="space-y-2 sm:max-w-xs">
+                <Label htmlFor="need-value">What&apos;s your ask worth? ($) — optional</Label>
+                <Input
+                  id="need-value"
+                  type="number"
+                  min="0"
+                  placeholder="0.00"
+                  className="text-base"
+                  {...register("needValue", { valueAsNumber: true })}
+                />
+                {errors.needValue && <p className="text-sm text-bad">{errors.needValue.message}</p>}
+                <p className="text-xs text-ash">
+                  Your honest estimate of what this job is worth — it anchors a fair exchange for
+                  both sides.
+                </p>
+              </div>
+            )}
             <Controller
               name="urgency"
               control={control}
@@ -559,22 +558,26 @@ export default function CreateNeedPage() {
                 <p className="text-sm text-bad">{errors.offerDescription.message}</p>
               )}
             </div>
-            <div className="space-y-2 sm:col-span-2 sm:max-w-xs">
-              <Label htmlFor="offer-value">Value of your offer ($) — optional</Label>
-              <Input
-                id="offer-value"
-                type="number"
-                min="0"
-                placeholder="0.00"
-                className="text-base"
-                {...register("offerValue", { valueAsNumber: true })}
-              />
-              {errors.offerValue && <p className="text-sm text-bad">{errors.offerValue.message}</p>}
-              <p className="text-xs text-ash">
-                A rough dollar figure for what you&apos;re offering — keeps things fair and gives
-                you a record at tax time.
-              </p>
-            </div>
+            {mode === "detailed" && (
+              <div className="space-y-2 sm:col-span-2 sm:max-w-xs">
+                <Label htmlFor="offer-value">Value of your offer ($) — optional</Label>
+                <Input
+                  id="offer-value"
+                  type="number"
+                  min="0"
+                  placeholder="0.00"
+                  className="text-base"
+                  {...register("offerValue", { valueAsNumber: true })}
+                />
+                {errors.offerValue && (
+                  <p className="text-sm text-bad">{errors.offerValue.message}</p>
+                )}
+                <p className="text-xs text-ash">
+                  A rough dollar figure for what you&apos;re offering — keeps things fair and gives
+                  you a record at tax time.
+                </p>
+              </div>
+            )}
           </div>
         </section>
 
@@ -631,65 +634,6 @@ export default function CreateNeedPage() {
 
         {mode === "detailed" && (
           <div className="space-y-5">
-            <section className="vessel rounded-lg p-5 sm:p-6">
-              <h2 className="text-base font-medium text-gold">Days and timing</h2>
-              <div className="mt-3 flex items-center gap-2.5 rounded-md border border-sun/30 bg-sun/[0.07] px-3 py-2.5">
-                <TrendingUp className="h-4 w-4 shrink-0 text-sun" />
-                <p className="text-sm text-gold">
-                  Helpers respond faster when they can see the days and timing upfront — fill these
-                  in and your post stands out.
-                </p>
-              </div>
-              <div className="mt-5 space-y-2">
-                <Label>Days the work can happen (optional)</Label>
-                <Controller
-                  name="availableDays"
-                  control={control}
-                  render={({ field }) => {
-                    const selected = field.value ?? [];
-                    return (
-                      <div className="flex flex-wrap gap-2">
-                        {WEEKDAY_CODES.map((code) => {
-                          const active = selected.includes(code);
-                          return (
-                            <button
-                              key={code}
-                              type="button"
-                              aria-pressed={active}
-                              onClick={() =>
-                                field.onChange(
-                                  active ? selected.filter((d) => d !== code) : [...selected, code]
-                                )
-                              }
-                              className={cn(
-                                "min-h-10 min-w-11 rounded border px-3 text-sm font-medium",
-                                active
-                                  ? "border-sun/45 bg-sun/[0.08] text-gold"
-                                  : "border-line bg-inset text-ash hover:border-linehi hover:text-gold"
-                              )}
-                            >
-                              {WEEKDAY_LABELS[code]}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    );
-                  }}
-                />
-              </div>
-              <div className="mt-5 space-y-2 sm:max-w-xs">
-                <Label htmlFor="need-time" className="inline-flex items-center gap-2">
-                  <Clock className="h-4 w-4 text-ash" /> How long should the job take? (optional)
-                </Label>
-                <Input
-                  id="need-time"
-                  placeholder="e.g. a couple of hours"
-                  {...register("timeRange")}
-                />
-                {errors.timeRange && <p className="text-sm text-bad">{errors.timeRange.message}</p>}
-              </div>
-            </section>
-
             <section className="grid gap-5 lg:grid-cols-2">
               <div className="vessel rounded-lg p-5 sm:p-6">
                 <h2 className="mb-5 text-base font-medium text-gold">Deadline and skills</h2>
