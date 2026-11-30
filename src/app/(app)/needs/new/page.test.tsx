@@ -50,7 +50,7 @@ describe("CreateNeedPage value and detail fields", () => {
     expect(await screen.findByLabelText(/What's your ask worth\? \(\$\)/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/Value of your offer \(\$\)/i)).toBeInTheDocument();
     expect(screen.getByText(/Your honest estimate of what this job is worth/i)).toBeInTheDocument();
-    expect(screen.getByText(/gives\s+you a record at tax time/i)).toBeInTheDocument();
+    expect(screen.getByText(/it keeps the exchange fair/i)).toBeInTheDocument();
     // The detailed toggle carries the conversion flag
     expect(screen.getByText("More responses")).toBeInTheDocument();
   });

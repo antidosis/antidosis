@@ -573,8 +573,7 @@ export default function CreateNeedPage() {
                   <p className="text-sm text-bad">{errors.offerValue.message}</p>
                 )}
                 <p className="text-xs text-ash">
-                  A rough dollar figure for what you&apos;re offering — keeps things fair and gives
-                  you a record at tax time.
+                  A rough dollar figure for what you&apos;re offering — it keeps the exchange fair.
                 </p>
               </div>
             )}

@@ -24,6 +24,7 @@ import { DirectoryBioSection } from "./profile-editor/directory-bio-section";
 import { IdentitySection } from "./profile-editor/identity-section";
 import { KnowledgeBox } from "./profile-editor/knowledge-box";
 import { ListingIdentitySection } from "./profile-editor/listing-identity-section";
+import { PersonalListingSection } from "./profile-editor/personal-listing-section";
 import { SocialLinksSection } from "./profile-editor/social-links-section";
 import type { EditorProfile, ProfileFormData, ProfileTab } from "./profile-editor/types";
 import { RevealAnalytics } from "./reveal-analytics";
@@ -408,14 +409,25 @@ export function ProfileSection({
         {activeTab === "directory" && (
           <div role="tabpanel" className="space-y-5">
             <KnowledgeBox>
-              This is <strong className="text-gold">your listing in the public directory</strong> —
-              a separate, professional space from your personal profile. Claim a specialty to be
-              discovered and filtered by; listings are business listings, so an ABN is required.
-              Your personal phone and personal socials stay out of it. While you work in this tab
-              the sidebar shows <strong className="text-gold">business node</strong> — step back
-              into any other tab and you&apos;re the{" "}
-              <strong className="text-gold">member node</strong> again.
+              This is <strong className="text-gold">your listing in the public directory</strong>.
+              Two ways in: go live as a <strong className="text-gold">person</strong> (one switch —
+              your public profile appears under People), or claim a{" "}
+              <strong className="text-gold">specialty</strong> to run a business listing under
+              Businesses (ABN required, extra slots unlock more industries). Your personal phone and
+              personal socials stay out of the business listing. While you work in this tab the
+              sidebar shows <strong className="text-gold">business node</strong> — step back into
+              any other tab and you&apos;re the <strong className="text-gold">member node</strong>{" "}
+              again.
             </KnowledgeBox>
+            {!(accountType === "business" || hasSpecialty) && (
+              <PersonalListingSection
+                showInDirectory={!!showInDirectory}
+                profileId={initialProfile.id}
+                mobileVerified={initialProfile.mobileVerified}
+                isVerified={initialProfile.isVerified}
+                onToggle={(live) => setChangedValue("showInDirectory", live, { shouldDirty: true })}
+              />
+            )}
             {(accountType === "business" || hasSpecialty) && (
               <ListingIdentitySection
                 register={register}
