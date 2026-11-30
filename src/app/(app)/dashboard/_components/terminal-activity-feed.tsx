@@ -91,7 +91,7 @@ export function TerminalActivityFeed() {
         <p className="text-sm text-parchment mb-1">No activity yet</p>
         <p className="text-xs text-ash">
           Join the{" "}
-          <Link href="/terminal" className="text-sun hover:underline">
+          <Link href="/relay" className="text-sun hover:underline">
             Relay
           </Link>{" "}
           to start chatting with the community.
@@ -107,7 +107,7 @@ export function TerminalActivityFeed() {
           <p className="text-sm font-medium text-gold">Community Activity</p>
           <p className="text-xs text-ash">Messages, DMs and mentions from the last 30 days</p>
         </div>
-        <Link href="/terminal" className="text-xs text-sun hover:text-gold transition-colors">
+        <Link href="/relay" className="text-xs text-sun hover:text-gold transition-colors">
           Open Relay →
         </Link>
       </div>

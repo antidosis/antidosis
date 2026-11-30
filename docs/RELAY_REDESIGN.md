@@ -147,3 +147,23 @@ learns the Relay already knows the radio.
   simulation suite are permanent infrastructure.
 - LLM-based parsing. `parseCallOut` and the intent engine stay deterministic
   and offline-capable — the same constraint real mesh firmware lives under.
+
+## Post-Phase-3 refinements (2026-11-30)
+
+- **Route renamed.** The Relay lives at `/relay`; `/terminal` redirects
+  permanently. API routes stay `/api/v1/terminal/*` (internal).
+- **ASCII masthead.** A persistent character-art header introduces the net
+  you're tuned to and its purpose (desktop art, compact mobile line).
+- **Room-scoped everything.** System traffic, the wizard and the welcome
+  demo each belong to exactly one room — the mesh rule that transmissions
+  stay on their net now holds everywhere. The wizard lives at the trade desk
+  alone and waits there while you visit other rooms.
+- **Call-out intelligence.** Offer classification is signal-ordered
+  (money → service → item; "my" alone never means goods — a shoutout to your
+  followers is a service), dollar values require explicit money context
+  ("5k followers" is an audience, not a price), and the need side infers an
+  exchange category (promotion, care-support, rideshare, hire, mentoring…)
+  shown in the review before posting.
+- **Reticulum info bubble.** The header's "the road to Reticulum" button
+  explains today (online), the MeshCore pilot, and the identity-native end
+  goal in plain language.

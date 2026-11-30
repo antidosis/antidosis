@@ -10,7 +10,7 @@ const PROTECTED_ROUTES = [
   "/contracts",
   "/admin",
   "/verify-mobile",
-  "/terminal",
+  "/relay",
 ];
 
 // API routes that require email verification

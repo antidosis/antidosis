@@ -379,7 +379,7 @@ export function OverviewPanel({
             </div>
           )}
           <Button asChild variant="ghost" size="sm" className="mt-3 w-full justify-start px-0">
-            <Link href="/terminal">
+            <Link href="/relay">
               <Radio className="h-4 w-4 text-mercury" /> Open Community Relay
               <ArrowRight className="ml-auto h-3.5 w-3.5" />
             </Link>

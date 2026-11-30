@@ -33,7 +33,7 @@ const NAV_HUBS: NavHub[] = [
   {
     href: "/exchange",
     label: "Exchange",
-    matches: ["/exchange", "/needs", "/pros", "/terminal"],
+    matches: ["/exchange", "/needs", "/pros", "/relay"],
     links: [
       { href: "/exchange", label: "Browse needs", description: "Local requests and offers" },
       { href: "/needs/new", label: "Post a need", description: "Quick or detailed posting" },

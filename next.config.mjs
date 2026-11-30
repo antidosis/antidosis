@@ -16,6 +16,8 @@ const nextConfig = {
         destination: "https://antidosis.com/:path*",
         permanent: true,
       },
+      // The Relay's route matches its name; old /terminal links redirect.
+      { source: "/terminal", destination: "/relay", permanent: true },
       // The exchange console absorbed the plain needs index; detail/new pages keep their routes
       { source: "/needs", destination: "/exchange", permanent: false },
     ];

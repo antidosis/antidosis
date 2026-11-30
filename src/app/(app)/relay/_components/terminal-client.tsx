@@ -37,6 +37,7 @@ import { dispatchCommand } from "./terminal-handlers/index";
 import type { MyProfile } from "./terminal-handlers/types";
 import { useThemeStyles, useNotificationSound, useSwipeGesture } from "./terminal-hooks";
 import { parsePipeline, reverseISearch, type SearchMatch } from "./terminal-input-engine";
+import { TerminalMasthead } from "./terminal-masthead";
 import { TerminalMessageList } from "./terminal-message-list";
 import {
   enqueueTransmission,
@@ -2085,6 +2086,9 @@ export default function TerminalClient() {
             <span>{onlineUsers.length} online</span>
           </div>
         </div>
+
+        {/* Masthead — the persistent ASCII identity of the net */}
+        <TerminalMasthead activeContext={activeContext} />
 
         {/* Public channel warning */}
         {activeContext?.type === "channel" && !dismissedPublicWarning && (

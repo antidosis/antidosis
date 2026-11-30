@@ -36,7 +36,7 @@ export function RelayPreview() {
           Channels on the relay — join the conversation in the full terminal.
         </p>
         <Button asChild variant="secondary" size="sm">
-          <Link href="/terminal">
+          <Link href="/relay">
             <Radio className="mr-1.5 h-3.5 w-3.5" /> Open relay
           </Link>
         </Button>
@@ -48,7 +48,7 @@ export function RelayPreview() {
         {(data?.channels ?? []).map((channel) => (
           <Link
             key={channel.id}
-            href="/terminal"
+            href="/relay"
             className="group vessel flex flex-col p-4 transition-colors hover:border-mercury/40"
           >
             <div className="flex items-center justify-between gap-2">

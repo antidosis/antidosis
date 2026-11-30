@@ -7,7 +7,7 @@ test.describe("Auth gates", () => {
   });
 
   test("terminal redirects unauthenticated users", async ({ page }) => {
-    await page.goto("/terminal");
+    await page.goto("/relay");
     await expect(page).toHaveURL(/\/login/, { timeout: 10_000 });
   });
 

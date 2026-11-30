@@ -96,7 +96,7 @@ export function MessageSeller({
           numbers or emails change hands.
         </p>
         <Button asChild size="sm" variant="secondary" className="mt-3">
-          <Link href="/terminal">Open Relay</Link>
+          <Link href="/relay">Open Relay</Link>
         </Button>
       </div>
     );

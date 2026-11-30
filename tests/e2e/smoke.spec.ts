@@ -78,7 +78,7 @@ test.describe("Smoke tests", () => {
   });
 
   test("terminal page requires auth", async ({ page }) => {
-    await page.goto("/terminal");
+    await page.goto("/relay");
     // Should redirect to login
     await expect(page).toHaveURL(/\/login/, { timeout: 10_000 });
   });

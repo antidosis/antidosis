@@ -500,6 +500,7 @@ export function createCallOutWizard(draft: CallOutDraft): {
     offerDescription: draft.offerDescription,
     offerValue: draft.offerValue,
     locationName: draft.locationName,
+    needCategory: draft.needCategory,
   };
   const steps = getSteps("post", data);
   const requiredFields = ["title", "description", "offerType", "offerDescription", "locationName"];
@@ -865,6 +866,16 @@ function buildPostReview(data: WizardData): string {
     (s, i) =>
       `  │ ${String(i + 1).padStart(2)}. ${(POST_FIELD_LABELS[s.field] ?? s.field).padEnd(12)} ${formatPostField(s.field, data)}`
   );
+  // Quick mode doesn't ask for an exchange category — when the call-out
+  // parser inferred one, show it so nothing submits invisibly.
+  if (data.needCategory && !steps.some((s) => s.field === "needCategory")) {
+    const mode = getExchangeMode(str(data.needCategory) || null);
+    if (mode) {
+      lines.push(
+        `  │  ·  ${"Exchange".padEnd(12)} ${mode.label} (inferred — /edit in detailed mode to change)`
+      );
+    }
+  }
   return (
     `🧙 Review — Ready to Post?\n\n` +
     `  ┌─────────────────────────────────────────────────────────┐\n` +

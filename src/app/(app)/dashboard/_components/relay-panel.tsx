@@ -54,7 +54,7 @@ export function RelayPanel() {
           </div>
         </div>
         <Button asChild variant="secondary" size="sm">
-          <Link href="/terminal">Open full relay</Link>
+          <Link href="/relay">Open full relay</Link>
         </Button>
       </div>
 

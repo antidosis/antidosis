@@ -254,6 +254,8 @@ export interface CallOutDraft {
   offerDescription?: string;
   offerValue?: string;
   locationName?: string;
+  /** Inferred exchange mode (valid EXCHANGE_MODES value), when recognisable. */
+  needCategory?: string;
 }
 
 const CALL_OUT_TRIGGER = /^(?:i need|i want|looking for|help me find|can someone|need)\b/i;
@@ -271,10 +273,65 @@ function titleFrom(needPart: string): string {
   return title.length > 60 ? title.slice(0, 57).trimEnd() + "…" : title;
 }
 
+/**
+ * Offer-side classification. Order matters: money is unambiguous, service
+ * signals beat possession ("shout out to my 5k followers" is a service, not
+ * a good — "my" alone must never win), and goods are the last resort.
+ */
+const MONEY_SIGNALS = /\$|\bpay\b|\bcash\b|\bbucks?\b|\bdollars?\b|\baud\b/i;
+
+const SERVICE_SIGNALS =
+  /\b(shout ?outs?|shoutouts?|promos?|promote|promotion|exposure|followers?|audience|sponsored|lessons?|tutor(?:ing)?|teach(?:ing)?|coach(?:ing)?|mentor(?:ing)?|fix(?:ing)?|repairs?|repairing|cleaning|mowing|mow|lawn care|gardening|design(?:ing)?|building|website|photography|photos?|videography|editing|dog walk(?:ing)?|pet sit(?:ting)?|babysit(?:ting)?|cooking|chef|drive|driving|deliver(?:y|ing)?|moving|handyman|plumbing|electrical|painting|assembly|install(?:ing|ation)?|haircut|barber|massage|training|instruction|review(?:ing)? your|content creation)\b/i;
+
+const ITEM_SIGNALS = /\bmy\b|\bswap\b|\btrade\b|\bi have\b|\bi(?:'ll| will) give\b/i;
+
 function inferOfferType(offerText: string): "service" | "item" | "money" {
-  if (/\$|\bpay\b|\bcash\b|\bbucks?\b|\bdollars?\b/i.test(offerText)) return "money";
-  if (/\bmy\b|\bswap\b|\btrade\b/i.test(offerText)) return "item";
+  if (MONEY_SIGNALS.test(offerText)) return "money";
+  if (SERVICE_SIGNALS.test(offerText)) return "service";
+  if (ITEM_SIGNALS.test(offerText)) return "item";
+  // Ambiguous offers default to service — misclassifying a service as goods
+  // (the old "my" bug) is far worse than the reverse.
   return "service";
+}
+
+/**
+ * Need-side exchange-mode inference. First match wins, so specific modes
+ * (promotion, care) are checked before broad ones (creative, community).
+ * Values must stay valid EXCHANGE_MODES keys.
+ */
+const CATEGORY_RULES: [RegExp, string][] = [
+  [
+    /\b(shout ?outs?|shoutouts?|promos?|promote|promotion|exposure|followers?|audience|sponsored|influencer)\b/i,
+    "promotion",
+  ],
+  [
+    /\b(babysit(?:ting)?|child ?care|kids?|children|elderly|aged care|disability|carer|care for|social visit)\b/i,
+    "care-support",
+  ],
+  [/\b(lift|ride|drive me|pick me up|drop me|car ?pool)\b/i, "rideshare"],
+  [
+    /\b(errands?|deliver(?:y)?|pick (?:up|something)|drop off|collect|grab (?:me|a))\b/i,
+    "errands-delivery",
+  ],
+  [/\b(borrow|lend|loan)\b/i, "borrow-lend"],
+  [/\b(rent(?:al)?|hire|lease)\b/i, "money-for-hire"],
+  [
+    /\b(tutor(?:ing)?|teach(?:ing)?|lessons?|learn(?:ing)?|mentor(?:ing)?|coach(?:ing)?)\b/i,
+    "learning-mentoring",
+  ],
+  [/\b(give ?away|free(?:bies)?|gratis)\b/i, "free-giveaway"],
+  [/\b(volunteer(?:ing)?|community|charity|neighbou?rs?)\b/i, "community-help"],
+  [
+    /\b(design|logo|art(?:work)?|music|photography|photos?|video|creative|draw(?:ing)?|paint(?:ing)?|mix(?:ing)?)\b/i,
+    "creative",
+  ],
+];
+
+function inferNeedCategory(needText: string): string | undefined {
+  for (const [pattern, mode] of CATEGORY_RULES) {
+    if (pattern.test(needText)) return mode;
+  }
+  return undefined;
 }
 
 export function parseCallOut(
@@ -319,7 +376,11 @@ export function parseCallOut(
     .trim();
   if (needCore.length < 4) return null;
 
-  const valueMatch = trimmed.match(/\$?(\d+(?:\.\d{1,2})?)/);
+  // A dollar value only counts with explicit money context — "5k followers"
+  // is an audience size, not a price.
+  const valueMatch =
+    trimmed.match(/\$(\d+(?:\.\d{1,2})?)/) ??
+    trimmed.match(/\b(\d+(?:\.\d{1,2})?)\s*(?:dollars|bucks|aud)\b/i);
 
   return {
     title: titleFrom(needCore),
@@ -328,6 +389,7 @@ export function parseCallOut(
     offerDescription: offerPart || undefined,
     offerValue: offerPart ? valueMatch?.[1] : undefined,
     locationName: location?.formatted ?? location?.name,
+    needCategory: inferNeedCategory(needCore),
   };
 }
 

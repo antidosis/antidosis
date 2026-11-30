@@ -133,3 +133,68 @@ describe("parseCallOut", () => {
     expect(draft!.title.length).toBeLessThanOrEqual(61);
   });
 });
+
+describe("parseCallOut — intelligence", () => {
+  const suburbs = [
+    { name: "Gosford", formatted: "gosford_2250" },
+    { name: "Woy Woy", formatted: "woy_woy_2256" },
+  ];
+
+  it("a shoutout to followers is a service, never a good", () => {
+    const draft = parseCallOut("I need a shout out to my 5k followers, offering $50", suburbs);
+    expect(draft).not.toBeNull();
+    expect(draft!.needCategory).toBe("promotion");
+    expect(draft!.offerType).toBe("money");
+  });
+
+  it("offering a shoutout classifies the offer as a service, not an item", () => {
+    const draft = parseCallOut(
+      "I need help moving house in Gosford, I can offer a shout out to my 5k followers",
+      suburbs
+    );
+    expect(draft!.offerType).toBe("service");
+    expect(draft!.needCategory).toBeUndefined();
+  });
+
+  it("'5k followers' is an audience size, not a dollar value", () => {
+    const draft = parseCallOut("I need a shoutout to my 5k followers, offering $30", suburbs);
+    expect(draft!.offerValue).toBe("30");
+  });
+
+  it("possessive goods still classify as items", () => {
+    const draft = parseCallOut("I need a ladder, to swap my kayak", suburbs);
+    expect(draft!.offerType).toBe("item");
+  });
+
+  it("infers care-support for babysitting calls", () => {
+    const draft = parseCallOut(
+      "I need a babysitter for my two kids on Friday, offering $25 an hour",
+      suburbs
+    );
+    expect(draft!.needCategory).toBe("care-support");
+    expect(draft!.offerType).toBe("money");
+  });
+
+  it("infers rideshare for lift requests", () => {
+    const draft = parseCallOut(
+      "I need a lift to Sydney on Tuesday, offering fuel money $20",
+      suburbs
+    );
+    expect(draft!.needCategory).toBe("rideshare");
+  });
+
+  it("infers learning-mentoring for lessons", () => {
+    const draft = parseCallOut("I need guitar lessons for my son, offering $40 a session", suburbs);
+    expect(draft!.needCategory).toBe("learning-mentoring");
+  });
+
+  it("infers hire for rental requests", () => {
+    const draft = parseCallOut("I need to hire a trailer for the weekend, offering $50", suburbs);
+    expect(draft!.needCategory).toBe("money-for-hire");
+  });
+
+  it("ambiguous offers default to service, not item", () => {
+    const draft = parseCallOut("I need a hand with my deck, offering whatever works", suburbs);
+    expect(draft!.offerType).toBe("service");
+  });
+});
