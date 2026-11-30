@@ -38,12 +38,12 @@ const NAV_HUBS: NavHub[] = [
       { href: "/exchange", label: "Browse needs", description: "Local requests and offers" },
       { href: "/needs/new", label: "Post a need", description: "Quick or detailed posting" },
       {
-        href: "/exchange?band=directory",
+        href: "/exchange/directory",
         label: "People & businesses",
         description: "The directory — skills, credentials and reputation",
       },
       {
-        href: "/exchange?band=relay",
+        href: "/exchange/relay",
         label: "Community Relay",
         description: "Channels and direct messages with verified members",
       },

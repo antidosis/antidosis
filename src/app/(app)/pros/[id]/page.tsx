@@ -58,7 +58,7 @@ export default function ListingPage() {
         <div className="vessel border-bad/30 p-6">
           <p className="text-sm text-bad">This listing is unavailable or no longer live.</p>
           <Button asChild variant="ghost" size="sm" className="mt-4">
-            <Link href="/exchange?band=directory">Back to directory</Link>
+            <Link href="/exchange/directory">Back to directory</Link>
           </Button>
         </div>
       </div>
@@ -71,7 +71,7 @@ export default function ListingPage() {
     <div className="mx-auto max-w-5xl px-4 pb-16 md:px-8">
       <div className="flex items-center justify-between gap-3 py-6">
         <Link
-          href="/exchange?band=directory"
+          href="/exchange/directory"
           className="inline-flex items-center text-sm text-ash transition-colors hover:text-gold"
         >
           <ArrowLeft className="mr-2 h-4 w-4" /> Directory

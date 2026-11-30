@@ -28,7 +28,7 @@ export function DemoShell({ children }: { children: React.ReactNode }) {
           {!isIndex && (
             <Link
               href="/demo"
-              className="inline-flex items-center text-xs text-ash hover:text-gold transition-colors"
+              className="inline-flex min-h-[40px] items-center text-xs text-ash hover:text-gold transition-colors md:min-h-0"
             >
               <ArrowLeft className="mr-1.5 h-3.5 w-3.5" />
               All demos

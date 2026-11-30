@@ -1,8 +1,15 @@
 import { Suspense } from "react";
 
+import Link from "next/link";
+
+import { Plus } from "lucide-react";
 import type { Metadata } from "next";
 
-import ExchangePage from "./_components/exchange-client";
+import NeedsListClient from "@/app/(app)/needs/_components/needs-list-client";
+import { Button } from "@/components/ui/button";
+
+import { BandHeader } from "./_components/band-header";
+import { StatusBoard } from "./_components/status-board";
 
 const siteUrl = "https://antidosis.com";
 
@@ -31,16 +38,25 @@ export const metadata: Metadata = {
   alternates: { canonical: `${siteUrl}/exchange` },
 };
 
-export default function Page() {
+export default function ExchangeNeedsPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="mx-auto max-w-5xl px-4 py-24 text-center text-sm text-ash">
-          loading the exchange…
-        </div>
-      }
-    >
-      <ExchangePage />
-    </Suspense>
+    <>
+      <BandHeader
+        code="01"
+        title="Needs"
+        description="Find someone who can help, or post what you need in return for value."
+        action={
+          <Button asChild className="w-full sm:w-auto">
+            <Link href="/needs/new">
+              <Plus className="mr-2 h-4 w-4" /> Post a need
+            </Link>
+          </Button>
+        }
+      />
+      <StatusBoard />
+      <Suspense fallback={<p className="py-16 text-center text-sm text-ash">Loading needs…</p>}>
+        <NeedsListClient embedded />
+      </Suspense>
+    </>
   );
 }

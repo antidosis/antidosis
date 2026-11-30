@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, type CSSProperties } from "react";
 
 import {
   Play,
@@ -8,7 +8,6 @@ import {
   RotateCcw,
   MessageSquare,
   Users,
-  Zap,
   Send,
   Paperclip,
   Smile,
@@ -39,16 +38,15 @@ interface DemoUser {
   id: string;
   name: string;
   color: string;
-  bg: string;
 }
 
 /* ─── Demo Users ─── */
 
 const USERS: Record<string, DemoUser> = {
-  sarah: { id: "u1", name: "sarah", color: "var(--x-f5a623)", bg: "#f5a62315" },
-  mike: { id: "u2", name: "mike", color: "var(--x-00e5ff)", bg: "#00e5ff15" },
-  jess: { id: "u3", name: "jess", color: "var(--x-b24bf5)", bg: "#b24bf515" },
-  system: { id: "sys", name: "system", color: "var(--x-8f7f6e)", bg: "transparent" },
+  sarah: { id: "u1", name: "sarah", color: "var(--x-f5a623)" },
+  mike: { id: "u2", name: "mike", color: "var(--x-00e5ff)" },
+  jess: { id: "u3", name: "jess", color: "var(--x-b24bf5)" },
+  system: { id: "sys", name: "system", color: "var(--x-8f7f6e)" },
 };
 
 /* ─── Mock Command Outputs ─── */
@@ -480,6 +478,28 @@ const MOCK_DMS = [
   { id: "d2", name: "mike", initials: "MO" },
 ];
 
+/* ─── Shared styles (mirrors the live Relay) ─── */
+
+// Station rows share one shape: comfortably tappable on touch screens, with
+// the active room marked by a coloured left edge.
+const ROW_CLASS =
+  "flex min-h-[40px] w-full min-w-0 items-center gap-2 py-1.5 text-sm transition-colors focus:outline-none md:min-h-0";
+
+const SECTION_LABEL = "mb-1.5 text-[11px] uppercase tracking-widest";
+const SECTION_LABEL_STYLE = { color: "var(--term-muted)" } as const;
+
+function rowStyle(isActive: boolean): CSSProperties {
+  return {
+    color: isActive ? "var(--term-accent)" : "var(--term-muted)",
+    borderLeft: isActive ? "2px solid var(--term-accent)" : "2px solid transparent",
+    paddingLeft: isActive ? "6px" : "8px",
+  };
+}
+
+// Message bodies line up under the sender name on desktop; on small screens
+// the indent goes to the words instead.
+const INDENT = "pl-0 md:pl-[52px]";
+
 /* ─── Component ─── */
 
 export default function TerminalDemoClient() {
@@ -744,51 +764,28 @@ export default function TerminalDemoClient() {
         >
           <div className="px-3 pt-3 flex-1">
             {/* Console */}
-            <div
-              className="mb-1.5 text-[10px] uppercase tracking-widest"
-              style={{ color: "var(--term-muted)" }}
-            >
+            <div className={SECTION_LABEL} style={SECTION_LABEL_STYLE}>
               Console
             </div>
-            <button
-              className="flex w-full items-center gap-1.5 py-[3px] text-[13px] transition-colors focus:outline-none"
-              style={{
-                color: isConsoleActive ? "var(--term-accent)" : "var(--term-muted)",
-                borderLeft: isConsoleActive
-                  ? "2px solid var(--term-accent)"
-                  : "2px solid transparent",
-                paddingLeft: isConsoleActive ? "6px" : "8px",
-              }}
-            >
-              <Radio className="h-3 w-3" />
+            <button className={ROW_CLASS} style={rowStyle(isConsoleActive)}>
+              <Radio className="h-3.5 w-3.5 shrink-0" />
               <span className="truncate">Console</span>
             </button>
 
             {/* Channels */}
-            <div
-              className="mb-1.5 mt-3 text-[10px] uppercase tracking-widest"
-              style={{ color: "var(--term-muted)" }}
-            >
+            <div className={`${SECTION_LABEL} mt-3`} style={SECTION_LABEL_STYLE}>
               Channels
             </div>
             {MOCK_CHANNELS.map((ch) => {
               const isActive = activeChannel === ch.name;
               return (
-                <button
-                  key={ch.id}
-                  className="flex w-full items-center gap-1.5 py-[3px] text-[13px] transition-colors focus:outline-none"
-                  style={{
-                    color: isActive ? "var(--term-accent)" : "var(--term-muted)",
-                    borderLeft: isActive ? "2px solid var(--term-accent)" : "2px solid transparent",
-                    paddingLeft: isActive ? "6px" : "8px",
-                  }}
-                >
-                  <Hash className="h-3 w-3" />
+                <button key={ch.id} className={ROW_CLASS} style={rowStyle(isActive)}>
+                  <span style={{ color: "var(--term-muted)" }}>#</span>
                   <span className="truncate">{ch.name}</span>
                   {ch.name === "marketplace" && (
                     <span
-                      className="ml-auto text-[9px] px-1 rounded"
-                      style={{ background: "var(--term-border)", color: "var(--term-muted)" }}
+                      className="ml-auto flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full px-1 text-[11px] font-bold"
+                      style={{ background: "var(--term-accent)", color: "var(--term-bg)" }}
                     >
                       2
                     </span>
@@ -799,28 +796,15 @@ export default function TerminalDemoClient() {
 
             {/* Direct */}
             <div className="mt-3 border-t pt-3" style={{ borderColor: "var(--term-border)" }}>
-              <div
-                className="mb-1.5 text-[10px] uppercase tracking-widest"
-                style={{ color: "var(--term-muted)" }}
-              >
+              <div className={SECTION_LABEL} style={SECTION_LABEL_STYLE}>
                 Direct
               </div>
               {MOCK_DMS.map((dm) => {
                 const isActive = activeDm === dm.name;
                 return (
-                  <button
-                    key={dm.id}
-                    className="flex w-full items-center gap-2 py-[3px] text-[13px] transition-colors focus:outline-none"
-                    style={{
-                      color: isActive ? "var(--term-accent)" : "var(--term-muted)",
-                      borderLeft: isActive
-                        ? "2px solid var(--term-accent)"
-                        : "2px solid transparent",
-                      paddingLeft: isActive ? "6px" : "8px",
-                    }}
-                  >
+                  <button key={dm.id} className={ROW_CLASS} style={rowStyle(isActive)}>
                     <div
-                      className="flex h-[18px] w-[18px] shrink-0 items-center justify-center text-[9px]"
+                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px]"
                       style={{ background: "var(--term-border)", color: "var(--term-muted)" }}
                     >
                       {dm.initials}
@@ -828,7 +812,7 @@ export default function TerminalDemoClient() {
                     <span className="truncate">{dm.name}</span>
                     {dm.name === "mike" && (
                       <span
-                        className="ml-auto h-2 w-2 rounded-full"
+                        className="ml-auto h-2 w-2 shrink-0 rounded-full"
                         style={{ background: "var(--term-accent)" }}
                       />
                     )}
@@ -838,32 +822,31 @@ export default function TerminalDemoClient() {
             </div>
           </div>
 
-          {/* Online Now */}
+          {/* On Air Now */}
           <div className="mt-auto border-t px-3 py-3" style={{ borderColor: "var(--term-border)" }}>
-            <div
-              className="mb-1.5 text-[10px] uppercase tracking-widest"
-              style={{ color: "var(--term-muted)" }}
-            >
-              Online Now
+            <div className={SECTION_LABEL} style={SECTION_LABEL_STYLE}>
+              On Air Now
             </div>
             {onlineUsers.length > 0 ? (
               <div className="space-y-1">
                 {onlineUsers.map((u) => (
-                  <div key={u.name} className="flex items-center gap-1.5 text-[11px]">
+                  <div key={u.name} className="flex min-w-0 items-center gap-2 text-sm">
                     <span
-                      className="h-1.5 w-1.5 rounded-full shrink-0"
-                      style={{ background: "var(--x-00e676)" }}
+                      className="h-2 w-2 shrink-0 rounded-full"
+                      style={{ background: "var(--term-success)" }}
                     />
-                    <span style={{ color: u.color }}>{u.name}</span>
+                    <span className="truncate" style={{ color: u.color }}>
+                      {u.name}
+                    </span>
                   </div>
                 ))}
-                <p className="text-[9px] mt-1" style={{ color: "var(--term-muted)" }}>
+                <p className="mt-1 text-xs" style={{ color: "var(--term-muted)" }}>
                   +9 more
                 </p>
               </div>
             ) : (
-              <p className="text-[10px] italic" style={{ color: "var(--term-muted)" }}>
-                Checking...
+              <p className="py-1 text-sm italic" style={{ color: "var(--term-muted)" }}>
+                No one on the air right now
               </p>
             )}
           </div>
@@ -871,38 +854,59 @@ export default function TerminalDemoClient() {
 
         {/* Main area */}
         <div className="flex-1 flex flex-col min-w-0">
-          {/* Channel / Context header */}
+          {/* Channel / Context header — clips rather than pushes sideways on 320px screens */}
           <div
-            className="flex items-center gap-2 px-4 py-2.5 border-b shrink-0"
+            className="flex min-w-0 items-center gap-2 px-4 py-2.5 border-b shrink-0"
             style={{ borderColor: "var(--term-border)", background: "var(--term-sidebar-bg)" }}
           >
             {activeContext.type === "console" ? (
               <>
-                <Radio className="h-3.5 w-3.5" style={{ color: "var(--term-accent)" }} />
-                <span className="text-[13px] font-medium" style={{ color: "var(--term-text)" }}>
+                <Radio className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--term-accent)" }} />
+                <span
+                  className="shrink-0 text-sm font-medium"
+                  style={{ color: "var(--term-text)" }}
+                >
                   Console
                 </span>
-                <span className="text-[10px]" style={{ color: "var(--term-muted)" }}>
+                <span
+                  className="hidden truncate text-xs sm:inline"
+                  style={{ color: "var(--term-muted)" }}
+                >
                   — Private command space
                 </span>
               </>
             ) : activeContext.type === "dm" ? (
               <>
-                <MessageSquare className="h-3.5 w-3.5" style={{ color: "var(--term-accent)" }} />
-                <span className="text-[13px] font-medium" style={{ color: "var(--term-text)" }}>
+                <MessageSquare
+                  className="h-3.5 w-3.5 shrink-0"
+                  style={{ color: "var(--term-accent)" }}
+                />
+                <span
+                  className="truncate text-sm font-medium"
+                  style={{ color: "var(--term-text)" }}
+                >
                   {activeContext.name}
                 </span>
-                <span className="text-[10px]" style={{ color: "var(--term-muted)" }}>
+                <span
+                  className="hidden shrink-0 text-xs sm:inline"
+                  style={{ color: "var(--term-muted)" }}
+                >
                   — Direct message
                 </span>
               </>
             ) : (
               <>
-                <Hash className="h-3.5 w-3.5" style={{ color: "var(--term-accent)" }} />
-                <span className="text-[13px] font-medium" style={{ color: "var(--term-text)" }}>
+                <Hash className="h-3.5 w-3.5 shrink-0" style={{ color: "var(--term-accent)" }} />
+                <span
+                  className="truncate text-sm font-medium"
+                  style={{ color: "var(--term-text)" }}
+                >
                   {activeContext.name}
                 </span>
-                <span className="text-[10px]" style={{ color: "var(--term-muted)" }}>
+                <span
+                  className="hidden truncate text-xs sm:inline"
+                  style={{ color: "var(--term-muted)" }}
+                >
                   —{" "}
                   {MOCK_CHANNELS.find((c) => c.name === activeContext.name)?.description ||
                     "Channel"}
@@ -910,7 +914,7 @@ export default function TerminalDemoClient() {
               </>
             )}
             <div
-              className="ml-auto flex items-center gap-3 text-[10px]"
+              className="ml-auto hidden shrink-0 items-center gap-3 text-xs md:flex"
               style={{ color: "var(--term-muted)" }}
             >
               <span className="flex items-center gap-1">
@@ -938,56 +942,84 @@ export default function TerminalDemoClient() {
           {/* Messages */}
           <div
             ref={containerRef}
-            className="flex-1 min-h-0 overflow-y-auto px-4 py-3 space-y-2"
+            className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-4 py-3"
             style={{
               fontFamily: "var(--font-mono), SF Mono, Fira Code, Consolas, monospace",
-              fontSize: "13px",
             }}
           >
-            {/* Welcome */}
-            {events.length === 0 && !partialText && (
-              <div className="mb-4">
-                <p style={{ color: "var(--term-accent)" }}>
-                  <span style={{ color: "var(--term-accent)" }}>#</span>{" "}
-                  <span style={{ color: "var(--term-accent)" }}>general</span>
-                  {" — "}General discussion
-                </p>
-                <p className="mt-2">
-                  Welcome to <span style={{ color: "var(--term-accent)" }}>#general</span>!
-                </p>
-                <p className="mt-1" style={{ color: "var(--term-muted)" }}>
-                  This is where the community hangs out. Watch the demo to see how people connect.
-                </p>
-              </div>
-            )}
+            <div className="mx-auto w-full min-w-0 max-w-3xl space-y-2">
+              {/* Welcome */}
+              {events.length === 0 && !partialText && (
+                <div className="mb-4">
+                  <p className="text-sm" style={{ color: "var(--term-muted)" }}>
+                    <span style={{ color: "var(--term-accent)" }}>#</span>{" "}
+                    <span className="font-semibold" style={{ color: "var(--term-accent)" }}>
+                      general
+                    </span>
+                    {" — "}General discussion
+                  </p>
+                  <p className="mt-3 text-sm leading-relaxed">
+                    Welcome to <span style={{ color: "var(--term-accent)" }}>#general</span> — the
+                    community&apos;s front porch. Press play and watch neighbours find each other,
+                    talk things through, and turn a chat into a done deal.
+                  </p>
+                  <p
+                    className="mt-1 text-sm leading-relaxed"
+                    style={{ color: "var(--term-muted)" }}
+                  >
+                    Nothing here is live — it&apos;s a scripted demo, so relax and enjoy the show.
+                  </p>
+                </div>
+              )}
 
-            {events.map((event, idx) => renderEvent(event, idx, messageReactions[idx]))}
+              {events.map((event, idx) =>
+                renderEvent(event, messageReactions[idx], events[idx - 1])
+              )}
 
-            {/* Currently typing */}
-            {partialText && currentTypingUser && (
-              <div className="flex items-start gap-2">
-                <span className="shrink-0 font-bold" style={{ color: currentTypingUser.color }}>
-                  {currentTypingUser.name}
-                </span>
-                <span style={{ color: "var(--term-text)" }}>{partialText}</span>
-                <span className="inline-block w-2 h-4 bg-sun/60 ml-0.5 animate-pulse" />
-              </div>
-            )}
+              {/* Currently typing */}
+              {partialText && currentTypingUser && (
+                <div className="min-w-0">
+                  <div className="flex min-w-0 items-baseline gap-2">
+                    <span
+                      className="shrink-0 text-sm font-semibold"
+                      style={{ color: currentTypingUser.color }}
+                    >
+                      {currentTypingUser.name}
+                    </span>
+                  </div>
+                  <div
+                    className={`${INDENT} min-w-0 whitespace-pre-wrap break-words text-sm leading-relaxed`}
+                    style={{ color: "var(--term-text)" }}
+                  >
+                    {partialText}
+                    <span className="ml-0.5 inline-block h-4 w-2 animate-pulse bg-sun/60" />
+                  </div>
+                </div>
+              )}
 
-            {/* Typing indicators */}
-            {typingUsers.size > 0 && !partialText && (
-              <div
-                className="flex items-center gap-2 text-[10px]"
-                style={{ color: "var(--term-muted)" }}
-              >
-                <Zap className="h-3 w-3 animate-pulse" />
-                {Array.from(typingUsers)
-                  .map((id) => Object.values(USERS).find((u) => u.id === id)?.name)
-                  .filter(Boolean)
-                  .join(", ")}{" "}
-                {typingUsers.size === 1 ? "is typing" : "are typing"}
-              </div>
-            )}
+              {/* Typing indicators */}
+              {typingUsers.size > 0 && !partialText && (
+                <div
+                  className="flex items-center gap-2 py-1 text-xs italic"
+                  style={{ color: "var(--term-muted)" }}
+                >
+                  <span className="flex gap-0.5">
+                    <span className="animate-bounce">•</span>
+                    <span className="animate-bounce" style={{ animationDelay: "0.1s" }}>
+                      •
+                    </span>
+                    <span className="animate-bounce" style={{ animationDelay: "0.2s" }}>
+                      •
+                    </span>
+                  </span>
+                  {Array.from(typingUsers)
+                    .map((id) => Object.values(USERS).find((u) => u.id === id)?.name)
+                    .filter(Boolean)
+                    .join(", ")}{" "}
+                  {typingUsers.size === 1 ? "is typing" : "are typing"}
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Input bar */}
@@ -995,10 +1027,7 @@ export default function TerminalDemoClient() {
             className="flex items-center gap-2 px-4 py-2.5 border-t shrink-0"
             style={{ borderColor: "var(--term-border)", background: "var(--term-sidebar-bg)" }}
           >
-            <span
-              style={{ color: "var(--term-accent)" }}
-              className="text-[13px] font-mono shrink-0"
-            >
+            <span style={{ color: "var(--term-accent)" }} className="text-sm font-mono shrink-0">
               {activeContext.type === "console" ? ">" : "$"}
             </span>
             <input
@@ -1009,7 +1038,7 @@ export default function TerminalDemoClient() {
                   : "type a command or message..."
               }
               readOnly
-              className="flex-1 bg-transparent text-[13px] outline-none"
+              className="flex-1 min-w-0 bg-transparent text-sm outline-none"
               style={{
                 color: "var(--term-text)",
                 fontFamily: "var(--font-mono), SF Mono, Fira Code, Consolas, monospace",
@@ -1017,25 +1046,25 @@ export default function TerminalDemoClient() {
             />
             <div className="flex items-center gap-1 shrink-0">
               <button
-                className="p-1.5 rounded hover:bg-raise transition-colors"
+                className="flex h-10 w-10 items-center justify-center rounded transition-colors hover:bg-raise md:h-8 md:w-8"
                 style={{ color: "var(--term-muted)" }}
               >
                 <Paperclip className="h-4 w-4" />
               </button>
               <button
-                className="p-1.5 rounded hover:bg-raise transition-colors"
+                className="flex h-10 w-10 items-center justify-center rounded transition-colors hover:bg-raise md:h-8 md:w-8"
                 style={{ color: "var(--term-muted)" }}
               >
                 <Mic className="h-4 w-4" />
               </button>
               <button
-                className="p-1.5 rounded hover:bg-raise transition-colors"
+                className="flex h-10 w-10 items-center justify-center rounded transition-colors hover:bg-raise md:h-8 md:w-8"
                 style={{ color: "var(--term-muted)" }}
               >
                 <Smile className="h-4 w-4" />
               </button>
               <button
-                className="p-1.5 rounded hover:bg-raise transition-colors"
+                className="flex h-10 w-10 items-center justify-center rounded transition-colors hover:bg-raise md:h-8 md:w-8"
                 style={{ color: "var(--term-accent)" }}
               >
                 <Send className="h-4 w-4" />
@@ -1073,7 +1102,7 @@ export default function TerminalDemoClient() {
             className="p-4 rounded border border-sun/20 bg-sun/5 animate-in fade-in slide-in-from-bottom-2 duration-500"
           >
             <p className="text-sm font-medium text-sun mb-1">{a.title}</p>
-            <p className="text-xs text-parchment leading-relaxed">{a.text}</p>
+            <p className="text-sm text-parchment leading-relaxed">{a.text}</p>
           </div>
         ))}
       </div>
@@ -1083,13 +1112,18 @@ export default function TerminalDemoClient() {
 
 /* ─── Render helpers ─── */
 
-function renderEvent(event: ScriptEvent & { _id: number }, idx: number, reactions?: string[]) {
+function renderEvent(
+  event: ScriptEvent & { _id: number },
+  reactions: string[] | undefined,
+  prev: (ScriptEvent & { _id: number }) | undefined
+) {
   switch (event.type) {
     case "system":
+      // Stage directions read as centred italic lines, distinct from chatter.
       return (
         <div
           key={event._id}
-          className="text-[11px] italic py-0.5"
+          className="py-1 text-center text-xs italic"
           style={{ color: "var(--term-muted)" }}
         >
           — {event.text} —
@@ -1097,24 +1131,48 @@ function renderEvent(event: ScriptEvent & { _id: number }, idx: number, reaction
       );
     case "join":
       return (
-        <div key={event._id} className="text-[11px] py-0.5" style={{ color: "var(--term-muted)" }}>
+        <div
+          key={event._id}
+          className="py-0.5 text-center text-xs"
+          style={{ color: "var(--term-muted)" }}
+        >
           <span style={{ color: "var(--term-success)" }}>→</span>{" "}
           <span style={{ color: event.user.color }}>{event.user.name}</span> joined #general
         </div>
       );
-    case "message":
+    case "message": {
+      // Consecutive lines from the same sender group together; a new sender
+      // gets a separator and a fresh name header.
+      const grouped =
+        prev &&
+        (prev.type === "message" || prev.type === "command") &&
+        prev.user.id === event.user.id;
       return (
-        <div key={event._id} className="py-0.5">
-          <div className="flex items-start gap-2">
-            <span className="shrink-0 font-bold" style={{ color: event.user.color }}>
-              {event.user.name}
-            </span>
-            <span style={{ color: "var(--term-text)" }}>{event.text}</span>
+        <div key={event._id} className="group min-w-0">
+          {!grouped && prev && (prev.type === "message" || prev.type === "command") && (
+            <div
+              className="mt-1 border-t pt-2"
+              style={{ borderColor: "var(--term-border)" }}
+              aria-hidden="true"
+            />
+          )}
+          {!grouped && (
+            <div className="flex min-w-0 items-baseline gap-2">
+              <span className="truncate text-sm font-semibold" style={{ color: event.user.color }}>
+                {event.user.name}
+              </span>
+            </div>
+          )}
+          <div
+            className={`${INDENT} min-w-0 whitespace-pre-wrap break-words text-sm leading-relaxed`}
+            style={{ color: "var(--term-text)" }}
+          >
+            {event.text}
           </div>
           {reactions && reactions.length > 0 && (
-            <div className="flex items-center gap-1 mt-0.5 ml-10">
+            <div className={`mt-1 flex flex-wrap gap-1 ${INDENT}`}>
               {reactions.map((emoji, i) => (
-                <span key={i} className="text-xs bg-raise px-1.5 py-0.5 rounded">
+                <span key={i} className="rounded bg-raise px-1.5 py-0.5 text-sm">
                   {emoji}
                 </span>
               ))}
@@ -1122,15 +1180,37 @@ function renderEvent(event: ScriptEvent & { _id: number }, idx: number, reaction
           )}
         </div>
       );
-    case "command":
+    }
+    case "command": {
+      const grouped =
+        prev &&
+        (prev.type === "message" || prev.type === "command") &&
+        prev.user.id === event.user.id;
       return (
-        <div key={event._id} className="flex items-start gap-2 py-0.5">
-          <span className="shrink-0 font-bold" style={{ color: event.user.color }}>
-            {event.user.name}
-          </span>
-          <span style={{ color: "var(--term-accent)" }}>$ {event.text}</span>
+        <div key={event._id} className="group min-w-0">
+          {!grouped && prev && (prev.type === "message" || prev.type === "command") && (
+            <div
+              className="mt-1 border-t pt-2"
+              style={{ borderColor: "var(--term-border)" }}
+              aria-hidden="true"
+            />
+          )}
+          {!grouped && (
+            <div className="flex min-w-0 items-baseline gap-2">
+              <span className="truncate text-sm font-semibold" style={{ color: event.user.color }}>
+                {event.user.name}
+              </span>
+            </div>
+          )}
+          <div
+            className={`${INDENT} min-w-0 whitespace-pre-wrap break-words text-sm leading-relaxed`}
+            style={{ color: "var(--term-accent)" }}
+          >
+            $ {event.text}
+          </div>
         </div>
       );
+    }
     case "sysmsg": {
       const styleColor =
         event.style === "success"
@@ -1138,13 +1218,18 @@ function renderEvent(event: ScriptEvent & { _id: number }, idx: number, reaction
           : event.style === "error"
             ? "var(--term-error)"
             : "var(--term-info)";
+      // One-liners read as stage directions (centred, italic); longer output
+      // (tables, help text) sits in a quiet panel, left-aligned.
+      const multiline = event.text.includes("\n");
       return (
-        <div key={event._id} className="py-1 pl-3 border-l-2" style={{ borderColor: styleColor }}>
+        <div key={event._id} className={multiline ? "min-w-0 py-1" : "py-1 text-center"}>
           <pre
-            className="whitespace-pre-wrap leading-relaxed"
+            className={`whitespace-pre-wrap break-words font-mono text-xs leading-relaxed ${
+              multiline ? "rounded px-3 py-2" : "italic"
+            }`}
             style={{
               color: event.style === "info" ? "var(--term-text)" : styleColor,
-              fontSize: "12px",
+              background: multiline ? "var(--term-sidebar-bg)" : undefined,
             }}
           >
             {event.text}

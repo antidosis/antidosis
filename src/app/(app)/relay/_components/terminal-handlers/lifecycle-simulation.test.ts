@@ -1377,12 +1377,12 @@ describe("relay lifecycle simulation", () => {
       expect(contract.partyASignedAt).not.toBeNull();
       expect(contract.partyBSignedAt).not.toBeNull();
 
-      // 6. Both complete. XP lands once, only on the completing (second) mark.
+      // 6. Both complete. Each party earns complete_deal XP on their own mark.
       const cid = shortOf(contract.id);
       const posterXpBefore = poster.session.xp;
       await run(poster, `/complete ${cid}`);
-      expectSys(poster, "Marked complete — waiting on them.", "success");
-      expect(poster.session.xp).toBe(posterXpBefore); // not completed yet → no XP
+      expectSys(poster, "Marked complete — waiting on them. +50 XP", "success");
+      expect(poster.session.xp).toBe(posterXpBefore + 50); // own mark → XP
       expect(contract.status).toBe("pending_completion");
 
       const fulfillerXpBefore = fulfiller.session.xp;
@@ -1576,8 +1576,8 @@ describe("relay lifecycle simulation", () => {
       // so the Relay must resolve the acceptance from the poster's own needs.
       const posterXpBefore = poster.session.xp;
       await run(poster, `/mark-complete ${accShort}`);
-      expectSys(poster, "Marked complete — waiting on them.", "success");
-      expect(poster.session.xp).toBe(posterXpBefore); // not both-complete yet
+      expectSys(poster, "Marked complete — waiting on them. +50 XP", "success");
+      expect(poster.session.xp).toBe(posterXpBefore + 50); // own mark → XP
       expect(server.acceptances.get(fredAcc.id)?.posterMarkedComplete).toBe(true);
       expect(server.acceptances.get(fredAcc.id)?.status).toBe("accepted");
 

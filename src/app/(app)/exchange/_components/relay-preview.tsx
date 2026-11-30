@@ -2,9 +2,8 @@
 
 import Link from "next/link";
 
-import { ArrowRight, Hash, Radio } from "lucide-react";
+import { ArrowRight, Hash } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
 import { useApi } from "@/lib/swr-config";
 
 interface ChannelPreview {
@@ -24,23 +23,16 @@ function timeAgo(iso: string): string {
   return `${Math.floor(s / 86400)}d ago`;
 }
 
-/** Relay band — a live index of channels proving the mesh is talking.
- * Deep-links into the full terminal; deliberately light. */
+/** A live index of relay channels proving the mesh is talking.
+ * Channel cards deep-link into the full relay; deliberately light. */
 export function RelayPreview() {
   const { data, isLoading } = useApi<{ channels: ChannelPreview[] }>("/api/v1/terminal/preview");
 
   return (
     <div>
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-ash">
-          Channels on the relay — join the conversation in the full terminal.
-        </p>
-        <Button asChild variant="secondary" size="sm">
-          <Link href="/relay">
-            <Radio className="mr-1.5 h-3.5 w-3.5" /> Open relay
-          </Link>
-        </Button>
-      </div>
+      <p className="mb-4 font-mono text-[11px] uppercase tracking-[0.16em] text-ash">
+        Channels on the relay
+      </p>
 
       {isLoading && <p className="text-sm text-ash">tuning in…</p>}
 

@@ -16,8 +16,8 @@ const linkGroups: {
     links: [
       { href: "/exchange", label: "Browse needs" },
       { href: "/needs/new", label: "Post a need" },
-      { href: "/exchange?band=directory", label: "People & businesses" },
-      { href: "/exchange?band=relay", label: "Community Relay" },
+      { href: "/exchange/directory", label: "People & businesses" },
+      { href: "/exchange/relay", label: "Community Relay" },
     ],
   },
   {

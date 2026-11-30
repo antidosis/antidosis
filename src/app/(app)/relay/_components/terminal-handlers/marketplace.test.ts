@@ -571,8 +571,11 @@ describe("marketplace handlers", () => {
       });
       const ctx = makeCtx({ args: [ACC_ID] });
       await handleMarkComplete(ctx);
-      expect(ctx.addSys).toHaveBeenCalledWith("✅ Marked complete — waiting on them.", "success");
-      expect(ctx.setSession).not.toHaveBeenCalled();
+      expect(ctx.addSys).toHaveBeenCalledWith(
+        "✅ Marked complete — waiting on them. +50 XP",
+        "success"
+      );
+      expect(ctx.setSession).toHaveBeenCalled(); // first mark earns XP too
     });
 
     it("keeps contract ids on the contracts endpoint", async () => {
@@ -597,7 +600,10 @@ describe("marketplace handlers", () => {
       await handleMarkComplete(ctx);
       const post = calls().find((c) => c.method === "POST");
       expect(post?.url).toBe(`/api/v1/contracts/${CON_ID}/complete`);
-      expect(ctx.addSys).toHaveBeenCalledWith("✅ Marked complete — waiting on them.", "success");
+      expect(ctx.addSys).toHaveBeenCalledWith(
+        "✅ Marked complete — waiting on them. +50 XP",
+        "success"
+      );
     });
 
     it("errors when the id matches nothing", async () => {
@@ -948,8 +954,11 @@ describe("marketplace handlers", () => {
       });
       const ctx = makeCtx({ args: [CON_ID] });
       await handleComplete(ctx);
-      expect(ctx.addSys).toHaveBeenCalledWith("✅ Marked complete — waiting on them.", "success");
-      expect(ctx.setSession).not.toHaveBeenCalled();
+      expect(ctx.addSys).toHaveBeenCalledWith(
+        "✅ Marked complete — waiting on them. +50 XP",
+        "success"
+      );
+      expect(ctx.setSession).toHaveBeenCalled(); // first mark earns XP too
     });
 
     it("completes a free-form deal via the acceptances endpoint", async () => {

@@ -140,7 +140,10 @@ async function completeDeal(ctx: HandlerContext, id: string): Promise<void> {
       );
       await grantCompletionXp(ctx);
     } else {
-      ctx.addSys("✅ Marked complete — waiting on them.", "success");
+      // Both parties earn XP for their own mark — the API refuses re-marks,
+      // so this can't double-grant.
+      ctx.addSys("✅ Marked complete — waiting on them. +50 XP", "success");
+      await grantCompletionXp(ctx);
     }
     return;
   }
@@ -154,7 +157,10 @@ async function completeDeal(ctx: HandlerContext, id: string): Promise<void> {
       ctx.addSys(getTrophyArt() + "\n\n" + getCelebrationBanner("Deal Complete!"), "success");
       await grantCompletionXp(ctx);
     } else {
-      ctx.addSys("✅ Marked complete — waiting on them.", "success");
+      // Both parties earn XP for their own mark — the API refuses re-marks,
+      // so this can't double-grant.
+      ctx.addSys("✅ Marked complete — waiting on them. +50 XP", "success");
+      await grantCompletionXp(ctx);
     }
     return;
   }

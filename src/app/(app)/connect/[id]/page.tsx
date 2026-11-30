@@ -90,7 +90,7 @@ export default function ConnectPage() {
           This connection link is invalid or the profile is unavailable.
         </p>
         <Button asChild variant="secondary" className="mt-6">
-          <Link href="/exchange?band=directory">Browse the directory</Link>
+          <Link href="/exchange/directory">Browse the directory</Link>
         </Button>
       </div>
     );
