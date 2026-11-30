@@ -6,6 +6,7 @@ import { Trash2, ImageIcon, Paperclip, Reply, Loader2 } from "lucide-react";
 
 import { TerminalMessageRender } from "./terminal-message-render";
 import { formatTime } from "./terminal-render";
+import { roomKeyOf } from "./terminal-types";
 import type {
   Msg,
   SysMsg,
@@ -72,6 +73,9 @@ export function TerminalMessageList({
   onLightbox,
   scrollRef,
 }: TerminalMessageListProps) {
+  // Traffic stays on its net: only this room's system messages render here.
+  const roomSysMessages = sysMessages.filter((m) => m.room === roomKeyOf(activeContext));
+
   const handleAttachmentClick = useCallback(
     (att: Attachment) => {
       const isSafeUrl = (url: string): boolean => {
@@ -109,7 +113,7 @@ export function TerminalMessageList({
         <div className="space-y-2">
           {activeContext?.type === "channel" &&
             !messages.length &&
-            !sysMessages.length &&
+            !roomSysMessages.length &&
             !wizard &&
             !pendingChoices && (
               <div className="mb-4">
@@ -133,7 +137,7 @@ export function TerminalMessageList({
 
           {activeContext?.type === "console" &&
             activeContext.name !== "Welcome net" &&
-            !sysMessages.length &&
+            !roomSysMessages.length &&
             !wizard &&
             !pendingChoices && (
               <div className="mb-4">
@@ -143,7 +147,7 @@ export function TerminalMessageList({
                 <p className="mt-2 text-[13px]">
                   {activeContext.name === "Trade desk"
                     ? "Structured flows live here — post a need, write a review, add a credential."
-                    : "This is your private space. Only you can see what you type here."}
+                    : "Your private line to Antidosis. Nothing you type here is public."}
                 </p>
                 <p className="mt-1 text-[13px]" style={{ color: "var(--term-muted)" }}>
                   {activeContext.name === "Trade desk" ? (
@@ -153,11 +157,12 @@ export function TerminalMessageList({
                     </>
                   ) : (
                     <>
-                      Say what you need in plain words — e.g.{" "}
+                      Tell it what you need — e.g.{" "}
                       <span style={{ color: "var(--term-accent)" }}>
                         I need a plumber in Gosford, offering $80
                       </span>{" "}
-                      — or try <span style={{ color: "var(--term-accent)" }}>/help</span>.
+                      — and it drafts the post for you to approve. The buttons below take you
+                      anywhere.
                     </>
                   )}
                 </p>
@@ -194,7 +199,7 @@ export function TerminalMessageList({
             </div>
           )}
 
-          {sysMessages.map((sys) => (
+          {roomSysMessages.map((sys) => (
             <div
               key={sys.id}
               className="text-[13px]"

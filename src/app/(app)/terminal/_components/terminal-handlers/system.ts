@@ -1,6 +1,7 @@
 "use client";
 
 import { generateHelpText, generateCommandsText, generateWhatisText } from "../terminal-commands";
+import { roomKeyOf } from "../terminal-types";
 import type { Msg, SysMsg } from "../terminal-types";
 import { popUndo, peekUndo, formatUndoDescription } from "../terminal-undo";
 import type { HandlerContext, HandlerResult } from "./types";
@@ -80,7 +81,9 @@ export async function handleTips(ctx: HandlerContext): Promise<HandlerResult> {
 }
 
 export async function handleClear(ctx: HandlerContext): Promise<HandlerResult> {
-  ctx.setSysMessages([]);
+  // Clears this room's scrollback only — other nets keep their traffic.
+  const room = roomKeyOf(ctx.activeContext);
+  ctx.setSysMessages((prev) => prev.filter((m) => m.room !== room));
   ctx.setMessages([]);
   ctx.addSys("Relay screen cleared.", "success");
   return { handled: true };

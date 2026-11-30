@@ -264,6 +264,14 @@ the only one that touches the main codebase at all (additive only).
 
 ## 8. The Reticulum Bridge (identity across transports)
 
+> **North star (2026-11 decision):** Reticulum is the end-goal architecture for the
+> Antidosis mesh. MeshCore is the pilot transport — cheap, purpose-built, shipping
+> today — but the platform's thesis (identity + reputation + exchange, transport-
+> pluggable) is Reticulum-shaped: identity-native endpoints, encrypted addressed
+> destinations, store-and-forward across any mix of links. Everything we build on
+> MeshCore must therefore keep the migration a _bind, not a rebuild_ — which is
+> exactly what `MeshIdentity`'s transport discriminator provides.
+
 **The question it answers:** when a member's traffic moves between the online platform,
 a MeshCore LoRa net, and (later) other meshes, how do we prove the person on the radio
 is the same verified account — so reputation, bans and trust carry across?
@@ -297,6 +305,27 @@ not a rework.
 3. **Bans.** Revoking a `MeshIdentity` (sold device, lost node, banned member) stops the
    binding from attesting anywhere; `BAN_NOTICE` gossip carries it across the mesh, and
    the same revocation covers any future Reticulum identity bound to the account.
+
+**Why Reticulum fits Antidosis better than any alternative:**
+
+- **Identity is the protocol.** Every Reticulum endpoint is a keypair; addresses derive
+  from identities. "One cryptographic identity per account" stops being a feature we
+  bolt on and becomes how the network itself works — reputation, verification and bans
+  attach to the same identity on-air and online.
+- **Private by construction.** MeshCore channels are shared-key broadcast nets — anyone
+  with the key reads everything. Reticulum gives per-identity encrypted destinations,
+  so on-air DMs and the private Antidosis net need no shared secrets.
+- **Store-and-forward is native.** Propagation nodes and LXMF implement exactly the
+  outbox model the Relay already uses (queue offline, flush on reconnect) — the app
+  and the network finally speak the same language.
+- **Any transport.** LoRa today, TCP gateways between islanded nets tomorrow, serial or
+  hotspot links in an emergency — one stack, no per-link rewrites.
+
+**Honest costs.** Reticulum's ecosystem is smaller than Meshtastic's and its model is
+more complex than MeshCore's (destinations, announces, propagation). We accept that
+cost later, at the infrastructure layer (our own propagation nodes/gateways — which we
+want anyway for a reputation-gated net), and hide it entirely behind the Relay's
+vocabulary. Members never see it.
 
 **When we actually adopt Reticulum.** Not yet — MeshCore covers the single-net pilot.
 The triggers are: (a) the mesh outgrows one channel's range and needs addressed,

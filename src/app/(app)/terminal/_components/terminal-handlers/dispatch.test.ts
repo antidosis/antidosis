@@ -152,7 +152,7 @@ describe("dispatchCommand", () => {
     const ctx = makeCtx();
     const result = await dispatchCommand("clear", [], ctx);
     expect(result).toEqual({ handled: true });
-    expect(ctx.setSysMessages).toHaveBeenCalledWith([]);
+    expect(ctx.setSysMessages).toHaveBeenCalledWith(expect.any(Function));
     expect(ctx.setMessages).toHaveBeenCalledWith([]);
   });
 

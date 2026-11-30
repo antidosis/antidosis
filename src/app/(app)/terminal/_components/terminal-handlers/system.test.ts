@@ -20,6 +20,7 @@ import {
 import { clearUndoStack, pushUndo } from "../terminal-undo";
 import type { HandlerContext } from "./types";
 import type { MyProfile } from "./types";
+import { roomKeyOf } from "../terminal-types";
 import type { ActiveContext } from "../terminal-types";
 
 function makeCtx(overrides: Partial<HandlerContext> = {}): HandlerContext {
@@ -213,12 +214,20 @@ describe("system handlers", () => {
   });
 
   describe("handleClear", () => {
-    it("clears messages", async () => {
+    it("clears only the current room's messages", async () => {
       const ctx = makeCtx();
       await handleClear(ctx);
-      expect(ctx.setSysMessages).toHaveBeenCalledWith([]);
       expect(ctx.setMessages).toHaveBeenCalledWith([]);
       expect(ctx.addSys).toHaveBeenCalledWith("Relay screen cleared.", "success");
+      // setSysMessages receives a filter that drops this room and keeps others
+      const updater = vi.mocked(ctx.setSysMessages).mock.calls[0][0] as unknown as (
+        prev: {
+          room: string;
+        }[]
+      ) => { room: string }[];
+      const room = roomKeyOf(ctx.activeContext);
+      const result = updater([{ room }, { room: "channel:other" }]);
+      expect(result).toEqual([{ room: "channel:other" }]);
     });
   });
 

@@ -56,6 +56,7 @@ import {
   type WizardValue,
 } from "./terminal-session";
 import { TerminalSidebar } from "./terminal-sidebar";
+import { roomKeyOf } from "./terminal-types";
 import type {
   Channel,
   Thread,
@@ -1049,9 +1050,10 @@ export default function TerminalClient() {
   // ─── Helpers ─────────────────────────────────────────────────
 
   function addSys(text: string, type: SysMsg["type"] = "info") {
+    const room = roomKeyOf(activeContextRef.current);
     setSysMessages((prev) => [
       ...prev,
-      { id: crypto.randomUUID(), text, type, timestamp: Date.now() },
+      { id: crypto.randomUUID(), text, type, timestamp: Date.now(), room },
     ]);
   }
 

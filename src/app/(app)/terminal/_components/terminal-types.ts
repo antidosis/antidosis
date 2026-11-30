@@ -64,6 +64,21 @@ export interface SysMsg {
   text: string;
   type: "info" | "error" | "success" | "command";
   timestamp: number;
+  /** Room this message belongs to (see roomKeyOf) — traffic stays on its net. */
+  room: string;
+}
+
+/**
+ * The room a context represents, for scoping system traffic. On a real net,
+ * transmissions belong to the channel they were sent on — you tune away, they
+ * stay there. System output follows the same rule: a command run in the base
+ * station answers in the base station, not in every room you visit later.
+ */
+export function roomKeyOf(ctx: ActiveContext | null): string {
+  if (!ctx) return "console:Base station";
+  if (ctx.type === "channel") return `channel:${ctx.id ?? "unknown"}`;
+  if (ctx.type === "dm") return `dm:${ctx.otherUserId ?? ctx.threadId ?? "unknown"}`;
+  return `console:${ctx.name ?? "Base station"}`;
 }
 
 export interface OnlineUser {
