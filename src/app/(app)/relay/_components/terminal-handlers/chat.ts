@@ -41,7 +41,7 @@ export async function handleChat(ctx: HandlerContext): Promise<HandlerResult> {
 }
 
 export async function handleDm(ctx: HandlerContext): Promise<HandlerResult> {
-  const recipient = ctx.args[0];
+  const recipient = ctx.args[0]?.trim();
   const message = ctx.args.slice(1).join(" ");
 
   // /dm threads — list all conversations. Only the bare word counts: a user

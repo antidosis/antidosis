@@ -85,3 +85,103 @@ export function removeTransmission(userId: string, id: string): QueuedTransmissi
   saveOutbox(userId, queue);
   return queue;
 }
+
+// ─── Flush engine ────────────────────────────────────────────
+
+export type FlushSendResult = { ok: true } | { ok: false; status: number; error?: string };
+
+export interface FlushOutcome {
+  item: QueuedTransmission;
+  result: "sent" | "dropped";
+  /** HTTP status behind a permanent refusal. */
+  status?: number;
+  /** Server-provided error message behind a permanent refusal. */
+  error?: string;
+}
+
+export interface FlushSummary {
+  /** Transmissions still waiting after the flush (unattempted after an abort). */
+  remaining: QueuedTransmission[];
+  sent: number;
+  dropped: number;
+  /** True when the flush stopped early on a transient failure. */
+  aborted: boolean;
+  /** Per-item outcomes in send order. */
+  outcomes: FlushOutcome[];
+}
+
+// Permanent refusals (bad payload, no access, target gone) are dropped rather
+// than retried forever; everything else non-OK (401/408/429/5xx) is transient.
+const PERMANENT_REFUSAL_STATUSES = new Set([400, 403, 404]);
+
+/**
+ * Send every queued transmission in order through the injected `send`. Pure
+ * with respect to storage — the caller persists `remaining`. Stops at the
+ * first transient failure (network throw or non-permanent status) and keeps
+ * that item plus everything after it in `remaining` for the next flush.
+ */
+export async function flushOutboxQueue({
+  items,
+  send,
+  onOutcome,
+}: {
+  items: QueuedTransmission[];
+  send: (item: QueuedTransmission) => Promise<FlushSendResult>;
+  onOutcome?: (outcome: FlushOutcome) => void;
+}): Promise<FlushSummary> {
+  const outcomes: FlushOutcome[] = [];
+  let sent = 0;
+  let dropped = 0;
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    let result: FlushSendResult;
+    try {
+      result = await send(item);
+    } catch {
+      // Still no link — keep the rest of the queue for the next reconnect.
+      return { remaining: items.slice(i), sent, dropped, aborted: true, outcomes };
+    }
+    if (result.ok) {
+      sent += 1;
+      const outcome: FlushOutcome = { item, result: "sent" };
+      outcomes.push(outcome);
+      onOutcome?.(outcome);
+      continue;
+    }
+    if (PERMANENT_REFUSAL_STATUSES.has(result.status)) {
+      // Permanent refusal (channel gone, no access) — drop it rather than retry forever.
+      dropped += 1;
+      const outcome: FlushOutcome = {
+        item,
+        result: "dropped",
+        status: result.status,
+        error: result.error,
+      };
+      outcomes.push(outcome);
+      onOutcome?.(outcome);
+      continue;
+    }
+    // Transient (401/408/429/5xx) — keep the rest of the queue for the next flush.
+    return { remaining: items.slice(i), sent, dropped, aborted: true, outcomes };
+  }
+  return { remaining: [], sent, dropped, aborted: false, outcomes };
+}
+
+/**
+ * Serialise flush runs: overlapping triggers (mount flush + online event in
+ * the same tick) must not double-send. A call made while a run is in flight
+ * resolves immediately without running; the lock always releases, even when
+ * the run throws.
+ */
+export function createFlushGuard(): <T>(run: () => Promise<T>) => Promise<T | undefined> {
+  let inProgress = false;
+  return async <T>(run: () => Promise<T>): Promise<T | undefined> => {
+    if (inProgress) return undefined;
+    inProgress = true;
+    try {
+      return await run();
+    } finally {
+      inProgress = false;
+    }
+  };
+}

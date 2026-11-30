@@ -203,14 +203,14 @@ describe("admin handlers", () => {
 
     it("verifies credential successfully", async () => {
       vi.mocked(global.fetch).mockResolvedValue({ ok: true, json: async () => ({}) } as Response);
-      const ctx = makeCtx({ isAdmin: true, args: ["cred-1"] });
+      const ctx = makeCtx({ isAdmin: true, args: ["c0ffee11"] });
       await handleAdminVerify(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith("✅ Credential verified.", "success");
     });
 
     it("handles verify failure", async () => {
       vi.mocked(global.fetch).mockRejectedValue(new Error(""));
-      const ctx = makeCtx({ isAdmin: true, args: ["cred-1"] });
+      const ctx = makeCtx({ isAdmin: true, args: ["c0ffee11"] });
       await handleAdminVerify(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(expect.stringContaining("Couldn't verify"), "error");
     });
@@ -234,7 +234,7 @@ describe("admin handlers", () => {
 
     it("rejects with reason", async () => {
       vi.mocked(global.fetch).mockResolvedValue({ ok: true, json: async () => ({}) } as Response);
-      const ctx = makeCtx({ isAdmin: true, args: ["cred-1", "bad", "photo"] });
+      const ctx = makeCtx({ isAdmin: true, args: ["c0ffee11", "bad", "photo"] });
       await handleAdminReject(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(
         expect.stringContaining("Credential rejected"),
@@ -244,7 +244,7 @@ describe("admin handlers", () => {
 
     it("rejects with default reason when none provided", async () => {
       vi.mocked(global.fetch).mockResolvedValue({ ok: true, json: async () => ({}) } as Response);
-      const ctx = makeCtx({ isAdmin: true, args: ["cred-1"] });
+      const ctx = makeCtx({ isAdmin: true, args: ["c0ffee11"] });
       await handleAdminReject(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(
         expect.stringContaining("Rejected by admin"),
@@ -254,7 +254,7 @@ describe("admin handlers", () => {
 
     it("handles API error", async () => {
       vi.mocked(global.fetch).mockRejectedValue(new Error(""));
-      const ctx = makeCtx({ isAdmin: true, args: ["cred-1"] });
+      const ctx = makeCtx({ isAdmin: true, args: ["c0ffee11"] });
       await handleAdminReject(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(expect.stringContaining("Couldn't reject"), "error");
     });
@@ -278,14 +278,14 @@ describe("admin handlers", () => {
 
     it("force-cancels successfully", async () => {
       vi.mocked(global.fetch).mockResolvedValue({ ok: true, json: async () => ({}) } as Response);
-      const ctx = makeCtx({ isAdmin: true, args: ["con-1"] });
+      const ctx = makeCtx({ isAdmin: true, args: ["c0ffee11"] });
       await handleAdminForceCancel(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith("✅ Contract force-cancelled.", "success");
     });
 
     it("handles API error", async () => {
       vi.mocked(global.fetch).mockRejectedValue(new Error(""));
-      const ctx = makeCtx({ isAdmin: true, args: ["con-1"] });
+      const ctx = makeCtx({ isAdmin: true, args: ["c0ffee11"] });
       await handleAdminForceCancel(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(
         expect.stringContaining("Couldn't force-cancel"),

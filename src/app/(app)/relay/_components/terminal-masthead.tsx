@@ -39,9 +39,15 @@ function roomIntro(activeContext: ActiveContext | null): { glyph: string; text: 
   }
 }
 
+// Long room names must never stretch the box — clip to the inner width.
+function fit(content: string): string {
+  const inner = BOX_WIDTH - 4;
+  return content.length > inner ? content.slice(0, inner - 1) + "…" : content.padEnd(inner);
+}
+
 function boxedLines(activeContext: ActiveContext | null): { text: string; tone: string }[] {
   const room = roomIntro(activeContext);
-  const inner = (content: string) => "║ " + content.padEnd(BOX_WIDTH - 4) + " ║";
+  const inner = (content: string) => "║ " + fit(content) + " ║";
   return [
     { text: "╔" + "═".repeat(BOX_WIDTH - 2) + "╗", tone: "border" },
     { text: inner(""), tone: "border" },
@@ -63,7 +69,7 @@ export function TerminalMasthead({ activeContext }: { activeContext: ActiveConte
         : "var(--term-border)";
 
   return (
-    <div className="shrink-0 select-none px-4 pt-2" aria-hidden="true">
+    <div className="shrink-0 select-none overflow-hidden px-4 pt-2" aria-hidden="true">
       {/* Full art — desktop */}
       <div className="hidden md:block">
         {boxedLines(activeContext).map((line, i) => (
@@ -76,15 +82,16 @@ export function TerminalMasthead({ activeContext }: { activeContext: ActiveConte
           </div>
         ))}
       </div>
-      {/* Compact signal line — mobile */}
-      <div className="md:hidden">
+      {/* Compact signal line — mobile. Lines truncate rather than push the
+          layout sideways on narrow (320px) screens. */}
+      <div className="min-w-0 md:hidden">
         <div
-          className="whitespace-pre font-mono text-[11px]"
+          className="truncate whitespace-pre font-mono text-[11px]"
           style={{ color: "var(--term-accent)" }}
         >
-          {"» ANTIDOSIS RELAY — ask · trade · help · repeat"}
+          {"» ANTIDOSIS RELAY — ask · trade · help"}
         </div>
-        <div className="font-mono text-[11px]" style={{ color: "var(--term-success)" }}>
+        <div className="truncate font-mono text-[11px]" style={{ color: "var(--term-success)" }}>
           {room.glyph} {room.text}
         </div>
       </div>

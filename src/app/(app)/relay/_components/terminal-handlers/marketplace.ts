@@ -69,6 +69,36 @@ async function findDeal(
   return { contract: pick(contracts), acceptance: pick(acceptances) };
 }
 
+/**
+ * Poster-side fallback for completeDeal: acceptances/mine only lists a
+ * poster's incoming acceptances once the deal is completed (it is scoped for
+ * reviews), so before completion the poster resolves the fulfiller's
+ * acceptance through their own needs instead — the same poster view
+ * handleInterests uses.
+ */
+async function findPosterAcceptance(id: string): Promise<MineAcceptance | undefined> {
+  const data = await apiGet<unknown>("/api/v1/needs/mine");
+  const needs = asKeyedArray<ApiNeed>(data, "needs");
+  for (const listed of needs) {
+    if (!(listed._count?.acceptances ?? 0)) continue;
+    const detail = await apiGet<{ need?: ApiNeed } & ApiNeed>(`/api/v1/needs/${listed.id}`).catch(
+      () => null
+    );
+    const need = detail?.need ?? detail;
+    const acceptances = (need?.acceptances ?? []) as MineAcceptance[];
+    const exact = acceptances.find((a) => a.id === id);
+    const matches = exact ? [exact] : acceptances.filter((a) => a.id.startsWith(id));
+    if (matches.length === 1) {
+      return {
+        ...matches[0],
+        asPoster: true,
+        need: { id: listed.id, title: listed.title, posterId: need?.posterId },
+      };
+    }
+  }
+  return undefined;
+}
+
 async function grantCompletionXp(ctx: HandlerContext): Promise<void> {
   const xpSession = addXp(ctx.session, "complete_deal");
   ctx.setSession(xpSession);
@@ -115,9 +145,10 @@ async function completeDeal(ctx: HandlerContext, id: string): Promise<void> {
     return;
   }
 
-  if (acceptance) {
+  const deal = acceptance ?? (await findPosterAcceptance(id));
+  if (deal) {
     const res = await apiPost<{ acceptance?: { status?: string }; bothComplete?: boolean }>(
-      `/api/v1/acceptances/${acceptance.id}/complete`
+      `/api/v1/acceptances/${deal.id}/complete`
     );
     if (res.bothComplete) {
       ctx.addSys(getTrophyArt() + "\n\n" + getCelebrationBanner("Deal Complete!"), "success");
@@ -574,8 +605,8 @@ export async function handleSign(ctx: HandlerContext): Promise<HandlerResult> {
     ctx.addSys(INVALID_ID_MSG, "error");
     return { handled: true };
   }
-  if (signature && signature.length > 500) {
-    ctx.addSys("❌ Signature must be under 500 characters.", "error");
+  if (signature && (signature.length < 2 || signature.length > 200)) {
+    ctx.addSys("❌ Signature must be 2–200 characters.", "error");
     return { handled: true };
   }
   try {
@@ -680,7 +711,7 @@ export async function handleRespondCancel(ctx: HandlerContext): Promise<HandlerR
         ? false
         : null;
   if (!id || agree === null) {
-    ctx.addSys("Usage: /respond-cancel <contract-id> approve|reject", "error");
+    ctx.addSys("Usage: /respond-cancel <contract-id> agree|decline", "error");
     return { handled: true };
   }
   if (!isValidId(id)) {
@@ -827,7 +858,15 @@ export async function handleReview(ctx: HandlerContext): Promise<HandlerResult> 
   const id = ctx.args[0];
   const rating = parseInt(ctx.args[1] || "0", 10);
   const comment = ctx.args.slice(2).join(" ");
-  if (!id || !rating || rating < 1 || rating > 10) {
+  if (id && (!rating || rating < 1 || rating > 10)) {
+    ctx.addSys("Usage: /review <contract-or-acceptance-id> <rating 1-10> [comment]", "error");
+    return { handled: true };
+  }
+  if (comment.length > 2000) {
+    ctx.addSys("❌ Comment must be under 2000 characters.", "error");
+    return { handled: true };
+  }
+  if (!id) {
     // Start review wizard if no args provided
     const [contractsData, acceptancesData] = await Promise.all([
       apiGet<ApiContract[]>("/api/v1/contracts/mine").then((d) =>

@@ -40,7 +40,14 @@ export async function handleCd(ctx: HandlerContext): Promise<HandlerResult> {
     ctx.addSys(`📁 ${newSession.cwd}`, "info");
     return { handled: true };
   }
-  const newPath = path.startsWith("/") ? path : `${ctx.session.cwd}/${path}`.replace(/\/+/g, "/");
+  const joined = path.startsWith("/") ? path : `${ctx.session.cwd}/${path}`;
+  const segments: string[] = [];
+  for (const seg of joined.split("/")) {
+    if (!seg || seg === ".") continue;
+    if (seg === "..") segments.pop();
+    else segments.push(seg);
+  }
+  const newPath = `/${segments.join("/")}`;
   const newSession = { ...ctx.session, cwd: newPath };
   ctx.setSession(newSession);
   ctx.addSys(`📁 ${newPath}`, "info");

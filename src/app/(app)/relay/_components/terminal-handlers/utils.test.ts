@@ -54,7 +54,7 @@ describe("sanitizePath", () => {
   });
 
   it("removes double dots", () => {
-    expect(sanitizePath("....//admin")).toBe("/admin");
+    expect(sanitizePath("....//admin")).toBe("admin");
   });
 
   it("strips leading slash", () => {

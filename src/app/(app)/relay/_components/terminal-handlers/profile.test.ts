@@ -687,7 +687,7 @@ describe("profile handlers", () => {
         ok: true,
         json: async () => ({ shareText: "Check my credential" }),
       } as Response);
-      const ctx = makeCtx({ args: ["cred-1"] });
+      const ctx = makeCtx({ args: ["c0ffee11"] });
       await handleCredentialShare(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(
         expect.stringContaining("Check my credential"),
@@ -697,7 +697,7 @@ describe("profile handlers", () => {
 
     it("handles API error", async () => {
       vi.mocked(global.fetch).mockRejectedValue(new Error(""));
-      const ctx = makeCtx({ args: ["cred-1"] });
+      const ctx = makeCtx({ args: ["c0ffee11"] });
       await handleCredentialShare(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(
         expect.stringContaining("Couldn't share credential"),
@@ -718,14 +718,14 @@ describe("profile handlers", () => {
 
     it("deletes credential", async () => {
       vi.mocked(global.fetch).mockResolvedValue({ ok: true, json: async () => ({}) } as Response);
-      const ctx = makeCtx({ args: ["cred-1"] });
+      const ctx = makeCtx({ args: ["c0ffee11"] });
       await handleCredentialDelete(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith("✅ Credential deleted.", "success");
     });
 
     it("handles API error", async () => {
       vi.mocked(global.fetch).mockRejectedValue(new Error(""));
-      const ctx = makeCtx({ args: ["cred-1"] });
+      const ctx = makeCtx({ args: ["c0ffee11"] });
       await handleCredentialDelete(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(
         expect.stringContaining("Couldn't delete credential"),

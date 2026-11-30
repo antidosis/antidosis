@@ -4,7 +4,7 @@ import { type ApiContract, type ApiCredentialItem, type ApiUserSummary } from "@
 
 import { fmtTable, fmtCard, shortId } from "../terminal-render";
 import type { HandlerContext, HandlerResult } from "./types";
-import { apiGet, apiPost, friendlyError } from "./utils";
+import { apiGet, apiPost, friendlyError, isValidEntityId } from "./utils";
 
 interface ApiChannel {
   id: string;
@@ -77,7 +77,7 @@ export async function handleAdminVerify(ctx: HandlerContext): Promise<HandlerRes
     return { handled: true };
   }
   const id = ctx.args[0];
-  if (!id) {
+  if (!id || !isValidEntityId(id)) {
     ctx.addSys("Usage: /admin verify <credentialId>", "error");
     return { handled: true };
   }
@@ -97,7 +97,7 @@ export async function handleAdminReject(ctx: HandlerContext): Promise<HandlerRes
   }
   const id = ctx.args[0];
   const reason = ctx.args.slice(1).join(" ").trim();
-  if (!id) {
+  if (!id || !isValidEntityId(id)) {
     ctx.addSys("Usage: /admin reject <credentialId> <reason>", "error");
     return { handled: true };
   }
@@ -118,7 +118,7 @@ export async function handleAdminForceCancel(ctx: HandlerContext): Promise<Handl
     return { handled: true };
   }
   const id = ctx.args[0];
-  if (!id) {
+  if (!id || !isValidEntityId(id)) {
     ctx.addSys("Usage: /admin force-cancel <contractId>", "error");
     return { handled: true };
   }

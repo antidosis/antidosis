@@ -63,7 +63,7 @@ function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
             background: "var(--term-border)",
             padding: "0 4px",
             borderRadius: 2,
-            fontSize: "12px",
+            fontSize: "0.9em",
           }}
         >
           {t}
@@ -147,6 +147,7 @@ export function TerminalMessageRender({ content }: { content: string }) {
             href={href}
             target="_blank"
             rel="noopener noreferrer"
+            className="break-all"
             style={{ color: "var(--term-accent)", textDecoration: "underline" }}
           >
             {sliceSafe(href, 50)}
@@ -163,7 +164,7 @@ export function TerminalMessageRender({ content }: { content: string }) {
   return (
     <>
       <div
-        className="mb-1 border-l-2 pl-2 text-[11px] italic"
+        className="mb-1 break-words border-l-2 pl-2 text-xs italic"
         style={{ borderColor: "var(--term-muted)", color: "var(--term-muted)" }}
       >
         <CornerDownRight className="mr-1 inline h-3 w-3" />

@@ -40,9 +40,11 @@ import { parsePipeline, reverseISearch, type SearchMatch } from "./terminal-inpu
 import { TerminalMasthead } from "./terminal-masthead";
 import { TerminalMessageList } from "./terminal-message-list";
 import {
+  createFlushGuard,
   enqueueTransmission,
+  flushOutboxQueue,
   loadOutbox,
-  removeTransmission,
+  saveOutbox,
   type QueuedTransmission,
 } from "./terminal-offline";
 import {
@@ -223,7 +225,7 @@ export default function TerminalClient() {
   );
   const [outbox, setOutbox] = useState<QueuedTransmission[]>([]);
   const [meshNodeName, setMeshNodeName] = useState<string | null>(null);
-  const flushingRef = useRef(false);
+  const flushGuardRef = useRef(createFlushGuard());
 
   // The trade desk is where structured flows run: starting a wizard anywhere
   // else (a channel, a DM, even the base station) moves you to the desk, and
@@ -425,51 +427,55 @@ export default function TerminalClient() {
   /** Send everything queued while off the grid, in order. */
   async function flushOutbox() {
     const userId = user?.id;
-    if (!userId || flushingRef.current) return;
+    if (!userId) return;
     const queue = loadOutbox(userId);
     if (queue.length === 0) return;
-    flushingRef.current = true;
-    addSys(
-      `📡 Back online — sending ${queue.length} queued transmission${queue.length > 1 ? "s" : ""}…`,
-      "info"
-    );
-    let sent = 0;
-    for (const item of queue) {
-      try {
-        const res = await fetch(
-          item.kind === "channel" ? "/api/v1/terminal/messages" : "/api/v1/terminal/dm/messages",
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(
-              item.kind === "channel"
-                ? { channelId: item.targetId, content: item.content }
-                : { userId: item.targetId, content: item.content }
-            ),
-          }
-        );
-        if (res.ok) {
-          sent += 1;
-          setOutbox(removeTransmission(userId, item.id));
-        } else if (res.status === 400 || res.status === 403 || res.status === 404) {
-          // Permanent refusal (channel gone, no access) — drop it rather than retry forever.
-          const data = await res.json().catch(() => ({}));
-          addSys(
-            `⚠️ A queued message to ${item.targetName} was not sent: ${data.error || res.status}`,
-            "error"
+    await flushGuardRef.current(async () => {
+      addSys(
+        `📡 Back online — sending ${queue.length} queued transmission${queue.length > 1 ? "s" : ""}…`,
+        "info"
+      );
+      const summary = await flushOutboxQueue({
+        items: queue,
+        send: async (item) => {
+          const res = await fetch(
+            item.kind === "channel" ? "/api/v1/terminal/messages" : "/api/v1/terminal/dm/messages",
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(
+                item.kind === "channel"
+                  ? { channelId: item.targetId, content: item.content }
+                  : { userId: item.targetId, content: item.content }
+              ),
+            }
           );
-          setOutbox(removeTransmission(userId, item.id));
-        } else {
-          // Transient (401/408/429/5xx) — keep the rest of the queue for the next flush.
-          break;
-        }
-      } catch {
-        // Still no link — keep the rest of the queue for the next reconnect.
-        break;
+          if (res.ok) return { ok: true };
+          const data = await res.json().catch(() => ({}));
+          return { ok: false, status: res.status, error: data.error };
+        },
+        onOutcome: (outcome) => {
+          if (outcome.result === "dropped") {
+            addSys(
+              `⚠️ A queued message to ${outcome.item.targetName} was not sent: ${outcome.error || outcome.status}`,
+              "error"
+            );
+          }
+        },
+      });
+      // Drop the attempted items from storage; anything enqueued while the
+      // flush was in flight survives because the queue is reloaded here.
+      const completed = new Set(summary.outcomes.map((o) => o.item.id));
+      const next = loadOutbox(userId).filter((item) => !completed.has(item.id));
+      saveOutbox(userId, next);
+      setOutbox(next);
+      if (summary.sent > 0) {
+        addSys(
+          `📡 ${summary.sent} queued transmission${summary.sent > 1 ? "s" : ""} sent.`,
+          "success"
+        );
       }
-    }
-    flushingRef.current = false;
-    if (sent > 0) addSys(`📡 ${sent} queued transmission${sent > 1 ? "s" : ""} sent.`, "success");
+    });
   }
 
   // Session persistence

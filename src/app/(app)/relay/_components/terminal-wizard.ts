@@ -543,6 +543,7 @@ export function createCallOutWizard(draft: CallOutDraft): {
     offerValue: draft.offerValue,
     locationName: draft.locationName,
     needCategory: draft.needCategory,
+    destinationName: draft.destinationName,
   };
   for (const step of POST_WIZARD_STEPS) {
     const value = data[step.field];
@@ -552,6 +553,20 @@ export function createCallOutWizard(draft: CallOutDraft): {
       continue;
     }
     if (step.transform) data[step.field] = step.transform(value, data);
+  }
+  // destinationName is spliced into the flow by getSteps, not part of
+  // POST_WIZARD_STEPS, so the loop above never checks it — apply the same
+  // validate/transform here. It only survives on a rideshare draft; a stale
+  // destination on any other category is dropped, matching advanceWizard.
+  if (typeof data.destinationName === "string" && data.destinationName) {
+    if (
+      str(data.needCategory) !== "rideshare" ||
+      (DESTINATION_STEP.validate && DESTINATION_STEP.validate(data.destinationName, data))
+    ) {
+      data.destinationName = undefined;
+    } else if (DESTINATION_STEP.transform) {
+      data.destinationName = DESTINATION_STEP.transform(data.destinationName, data);
+    }
   }
   const steps = getSteps("post", data);
   const requiredFields = ["title", "description", "offerType", "offerDescription", "locationName"];

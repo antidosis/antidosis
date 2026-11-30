@@ -233,7 +233,8 @@ export async function handleUndo(ctx: HandlerContext): Promise<HandlerResult> {
 
 export async function handleBenchmark(ctx: HandlerContext): Promise<HandlerResult> {
   const endpoints = ["/api/v1/health", "/api/v1/needs?limit=1", "/api/v1/profiles/me"];
-  const iterations = Math.min(parseInt(ctx.args[0] || "3", 10), 10);
+  const parsed = parseInt(ctx.args[0] || "3", 10);
+  const iterations = Number.isFinite(parsed) ? Math.min(Math.max(parsed, 1), 10) : 3;
   const results: { endpoint: string; times: number[]; avg: number; min: number; max: number }[] =
     [];
 

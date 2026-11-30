@@ -13,7 +13,15 @@ import { fmtTable, fmtRating, truncate, shortId, xpBar } from "../terminal-rende
 import { getLevel } from "../terminal-session";
 import { createWizard } from "../terminal-wizard";
 import type { HandlerContext, HandlerResult } from "./types";
-import { apiGet, apiPost, apiPatch, apiDelete, friendlyError, isSafeUrl } from "./utils";
+import {
+  apiGet,
+  apiPost,
+  apiPatch,
+  apiDelete,
+  friendlyError,
+  isSafeUrl,
+  isValidEntityId,
+} from "./utils";
 
 export async function handleWhoami(ctx: HandlerContext): Promise<HandlerResult> {
   const p = ctx.myProfile;
@@ -148,7 +156,7 @@ export async function handleSetBio(ctx: HandlerContext): Promise<HandlerResult> 
 }
 
 export async function handleSetName(ctx: HandlerContext): Promise<HandlerResult> {
-  const name = ctx.args.join(" ");
+  const name = ctx.args.join(" ").trim();
   if (!name) {
     ctx.addSys("Usage: /setname <full name>", "error");
     return { handled: true };
@@ -182,9 +190,13 @@ export async function handleLocation(ctx: HandlerContext): Promise<HandlerResult
 }
 
 export async function handleAddSkill(ctx: HandlerContext): Promise<HandlerResult> {
-  const name = ctx.args.join(" ");
+  const name = ctx.args.join(" ").trim();
   if (!name) {
     ctx.addSys("Usage: /addskill <skill name>", "error");
+    return { handled: true };
+  }
+  if (name.length > 50) {
+    ctx.addSys("❌ Skill name must be under 50 characters.", "error");
     return { handled: true };
   }
   try {
@@ -320,7 +332,7 @@ export async function handleCredentialList(ctx: HandlerContext): Promise<Handler
 
 export async function handleCredentialShare(ctx: HandlerContext): Promise<HandlerResult> {
   const id = ctx.args[0];
-  if (!id) {
+  if (!id || !isValidEntityId(id)) {
     ctx.addSys("Usage: /credential share <credentialId>", "error");
     return { handled: true };
   }
@@ -335,7 +347,7 @@ export async function handleCredentialShare(ctx: HandlerContext): Promise<Handle
 
 export async function handleCredentialDelete(ctx: HandlerContext): Promise<HandlerResult> {
   const id = ctx.args[0];
-  if (!id) {
+  if (!id || !isValidEntityId(id)) {
     ctx.addSys("Usage: /credential delete <credentialId>", "error");
     return { handled: true };
   }

@@ -86,7 +86,8 @@ export function parseStructuredQuery(input: string): StructuredQuery | null {
   // Extract limit
   let limit: number | undefined;
   if (filters.limit) {
-    limit = parseInt(filters.limit, 10);
+    const parsed = parseInt(filters.limit, 10);
+    limit = Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
     delete filters.limit;
   }
 

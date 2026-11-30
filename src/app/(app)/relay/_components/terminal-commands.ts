@@ -365,7 +365,7 @@ export const COMMANDS: TerminalCommand[] = [
     name: "contracts",
     aliases: ["deals", "agreements"],
     description:
-      "List your contracts. Use /contracts pending, /contracts active, or /contracts completed",
+      "List your contracts. Use /contracts active, /contracts completed, or /contracts cancelled",
     usage: "/contracts [filter]",
     example: "/contracts active",
     category: "contracts",
@@ -467,8 +467,8 @@ export const COMMANDS: TerminalCommand[] = [
   {
     name: "reviews",
     aliases: ["feedback", "myreviews"],
-    description: "Show reviews. Use /reviews given for reviews you've written",
-    usage: "/reviews [given]",
+    description: "Show your rating and review summary",
+    usage: "/reviews",
     example: "/reviews",
     category: "reviews",
     adminOnly: false,
@@ -478,7 +478,7 @@ export const COMMANDS: TerminalCommand[] = [
     name: "review",
     aliases: ["rate", "rateuser"],
     description: "Leave a review for a completed deal (wizard or direct)",
-    usage: "/review <contractId-or-acceptanceId> [rating] [comment]",
+    usage: "/review or /review <contractId-or-acceptanceId> <rating> [comment]",
     example: "/review a1b2c3d4 9 Great work!",
     category: "reviews",
     adminOnly: false,

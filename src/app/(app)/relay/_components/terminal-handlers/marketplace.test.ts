@@ -826,13 +826,10 @@ describe("marketplace handlers", () => {
       expect(ctx.addSys).toHaveBeenCalledWith("Usage: /sign <contract-id> [signature]", "error");
     });
 
-    it("rejects signature over 500 chars", async () => {
-      const ctx = makeCtx({ args: [CON_ID, "x".repeat(501)] });
+    it("rejects signature over 200 chars", async () => {
+      const ctx = makeCtx({ args: [CON_ID, "x".repeat(201)] });
       await handleSign(ctx);
-      expect(ctx.addSys).toHaveBeenCalledWith(
-        expect.stringContaining("under 500 characters"),
-        "error"
-      );
+      expect(ctx.addSys).toHaveBeenCalledWith(expect.stringContaining("2–200 characters"), "error");
     });
 
     it("signs and strips surrounding quotes from the signature", async () => {
@@ -1111,7 +1108,7 @@ describe("marketplace handlers", () => {
       const ctx = makeCtx();
       await handleRespondCancel(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(
-        "Usage: /respond-cancel <contract-id> approve|reject",
+        "Usage: /respond-cancel <contract-id> agree|decline",
         "error"
       );
     });
@@ -1120,7 +1117,7 @@ describe("marketplace handlers", () => {
       const ctx = makeCtx({ args: [CON_ID, "maybe"] });
       await handleRespondCancel(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(
-        "Usage: /respond-cancel <contract-id> approve|reject",
+        "Usage: /respond-cancel <contract-id> agree|decline",
         "error"
       );
       expect(global.fetch).not.toHaveBeenCalled();
@@ -1489,13 +1486,10 @@ describe("marketplace handlers", () => {
     });
 
     it("errors for invalid rating", async () => {
-      mockRoutes({ "/api/v1/contracts/mine": [], "/api/v1/acceptances/mine": [] });
       const ctx = makeCtx({ args: [CON_ID, "15"] });
       await handleReview(ctx);
-      expect(ctx.addSys).toHaveBeenCalledWith(
-        expect.stringContaining("No completed deals"),
-        "info"
-      );
+      expect(ctx.addSys).toHaveBeenCalledWith(expect.stringContaining("rating 1-10"), "error");
+      expect(global.fetch).not.toHaveBeenCalled();
     });
 
     it("errors when no matching contract or acceptance", async () => {

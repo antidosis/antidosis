@@ -421,7 +421,7 @@ const CATEGORY_RULES: [RegExp, string][] = [
   [/\b(give ?away|free(?:bies)?|gratis)\b/i, "free-giveaway"],
   [/\b(volunteer(?:ing)?|community|charity|neighbou?rs?)\b/i, "community-help"],
   [
-    /\b(design|logo|art(?:work)?|music|photography|photos?|video|creative|draw(?:ing)?|paint(?:ing)?|mix(?:ing)?)\b/i,
+    /\b(design(?:ers?|ing)?|logo|art(?:work)?|music|photography|photos?|video|creative|draw(?:ing)?|paint(?:ing)?|mix(?:ing)?)\b/i,
     "creative",
   ],
 ];

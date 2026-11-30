@@ -130,14 +130,14 @@ describe("social handlers", () => {
 
     it("marks notification as read", async () => {
       vi.mocked(global.fetch).mockResolvedValue({ ok: true, json: async () => ({}) } as Response);
-      const ctx = makeCtx({ args: ["n1"] });
+      const ctx = makeCtx({ args: ["aa11"] });
       await handleRead(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith("✅ Marked as read.", "success");
     });
 
     it("handles API error", async () => {
       vi.mocked(global.fetch).mockRejectedValue(new Error(""));
-      const ctx = makeCtx({ args: ["n1"] });
+      const ctx = makeCtx({ args: ["aa11"] });
       await handleRead(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(expect.stringContaining("Failed."), "error");
     });

@@ -14,7 +14,7 @@ import {
 
 import { fmtTable, fmtRating, truncate, shortId, formatTime } from "../terminal-render";
 import type { HandlerContext, HandlerResult } from "./types";
-import { apiGet, apiPost, apiDelete, friendlyError } from "./utils";
+import { apiGet, apiPost, apiDelete, friendlyError, isValidEntityId } from "./utils";
 
 export async function handleNotifications(ctx: HandlerContext): Promise<HandlerResult> {
   try {
@@ -45,7 +45,7 @@ export async function handleNotifications(ctx: HandlerContext): Promise<HandlerR
 
 export async function handleRead(ctx: HandlerContext): Promise<HandlerResult> {
   const id = ctx.args[0];
-  if (!id) {
+  if (!id || !isValidEntityId(id)) {
     ctx.addSys("Usage: /read <notification-id>", "error");
     return { handled: true };
   }
@@ -152,7 +152,7 @@ export async function handlePros(ctx: HandlerContext): Promise<HandlerResult> {
 }
 
 export async function handleUsers(ctx: HandlerContext): Promise<HandlerResult> {
-  const query = ctx.args.join(" ");
+  const query = ctx.args.join(" ").trim();
   if (!query) {
     ctx.addSys("Usage: /users <name>", "error");
     return { handled: true };
