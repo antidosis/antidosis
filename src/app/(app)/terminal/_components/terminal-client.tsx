@@ -38,6 +38,12 @@ import { useThemeStyles, useNotificationSound, useSwipeGesture } from "./termina
 import { parsePipeline, reverseISearch, type SearchMatch } from "./terminal-input-engine";
 import { TerminalMessageList } from "./terminal-message-list";
 import {
+  enqueueTransmission,
+  loadOutbox,
+  removeTransmission,
+  type QueuedTransmission,
+} from "./terminal-offline";
+import {
   loadSession,
   saveSession,
   addXp,
@@ -199,6 +205,14 @@ export default function TerminalClient() {
   const welcomeTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const welcomeAutoPlayedRef = useRef(false);
 
+  // Off-grid state: outbound transmissions queue locally and flush on reconnect.
+  const [isOnline, setIsOnline] = useState(() =>
+    typeof window === "undefined" ? true : navigator.onLine
+  );
+  const [outbox, setOutbox] = useState<QueuedTransmission[]>([]);
+  const [meshNodeName, setMeshNodeName] = useState<string | null>(null);
+  const flushingRef = useRef(false);
+
   // The trade desk is where structured flows run: starting a wizard while
   // tuned to a channel/DM moves you there (comms stay pure conversation), and
   // finishing or cancelling returns you to where you were.
@@ -343,6 +357,87 @@ export default function TerminalClient() {
     }
   }, [activeContext]);
   useEffect(() => () => welcomeTimersRef.current.forEach(clearTimeout), []);
+
+  // Outbox restore — render-adjust pattern (same sanction as the session load)
+  const [outboxLoadedFor, setOutboxLoadedFor] = useState<string | null>(null);
+  if (user?.id && outboxLoadedFor !== user.id) {
+    setOutboxLoadedFor(user.id);
+    setOutbox(loadOutbox(user.id));
+  }
+
+  // Off-grid: track connectivity, learn the bound node
+  useEffect(() => {
+    if (!user) return;
+    fetch("/api/v1/mesh-identities/mine")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        const active = (data?.identities ?? []).find(
+          (i: { status?: string }) => i.status === "active"
+        );
+        if (active?.meshName) setMeshNodeName(active.meshName);
+      })
+      .catch(() => {});
+
+    const goOffline = () => setIsOnline(false);
+    const goOnline = () => {
+      setIsOnline(true);
+      flushOutbox();
+    };
+    window.addEventListener("online", goOnline);
+    window.addEventListener("offline", goOffline);
+    return () => {
+      window.removeEventListener("online", goOnline);
+      window.removeEventListener("offline", goOffline);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
+
+  /** Send everything queued while off the grid, in order. */
+  async function flushOutbox() {
+    const userId = user?.id;
+    if (!userId || flushingRef.current) return;
+    const queue = loadOutbox(userId);
+    if (queue.length === 0) return;
+    flushingRef.current = true;
+    addSys(
+      `📡 Back online — sending ${queue.length} queued transmission${queue.length > 1 ? "s" : ""}…`,
+      "info"
+    );
+    let sent = 0;
+    for (const item of queue) {
+      try {
+        const res = await fetch(
+          item.kind === "channel" ? "/api/v1/terminal/messages" : "/api/v1/terminal/dm/messages",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(
+              item.kind === "channel"
+                ? { channelId: item.targetId, content: item.content }
+                : { userId: item.targetId, content: item.content }
+            ),
+          }
+        );
+        if (res.ok) {
+          sent += 1;
+          setOutbox(removeTransmission(userId, item.id));
+        } else {
+          // Server refused (e.g. channel gone) — drop it rather than retry forever.
+          const data = await res.json().catch(() => ({}));
+          addSys(
+            `⚠️ A queued message to ${item.targetName} was not sent: ${data.error || res.status}`,
+            "error"
+          );
+          setOutbox(removeTransmission(userId, item.id));
+        }
+      } catch {
+        // Still no link — keep the rest of the queue for the next reconnect.
+        break;
+      }
+    }
+    flushingRef.current = false;
+    if (sent > 0) addSys(`📡 ${sent} queued transmission${sent > 1 ? "s" : ""} sent.`, "success");
+  }
 
   // Session persistence
   useEffect(() => {
@@ -776,12 +871,12 @@ export default function TerminalClient() {
         return;
       }
 
-      const ctx = activeContextRef.current;
-      if (ctx && ctx.type !== "console") {
-        handleSubmitRef.current?.(undefined, transcript);
-      } else {
-        setInput((prev) => (prev ? prev + " " : "") + transcript);
-      }
+      // Voice is keyed-mic traffic: the transcript transmits everywhere. In
+      // the base station it runs the same call-out drafting as typed text —
+      // say "I need a plumber in Gosford, offering $80" and the call drafts.
+      // (Tapping to stop instead of letting it end still fills the input for
+      // editing — that's the manual-stop branch above.)
+      handleSubmitRef.current?.(undefined, transcript);
     };
 
     rec.onerror = (event) => {
@@ -1542,6 +1637,40 @@ export default function TerminalClient() {
         text;
     }
 
+    // Off the grid? Queue the transmission instead of failing — it flushes
+    // automatically when the link returns. Attachments need a live upload,
+    // so those are blocked with a clear message rather than silently dropped.
+    if (!navigator.onLine) {
+      if (pendingAttachments.length > 0) {
+        addSys(
+          "📡 You're off the grid — attachments need a connection. Send text now, attach when you're back.",
+          "error"
+        );
+        return;
+      }
+      const targetId =
+        activeContext.type === "channel" ? activeContext.id : activeContext.otherUserId;
+      if (user && targetId) {
+        const queue = enqueueTransmission(user.id, {
+          kind: activeContext.type === "channel" ? "channel" : "dm",
+          targetId,
+          targetName:
+            activeContext.type === "channel"
+              ? (activeContext.name ?? "channel")
+              : (activeContext.otherUserName ?? "member"),
+          content,
+        });
+        setOutbox(queue);
+        addSys(
+          `📡 Off the grid — transmission queued (${queue.length} waiting). It sends when you're back online.`,
+          "info"
+        );
+        setInput("");
+        setReplyingTo(null);
+      }
+      return;
+    }
+
     setIsLoading(true);
     // Capture context at send time — if the user switches channel/DM while the
     // request is in flight, don't append the response into the new context.
@@ -2286,6 +2415,37 @@ export default function TerminalClient() {
           {lastCommandTime !== null && (
             <div className="mb-1 text-[10px]" style={{ color: "var(--term-muted)" }}>
               Last command: {lastCommandTime}ms
+            </div>
+          )}
+
+          {/* Off-grid banner — connectivity lost, transmissions queue */}
+          {!isOnline && (
+            <div
+              className="mb-1 rounded border px-2 py-1.5 text-[11px]"
+              style={{ borderColor: "var(--term-error)", color: "var(--term-text)" }}
+            >
+              <span>
+                📡 Off the grid
+                {outbox.length > 0 &&
+                  ` — ${outbox.length} transmission${outbox.length > 1 ? "s" : ""} queued`}
+                . Text you send now queues and flushes when you&apos;re back.
+              </span>
+              {meshNodeName && (
+                <span className="mt-0.5 block" style={{ color: "var(--term-muted)" }}>
+                  Your node {meshNodeName} keeps you on the mesh while the internet is down.
+                </span>
+              )}
+              {outbox.length > 0 && (
+                <span className="mt-1 block" style={{ color: "var(--term-muted)" }}>
+                  {outbox
+                    .slice(-3)
+                    .map(
+                      (q) =>
+                        `→ ${q.targetName}: ${q.content.slice(0, 40)}${q.content.length > 40 ? "…" : ""}`
+                    )
+                    .join("  ·  ")}
+                </span>
+              )}
             </div>
           )}
 

@@ -1,6 +1,6 @@
 # Relay Redesign — the Antidosis Net
 
-> Status: Phases 1 and 2 shipped. This document is the audit record and the
+> Status: Phases 1–3 shipped. This document is the audit record and the
 > phased plan for evolving Relay from a terminal into a radio net — the same
 > mental model members will use on real mesh hardware.
 
@@ -117,17 +117,29 @@ When the flash profile ships (see `docs/MESH_NETWORK_DESIGN.md`), its
 channel names and node naming must match this table verbatim — a member who
 learns the Relay already knows the radio.
 
-## Phase 3 — later
+## Phase 3 — shipped
 
-- **Offline-aware UX.** When the app detects connectivity loss, the Relay
-  surfaces the paired node's presence and queues outbound messages —
-  the software mirror of "when the internet stops, the mesh doesn't".
-- **Voice-first operation.** Push-to-talk already exists; Phase 3 adds
-  spoken call-out parsing (speech → `parseCallOut`) so the app mirrors
-  keying a radio as closely as a phone allows.
-- **Reticulum bridge.** Long-range identity: one cryptographic identity per
-  account, synced between the online reputation engine and the mesh (see
-  `docs/MESH_NETWORK_DESIGN.md`).
+- **Offline-aware UX (store-and-forward).** Losing connectivity no longer
+  fails sends: text transmissions queue in a per-member local outbox
+  (`terminal-offline.ts`, survives a closed tab, capped at 50) and flush in
+  order on reconnect, with per-message outcomes in the scrollback. An
+  off-grid banner shows the queue and — for members with a bound node — the
+  node's callsign ("your node keeps you on the mesh"). Attachments are
+  blocked with a clear message rather than silently dropped. The software
+  mirror of "when the internet stops, the mesh doesn't".
+- **Voice-first operation.** A finished voice transcription now transmits
+  everywhere, exactly like keying the mic: in the base station it runs the
+  same `parseCallOut` drafting as typed text ("I need a plumber in Gosford,
+  offering $80" → drafted call), in channels and DMs it broadcasts, and in a
+  wizard it answers the current step. Tapping to stop (rather than letting
+  the utterance end) still fills the input for editing.
+- **Reticulum bridge (foundation).** The identity anchor already exists:
+  `MeshIdentity` binds a cryptographic identity to an account with a
+  transport discriminator (`meshcore_ed25519` today, `reticulum` later),
+  callsign, provenance and revocation. The full bridge design — how trust,
+  reputation and bans flow online → mesh → online — is documented in
+  `docs/MESH_NETWORK_DESIGN.md` §8. Adopting Reticulum itself is triggered
+  by range/bridging needs, not scheduled.
 
 ## Non-goals
 

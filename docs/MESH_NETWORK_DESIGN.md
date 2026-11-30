@@ -262,7 +262,50 @@ app transport, and the gateway daemon.
 Phases are strictly gated: each requires a product decision before starting, and Phase 1 is
 the only one that touches the main codebase at all (additive only).
 
-## 8. What This Means for the Codebase Today
+## 8. The Reticulum Bridge (identity across transports)
+
+**The question it answers:** when a member's traffic moves between the online platform,
+a MeshCore LoRa net, and (later) other meshes, how do we prove the person on the radio
+is the same verified account — so reputation, bans and trust carry across?
+
+**What Reticulum is, in one paragraph.** MeshCore (our launch firmware) is a LoRa mesh
+where every node already has an Ed25519 keypair and channels are shared-key broadcast
+nets. Reticulum is a different, identity-native network stack: every endpoint _is_ a
+cryptographic identity, addresses are derived from public keys, encryption is built into
+the transport rather than the channel, and it routes over anything — LoRa, TCP, serial,
+even a phone hotspot bridging two meshes. Where MeshCore gives us "a channel everyone
+with the key can hear", Reticulum gives us "a private, addressed, encrypted destination
+per identity, reachable across any mix of links".
+
+**The bridge is already in the schema.** `MeshIdentity` (`prisma/schema.prisma`) binds a
+cryptographic identity to a member account with an `identityType` discriminator —
+`meshcore_ed25519` today, `reticulum` tomorrow — plus a callsign (`meshName`, matching
+the Relay glossary's "handle = node name"), provenance (which first-party order it was
+flashed for), and revocation. Binding, reputation attestation and ban propagation all
+key off this table, so adding a Reticulum identity later is a new `identityType` value,
+not a rework.
+
+**How trust flows across the bridge:**
+
+1. **Online → mesh.** The server registers the device pubkey at flash/bind time
+   (`/api/v1/mesh-identities/*`). A bound, active identity on a verified account is the
+   mesh equivalent of `requireVerifiedParticipation()`.
+2. **Mesh → online.** When a gateway regains connectivity, mesh activity (needs,
+   vouches, completions witnessed by nodes) reconciles into Postgres keyed by content-ID
+   and signed by the origin identity — reputation earned off-grid lands on the same
+   account that earned it on-grid.
+3. **Bans.** Revoking a `MeshIdentity` (sold device, lost node, banned member) stops the
+   binding from attesting anywhere; `BAN_NOTICE` gossip carries it across the mesh, and
+   the same revocation covers any future Reticulum identity bound to the account.
+
+**When we actually adopt Reticulum.** Not yet — MeshCore covers the single-net pilot.
+The triggers are: (a) the mesh outgrows one channel's range and needs addressed,
+multi-hop routing across the coast; (b) internet-bridged mesh (a Reticulum TCP gateway
+linking islanded nets); (c) per-identity encrypted DMs on-air. Until then the Relay's
+vocabulary (base station, net, call-out, handle) is the shared language, and
+`MeshIdentity` is the anchor that makes the eventual migration a bind, not a rebuild.
+
+## 9. What This Means for the Codebase Today
 
 Nothing is built now. The only obligations this design places on current work:
 
