@@ -204,6 +204,8 @@ export default function TerminalClient() {
   );
   const welcomeTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const welcomeAutoPlayedRef = useRef(false);
+  // How many welcome-net demo lines have played (rendered only in that room).
+  const [welcomeLineCount, setWelcomeLineCount] = useState(0);
 
   // Off-grid state: outbound transmissions queue locally and flush on reconnect.
   const [isOnline, setIsOnline] = useState(() =>
@@ -1802,13 +1804,13 @@ export default function TerminalClient() {
     if (!force && session?.welcomeSeen) return;
     welcomeTimersRef.current.forEach(clearTimeout);
     welcomeTimersRef.current = [];
-    WELCOME_NET_SCRIPT.forEach((line, i) => {
+    // The demo renders only inside the Welcome net room — it must never leak
+    // into the global system stream that every channel and station shows.
+    setWelcomeLineCount(0);
+    WELCOME_NET_SCRIPT.forEach((_, i) => {
       const timer = setTimeout(
         () => {
-          addSys(
-            line.sender ? `${line.sender}:\n${line.text}` : line.text,
-            line.sender ? "info" : "success"
-          );
+          setWelcomeLineCount(i + 1);
           if (i === WELCOME_NET_SCRIPT.length - 1) {
             setSession((s) => (s ? { ...s, welcomeSeen: true } : s));
           }
@@ -2085,6 +2087,9 @@ export default function TerminalClient() {
           isAdmin={isAdmin}
           wizard={wizard}
           pendingChoices={pendingChoices}
+          welcomeLines={WELCOME_NET_SCRIPT.slice(0, welcomeLineCount)}
+          welcomeDone={welcomeLineCount >= WELCOME_NET_SCRIPT.length}
+          onReplayWelcome={() => playWelcomeNet(true)}
           typingUsers={typingUsers}
           showScrollButton={showScrollButton}
           showEmojiPicker={showEmojiPicker}

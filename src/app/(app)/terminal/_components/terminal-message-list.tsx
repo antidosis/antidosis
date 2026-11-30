@@ -14,6 +14,7 @@ import type {
   ActiveContext,
   ReplyTarget,
 } from "./terminal-types";
+import type { WelcomeLine } from "./terminal-welcome";
 
 const COMMON_EMOJIS = ["👍", "❤️", "😂", "😮", "😢", "🔥", "🎉", "🙏", "👏", "🤔"];
 
@@ -32,6 +33,10 @@ interface TerminalMessageListProps {
   typingUsers: Record<string, number>;
   showScrollButton: boolean;
   showEmojiPicker: string | null;
+  /** Welcome-net demo lines revealed so far — rendered only in that room. */
+  welcomeLines: WelcomeLine[];
+  welcomeDone: boolean;
+  onReplayWelcome: () => void;
   onScroll: () => void;
   onScrollToBottom: () => void;
   onDeleteMessage: (id: string) => void;
@@ -55,6 +60,9 @@ export function TerminalMessageList({
   typingUsers,
   showScrollButton,
   showEmojiPicker,
+  welcomeLines,
+  welcomeDone,
+  onReplayWelcome,
   onScroll,
   onScrollToBottom,
   onDeleteMessage,
@@ -124,6 +132,7 @@ export function TerminalMessageList({
             )}
 
           {activeContext?.type === "console" &&
+            activeContext.name !== "Welcome net" &&
             !sysMessages.length &&
             !wizard &&
             !pendingChoices && (
@@ -154,6 +163,36 @@ export function TerminalMessageList({
                 </p>
               </div>
             )}
+
+          {/* Welcome-net demo — scoped to this room only, never the global stream */}
+          {activeContext?.type === "console" && activeContext.name === "Welcome net" && (
+            <div className="space-y-2">
+              {welcomeLines.map((line, i) => (
+                <div
+                  key={"welcome-" + i}
+                  className="text-[13px]"
+                  style={{ color: line.sender ? "var(--term-text)" : "var(--term-success)" }}
+                >
+                  {line.sender && (
+                    <span className="mr-1.5 font-semibold" style={{ color: "var(--term-accent)" }}>
+                      {line.sender}
+                    </span>
+                  )}
+                  <span className="whitespace-pre-wrap">{line.text}</span>
+                </div>
+              ))}
+              {welcomeDone && (
+                <button
+                  type="button"
+                  onClick={onReplayWelcome}
+                  className="text-[11px] underline"
+                  style={{ color: "var(--term-muted)" }}
+                >
+                  ↻ Replay the demo
+                </button>
+              )}
+            </div>
+          )}
 
           {sysMessages.map((sys) => (
             <div
