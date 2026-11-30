@@ -2,7 +2,9 @@ import { type NextRequest, NextResponse } from "next/server";
 
 import { requireAdmin } from "@/lib/admin";
 import { withApiHandler } from "@/lib/api-handler";
+import { sendReportResolvedEmail } from "@/lib/email";
 import { prisma } from "@/lib/prisma";
+import { applyReportOutcome } from "@/lib/report-points";
 import { updateReportSchema } from "@/lib/schemas/report";
 
 export const dynamic = "force-dynamic";
@@ -18,39 +20,70 @@ export const PATCH = withApiHandler(
     const parsed = updateReportSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
-        { error: "Invalid status", details: parsed.error.flatten() },
+        { error: "Invalid resolution", details: parsed.error.flatten() },
         { status: 400 }
       );
     }
+
+    const outcome =
+      parsed.data.outcome ?? (parsed.data.status === "resolved" ? "upheld" : "dismissed");
+    const note = parsed.data.note?.trim() || null;
 
     const existing = await prisma.report.findUnique({ where: { id: params.id } });
     if (!existing) {
       return NextResponse.json({ error: "Report not found" }, { status: 404 });
     }
 
-    const report = await prisma.report.update({
-      where: { id: params.id },
-      data: { status: parsed.data.status },
-    });
-
-    // Reporter reputation: only transitions out of "open" score the reporter —
-    // re-resolving an already-handled report must not double-count.
-    // Valid reports earn +1; dismissed ones cost −2, so sustained bad-faith
-    // reporting sinks below zero and gets flagged in the queue.
-    if (existing.status === "open") {
-      if (parsed.data.status === "resolved") {
-        await prisma.profile.update({
-          where: { id: existing.reporterId },
-          data: { reporterScore: { increment: 1 }, goodReports: { increment: 1 } },
-        });
-      } else if (parsed.data.status === "dismissed") {
-        await prisma.profile.update({
-          where: { id: existing.reporterId },
-          data: { reporterScore: { decrement: 2 }, badReports: { increment: 1 } },
-        });
-      }
+    // A closed report is final — rejecting re-resolution is what guarantees
+    // the reporter's trust score is adjusted exactly once per report.
+    if (existing.status !== "open") {
+      return NextResponse.json({ error: "This report has already been resolved" }, { status: 409 });
     }
 
-    return NextResponse.json({ report: { id: report.id, status: report.status } });
+    const report = await prisma.report.update({
+      where: { id: params.id },
+      data: {
+        status: outcome === "upheld" ? "resolved" : "dismissed",
+        resolvedBy: admin.user.id,
+        resolvedAt: new Date(),
+        resolutionNote: note,
+      },
+    });
+
+    // Reporter trust points: upheld reports earn +2, frivolous/abusive ones
+    // cost -2 (clamped to the floor/cap inside the points engine).
+    await applyReportOutcome(existing.reporterId, outcome);
+
+    // Legacy good/bad counters still feed the admin queue summary.
+    await prisma.profile.update({
+      where: { id: existing.reporterId },
+      data:
+        outcome === "upheld" ? { goodReports: { increment: 1 } } : { badReports: { increment: 1 } },
+    });
+
+    // Tell the reporter what happened. Email failures never fail the
+    // resolution itself.
+    try {
+      const reporter = await prisma.profile.findUnique({
+        where: { id: existing.reporterId },
+        select: { email: true },
+      });
+      if (reporter?.email) {
+        await sendReportResolvedEmail(reporter.email, outcome === "upheld", note ?? undefined);
+      }
+    } catch (error) {
+      console.error("[admin/reports] Failed to send resolution email", error);
+    }
+
+    return NextResponse.json({
+      report: {
+        id: report.id,
+        status: report.status,
+        outcome,
+        resolvedBy: report.resolvedBy,
+        resolvedAt: report.resolvedAt,
+        resolutionNote: report.resolutionNote,
+      },
+    });
   }
 );

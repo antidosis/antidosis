@@ -3,6 +3,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/admin";
 import { withApiHandler } from "@/lib/api-handler";
 import { auditLog, getClientInfo } from "@/lib/audit";
+import { sendCredentialVerifiedEmail } from "@/lib/email";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -43,6 +44,8 @@ export const POST = withApiHandler(
         adminUserId: auth.user?.id,
       },
     });
+
+    await sendCredentialVerifiedEmail(credential.profile.email, credential.title);
 
     return NextResponse.json({ credential });
   }

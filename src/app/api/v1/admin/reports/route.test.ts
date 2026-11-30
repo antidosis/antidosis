@@ -60,6 +60,8 @@ describe("GET /api/v1/admin/reports", () => {
               id: true,
               fullName: true,
               email: true,
+              memberCode: true,
+              reportScore: true,
               reporterScore: true,
               goodReports: true,
               badReports: true,

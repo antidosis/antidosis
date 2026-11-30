@@ -21,6 +21,7 @@ import {
   Printer,
 } from "lucide-react";
 
+import { HowDisputesWork } from "@/components/disputes/how-disputes-work";
 import { ActionProgress } from "@/components/ui/action-progress";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -662,6 +663,20 @@ export default function ContractPage() {
   const cancelDeclined = contract.cancelResponse === "declined";
   const cancelAgreed = contract.cancelResponse === "agreed";
   const cancelEscalated = !!contract.cancelEscalatedAt;
+
+  // One-line summary of where this contract sits in the dispute process —
+  // the banners below carry the actions; this states the position plainly.
+  const disputeSummary = cancelEscalated
+    ? "Escalated to Antidosis — an admin is reviewing the full contract log. We aim to review within 2 business days."
+    : cancelPending
+      ? isCancelRequester
+        ? "You requested cancellation — waiting for the other party to respond."
+        : `${otherParty.fullName || "The other party"} requested cancellation — your response is needed.`
+      : cancelDeclined
+        ? isCancelRequester
+          ? "Your cancellation request was declined — you can escalate to Antidosis for review."
+          : "A cancellation request was declined — the contract continues unless the requester escalates."
+        : "No dispute. If something goes wrong, talk it out in the contract messages first.";
 
   const aSubmitted = !!contract.partyASubmittedAt;
   const bSubmitted = !!contract.partyBSubmittedAt;
@@ -1554,6 +1569,26 @@ export default function ContractPage() {
           </div>
         )}
 
+        {/* Dispute status — always visible while the contract is live */}
+        {contract.status !== "cancelled" && contract.status !== "completed" && (
+          <div className="contract-page p-4 print-hidden border-l-2 border-l-line">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <p className="text-xs font-medium uppercase tracking-wide text-ash">
+                  Dispute status
+                </p>
+                <p className="mt-1 text-sm text-parchment">{disputeSummary}</p>
+              </div>
+              <Link
+                href="/dashboard?tab=support#disputes"
+                className="shrink-0 text-xs font-medium text-sun hover:underline"
+              >
+                How disputes work →
+              </Link>
+            </div>
+          </div>
+        )}
+
         {/* Cancellation UI */}
         {contract.status !== "cancelled" && contract.status !== "completed" && !cancelAgreed && (
           <div className="space-y-4 py-8">
@@ -1648,6 +1683,24 @@ export default function ContractPage() {
             )}
           </div>
         )}
+
+        {/* How disputes work — the full process, collapsed by default */}
+        <details className="contract-page vessel rounded-lg p-5 print-hidden group">
+          <summary className="flex cursor-pointer list-none items-center justify-between">
+            <span>
+              <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-mercury">
+                Disputes
+              </span>
+              <span className="ml-2 text-xs text-ash">
+                How disputes work — the 4-step process if this contract goes wrong
+              </span>
+            </span>
+            <span className="text-xs text-ash transition-transform group-open:rotate-180">▾</span>
+          </summary>
+          <div className="mt-4">
+            <HowDisputesWork />
+          </div>
+        </details>
 
         {/* Confirmation Dialogs */}
         {showCancelConfirm && (

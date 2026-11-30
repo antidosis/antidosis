@@ -6,6 +6,7 @@ import { withApiHandler } from "@/lib/api-handler";
 import { auditLog, getClientInfo } from "@/lib/audit";
 import { logContractEvent } from "@/lib/contract-events";
 import { contractTitle } from "@/lib/direct-contract";
+import { sendCancellationRequestedEmail } from "@/lib/email";
 import { createNotification } from "@/lib/notifications";
 import { requireActiveAccount } from "@/lib/participation";
 import { prisma } from "@/lib/prisma";
@@ -78,8 +79,8 @@ export const POST = withApiHandler(
       where: { id: params.id },
       include: {
         need: { select: { title: true } },
-        partyA: { select: { id: true, fullName: true, userId: true } },
-        partyB: { select: { id: true, fullName: true, userId: true } },
+        partyA: { select: { id: true, fullName: true, userId: true, email: true } },
+        partyB: { select: { id: true, fullName: true, userId: true, email: true } },
       },
     });
 
@@ -141,6 +142,17 @@ export const POST = withApiHandler(
       body: `${isPartyA ? contract.partyA.fullName || "The poster" : contract.partyB.fullName || "The fulfiller"} has requested to cancel the contract for "${contractTitle(contract)}".${reason ? ` Reason: ${reason}` : ""}`,
       data: { contractId: params.id },
     });
+
+    const requester = isPartyA ? contract.partyA : contract.partyB;
+    if (otherParty.email) {
+      await sendCancellationRequestedEmail(
+        otherParty.email,
+        contractTitle(contract),
+        requester.fullName || "The other party",
+        reason || null,
+        params.id
+      );
+    }
 
     const { ip, userAgent } = getClientInfo(req);
     await auditLog({

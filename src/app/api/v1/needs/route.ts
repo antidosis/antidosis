@@ -4,10 +4,18 @@ import { withApiHandler } from "@/lib/api-handler";
 import { auditLog, getClientInfo } from "@/lib/audit";
 import { getBusinessPostingEligibility } from "@/lib/business-posting";
 import { isValidCentralCoastSuburb } from "@/lib/data/central-coast-suburbs";
+import { sendAdminAlert, sendRegulatedWorkEmail } from "@/lib/email";
+import { logger } from "@/lib/logger";
 import { requireVerifiedParticipation } from "@/lib/participation";
 import { prisma } from "@/lib/prisma";
+import { professionDisplayLabel } from "@/lib/professions";
 import { getPublicNeeds } from "@/lib/public-content";
 import { rateLimit, getRateLimitIdentifier } from "@/lib/rate-limit";
+import {
+  credentialTypeLabel,
+  detectRegulatedWork,
+  regulatedRequirementMessage,
+} from "@/lib/regulated-work";
 import { createNeedSchema } from "@/lib/schemas";
 import { sanitizePlainText } from "@/lib/security/sanitize";
 import { sanitizeUrlArray } from "@/lib/security/url";
@@ -120,6 +128,64 @@ export const POST = withApiHandler(async (req: NextRequest) => {
     }
     posterBusinessName = eligibility.businessName;
     posterAbn = eligibility.abn;
+  }
+
+  // Regulated work (children, older people, people with disability) needs a
+  // verified credential before the need can be posted — same gate as the
+  // directory specialties, enforced here on the need's title and skills.
+  const regulatedWork = detectRegulatedWork({
+    title: data.title,
+    skills: data.requiredSkills,
+  });
+  if (regulatedWork) {
+    const verifiedCredential = await prisma.credential.findFirst({
+      where: {
+        profileId: profile.id,
+        type: { in: regulatedWork.requirement.credentialTypes },
+        isVerified: true,
+      },
+      select: { id: true },
+    });
+    if (!verifiedCredential) {
+      const credentialName = regulatedWork.requirement.credentialTypes
+        .map(credentialTypeLabel)
+        .join(" or ");
+
+      // Tell the member exactly what's missing and how to fix it, and alert
+      // the admin inbox (fire-and-forget — never blocks the 403).
+      try {
+        if (user.email) {
+          await sendRegulatedWorkEmail(user.email, data.title, credentialName, [
+            "Open your Dashboard and go to Trust & ID.",
+            `Add a new credential and choose ${credentialName}.`,
+            "Upload a clear photo or PDF of the document.",
+            "We review documents within one business day and email you once it's verified.",
+            "Then post your need again — the check happens automatically.",
+          ]);
+        }
+        await sendAdminAlert("Regulated work attempt blocked", [
+          `Member: ${user.email || user.id}`,
+          `Attempted need: "${data.title}" (${professionDisplayLabel(regulatedWork.profession)})`,
+          `Missing credential: ${credentialName}`,
+        ]);
+      } catch (emailErr) {
+        logger.error(
+          "Regulated work email failed:",
+          emailErr instanceof Error ? emailErr : undefined
+        );
+      }
+
+      return NextResponse.json(
+        {
+          error: regulatedRequirementMessage(
+            professionDisplayLabel(regulatedWork.profession),
+            regulatedWork.requirement
+          ),
+          code: "REGULATED_CREDENTIAL_REQUIRED",
+        },
+        { status: 403 }
+      );
+    }
   }
 
   const need = await prisma.need.create({

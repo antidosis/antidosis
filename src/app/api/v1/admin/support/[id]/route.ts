@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from "next/server";
 
 import { requireAdmin } from "@/lib/admin";
 import { withApiHandler } from "@/lib/api-handler";
+import { sendSupportReplyEmail } from "@/lib/email";
 import { prisma } from "@/lib/prisma";
 import { resolveEntityId } from "@/lib/resolve-id";
 import { sanitizePlainText } from "@/lib/security/sanitize";
@@ -60,6 +61,15 @@ export const PATCH = withApiHandler(async (req: NextRequest, _ctx, { params }: R
       profile: { select: { id: true, fullName: true, email: true, handle: true } },
     },
   });
+
+  if (data.response) {
+    await sendSupportReplyEmail(
+      request.profile.email,
+      existing.reference,
+      existing.subject,
+      data.response
+    );
+  }
 
   return NextResponse.json({ request });
 });

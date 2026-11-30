@@ -4,6 +4,7 @@ import { withApiHandler } from "@/lib/api-handler";
 import { auditLog, getClientInfo } from "@/lib/audit";
 import { logContractEvent } from "@/lib/contract-events";
 import { contractTitle } from "@/lib/direct-contract";
+import { sendAdminAlert, sendDisputeEscalatedEmail } from "@/lib/email";
 import { createNotification } from "@/lib/notifications";
 import { requireActiveAccount } from "@/lib/participation";
 import { prisma } from "@/lib/prisma";
@@ -125,6 +126,24 @@ export const POST = withApiHandler(
       body: `${isPartyA ? contract.partyA.fullName || "The poster" : contract.partyB.fullName || "The fulfiller"} has escalated the cancellation request for "${contractTitle(contract)}" to an admin for review.`,
       data: { contractId: params.id },
     });
+
+    // Email both parties and alert the admin inbox
+    const title = contractTitle(contract);
+    const partyAName = contract.partyA.fullName || "the other party";
+    const partyBName = contract.partyB.fullName || "the other party";
+    if (contract.partyA.email) {
+      await sendDisputeEscalatedEmail(contract.partyA.email, title, partyBName, params.id);
+    }
+    if (contract.partyB.email) {
+      await sendDisputeEscalatedEmail(contract.partyB.email, title, partyAName, params.id);
+    }
+    await sendAdminAlert(`Cancellation escalated: ${title}`, [
+      `Contract: ${params.id}`,
+      `Need: ${title}`,
+      `Escalated by: ${isPartyA ? partyAName : partyBName} (${profile.id})`,
+      `Other party: ${isPartyA ? partyBName : partyAName}`,
+      `Original reason: ${contract.cancelReason || "none given"}`,
+    ]);
 
     const { ip, userAgent } = getClientInfo(req);
     await auditLog({

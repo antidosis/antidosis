@@ -1,7 +1,9 @@
 import { type NextRequest, NextResponse } from "next/server";
 
 import { withApiHandler } from "@/lib/api-handler";
+import { sendAdminAlert, sendRegulatedWorkEmail } from "@/lib/email";
 import { syncListingAccountType } from "@/lib/listing-account";
+import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import {
   getProfession,
@@ -12,7 +14,11 @@ import {
   professionDisplayLabel,
   professionKeyFromInput,
 } from "@/lib/professions";
-import { regulatedRequirement, regulatedRequirementMessage } from "@/lib/regulated-work";
+import {
+  credentialTypeLabel,
+  regulatedRequirement,
+  regulatedRequirementMessage,
+} from "@/lib/regulated-work";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -167,9 +173,36 @@ export const POST = withApiHandler(async (req: NextRequest) => {
       select: { id: true },
     });
     if (!verifiedCredential) {
+      const professionLabel = professionDisplayLabel(professionKey);
+      const credentialName = regulated.credentialTypes.map(credentialTypeLabel).join(" or ");
+
+      // Tell the member exactly what's missing and how to fix it, and alert
+      // the admin inbox (fire-and-forget — never blocks the 403).
+      try {
+        if (user.email) {
+          await sendRegulatedWorkEmail(user.email, professionLabel, credentialName, [
+            "Open your Dashboard and go to Trust & ID.",
+            `Add a new credential and choose ${credentialName}.`,
+            "Upload a clear photo or PDF of the document.",
+            "We review documents within one business day and email you once it's verified.",
+            "Then list this specialty again — the check happens automatically.",
+          ]);
+        }
+        await sendAdminAlert("Regulated work attempt blocked", [
+          `Member: ${user.email || user.id}`,
+          `Attempted: directory specialty "${professionLabel}" (${professionKey})`,
+          `Missing credential: ${credentialName}`,
+        ]);
+      } catch (emailErr) {
+        logger.error(
+          "Regulated work email failed:",
+          emailErr instanceof Error ? emailErr : undefined
+        );
+      }
+
       return NextResponse.json(
         {
-          error: regulatedRequirementMessage(professionDisplayLabel(professionKey), regulated),
+          error: regulatedRequirementMessage(professionLabel, regulated),
           code: "REGULATED_CREDENTIAL_REQUIRED",
         },
         { status: 403 }

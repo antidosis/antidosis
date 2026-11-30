@@ -60,6 +60,14 @@ vi.mock("@/lib/notifications", () => ({
   createNotification: (...args: unknown[]) => mockCreateNotification(...args),
 }));
 
+// ─── Email mock ───
+const mockSendCancellationRespondedEmail = vi.fn();
+
+vi.mock("@/lib/email", () => ({
+  sendCancellationRespondedEmail: (...args: unknown[]) =>
+    mockSendCancellationRespondedEmail(...args),
+}));
+
 // ─── Audit mocks ───
 const mockAuditLog = vi.fn();
 const mockGetClientInfo = vi.fn();
@@ -108,8 +116,8 @@ function makeContract(overrides?: Record<string, unknown>) {
     cancelRequestedById: "profile-a",
     cancelRequestedAt: new Date(),
     cancelResponse: null,
-    partyA: { id: "profile-a", fullName: "Alice" },
-    partyB: { id: "profile-b", fullName: "Bob" },
+    partyA: { id: "profile-a", fullName: "Alice", email: "alice@example.com" },
+    partyB: { id: "profile-b", fullName: "Bob", email: "bob@example.com" },
     ...overrides,
   };
 }
@@ -410,6 +418,13 @@ describe("POST /api/v1/contracts/[id]/respond-cancel", () => {
         type: "contract_cancel_agreed",
       })
     );
+    expect(mockSendCancellationRespondedEmail).toHaveBeenCalledWith(
+      "alice@example.com",
+      "Test Need",
+      "Bob",
+      true,
+      "contract-1"
+    );
     expect(mockAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({
         event: "CONTRACT_CANCEL_AGREED",
@@ -481,6 +496,13 @@ describe("POST /api/v1/contracts/[id]/respond-cancel", () => {
         userId: "profile-a",
         type: "contract_cancel_declined",
       })
+    );
+    expect(mockSendCancellationRespondedEmail).toHaveBeenCalledWith(
+      "alice@example.com",
+      "Test Need",
+      "Bob",
+      false,
+      "contract-1"
     );
     expect(mockAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({

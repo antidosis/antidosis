@@ -107,7 +107,7 @@ export function SupportSection() {
   }
 
   return (
-    <section className="mt-8">
+    <section>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <p className="flex items-center gap-2 text-xs text-ash">
           <LifeBuoy className="h-4 w-4 text-mercury" />$ ls ~/support_queue/ ({tickets.length})

@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 
 import { withApiHandler } from "@/lib/api-handler";
+import { sendContractCompletedEmail, sendContractCompletionMarkedEmail } from "@/lib/email";
 import { logger } from "@/lib/logger";
 import { createNotification } from "@/lib/notifications";
 import { prisma } from "@/lib/prisma";
@@ -131,6 +132,23 @@ export const POST = withApiHandler(
           where: { id: acceptance.needId },
           select: { title: true },
         });
+        const title = need?.title || "your exchange";
+        const [posterProfile, fulfillerProfile] = await Promise.all([
+          prisma.profile.findUnique({
+            where: { id: acceptance.need.posterId },
+            select: { email: true },
+          }),
+          prisma.profile.findUnique({
+            where: { id: acceptance.userId },
+            select: { email: true },
+          }),
+        ]);
+        if (posterProfile?.email) {
+          await sendContractCompletedEmail(posterProfile.email, title, "exchange");
+        }
+        if (fulfillerProfile?.email) {
+          await sendContractCompletedEmail(fulfillerProfile.email, title, "exchange");
+        }
         await createNotification({
           userId: acceptance.need.posterId,
           type: "need_completed",
@@ -148,6 +166,37 @@ export const POST = withApiHandler(
       } catch (notifyErr) {
         logger.error(
           "Completion notification failed:",
+          notifyErr instanceof Error ? notifyErr : undefined
+        );
+      }
+    } else {
+      // One party has confirmed — ask the other to confirm too (fire-and-forget)
+      try {
+        const otherProfileId = isPoster ? acceptance.userId : acceptance.need.posterId;
+        const [otherProfile, markerProfile, need] = await Promise.all([
+          prisma.profile.findUnique({
+            where: { id: otherProfileId },
+            select: { email: true },
+          }),
+          prisma.profile.findUnique({
+            where: { id: profile.id },
+            select: { fullName: true },
+          }),
+          prisma.need.findUnique({
+            where: { id: acceptance.needId },
+            select: { title: true },
+          }),
+        ]);
+        if (otherProfile?.email) {
+          await sendContractCompletionMarkedEmail(
+            otherProfile.email,
+            need?.title || "your exchange",
+            markerProfile?.fullName || "The other party"
+          );
+        }
+      } catch (notifyErr) {
+        logger.error(
+          "Completion-marked notification failed:",
           notifyErr instanceof Error ? notifyErr : undefined
         );
       }

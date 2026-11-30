@@ -1,6 +1,8 @@
 import { type NextRequest, NextResponse } from "next/server";
 
 import { withApiHandler } from "@/lib/api-handler";
+import { sendAdminAlert, sendSupportTicketReceivedEmail } from "@/lib/email";
+import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { createClient } from "@/lib/supabase/server";
 
@@ -16,6 +18,15 @@ const SUBJECTS = [
   "mesh_store",
   "other",
 ] as const;
+
+const SUBJECT_LABELS: Record<(typeof SUBJECTS)[number], string> = {
+  account: "your account",
+  payment_or_billing: "payment or billing",
+  safety_report: "a safety report",
+  technical_issue: "a technical issue",
+  mesh_store: "the mesh store",
+  other: "another topic",
+};
 
 /** Short, unambiguous, non-sequential ticket number (e.g. SUP-7K2Q9X1W). */
 function generateReference(): string {
@@ -94,7 +105,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
 
   const profile = await prisma.profile.findUnique({
     where: { userId: user.id },
-    select: { id: true, bannedAt: true },
+    select: { id: true, fullName: true, bannedAt: true },
   });
   if (!profile) return NextResponse.json({ error: "Profile not found" }, { status: 404 });
   if (profile.bannedAt) {
@@ -119,6 +130,22 @@ export const POST = withApiHandler(async (req: NextRequest) => {
       createdAt: true,
     },
   });
+
+  // Confirm to the member and alert the admin inbox (fire-and-forget)
+  try {
+    const subjectLabel = SUBJECT_LABELS[subject as (typeof SUBJECTS)[number]];
+    if (user.email) {
+      await sendSupportTicketReceivedEmail(user.email, request.reference, subjectLabel);
+    }
+    await sendAdminAlert(`New support ticket ${request.reference}`, [
+      `Reference: ${request.reference}`,
+      `From: ${profile.fullName || "Unknown"}${user.email ? ` <${user.email}>` : ""}`,
+      `Topic: ${subjectLabel}`,
+      `Message: ${message.trim().slice(0, 500)}`,
+    ]);
+  } catch (emailErr) {
+    logger.error("Support ticket email failed:", emailErr instanceof Error ? emailErr : undefined);
+  }
 
   return NextResponse.json({ request }, { status: 201 });
 });

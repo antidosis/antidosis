@@ -5,6 +5,8 @@ import { z } from "zod";
 import { withApiHandler } from "@/lib/api-handler";
 import { reviewReceiverContext } from "@/lib/business-posting";
 import { logContractEvent } from "@/lib/contract-events";
+import { sendReviewReceivedEmail } from "@/lib/email";
+import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { rateLimit, getRateLimitIdentifier } from "@/lib/rate-limit";
 import { isUuid, resolveEntityId } from "@/lib/resolve-id";
@@ -61,7 +63,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
 
     const profile = await prisma.profile.findUnique({
       where: { userId: user.id },
-      select: { id: true },
+      select: { id: true, fullName: true },
     });
 
     if (!profile) {
@@ -69,6 +71,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
     }
 
     let review;
+    let reviewNeedTitle: string | undefined;
     let receiverContext: "personal" | "business" = "personal";
 
     if (contractId) {
@@ -76,7 +79,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
         where: { id: contractId },
         include: {
           reviews: true,
-          need: { select: { postedAs: true, posterId: true } },
+          need: { select: { postedAs: true, posterId: true, title: true } },
         },
       });
 
@@ -128,6 +131,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
           receiverContext,
         },
       });
+      reviewNeedTitle = contract.need?.title ?? undefined;
     } else {
       // acceptanceId path — free-form deal review
       const acceptance = await prisma.acceptance.findUnique({
@@ -192,6 +196,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
           receiverContext,
         },
       });
+      reviewNeedTitle = acceptance.need.title;
     }
 
     if (contractId) {
@@ -229,6 +234,23 @@ export const POST = withApiHandler(async (req: NextRequest) => {
         businessRatingCount: businessAgg._count.rating,
       },
     });
+
+    // Tell the receiver about the review (rating + public comment only —
+    // private feedback is never emailed). Fire-and-forget.
+    try {
+      const receiver = await prisma.profile.findUnique({
+        where: { id: receiverId },
+        select: { email: true },
+      });
+      if (receiver?.email) {
+        await sendReviewReceivedEmail(receiver.email, rating, comment ?? null, reviewNeedTitle);
+      }
+    } catch (emailErr) {
+      logger.error(
+        "Review received email failed:",
+        emailErr instanceof Error ? emailErr : undefined
+      );
+    }
 
     return NextResponse.json({ review }, { status: 201 });
   } catch (error) {

@@ -44,6 +44,15 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 
+// ─── Email mock ───
+const mockSendRegulatedWorkEmail = vi.fn();
+const mockSendAdminAlert = vi.fn();
+
+vi.mock("@/lib/email", () => ({
+  sendRegulatedWorkEmail: (...args: unknown[]) => mockSendRegulatedWorkEmail(...args),
+  sendAdminAlert: (...args: unknown[]) => mockSendAdminAlert(...args),
+}));
+
 // ─── Helpers ───
 function makeRequest(url: string, init?: RequestInit): NextRequest {
   return new Request(url, init) as NextRequest;
@@ -436,6 +445,42 @@ describe("POST /api/v1/profiles/me/specialties", () => {
           isVerified: true,
         }),
       })
+    );
+  });
+
+  it("emails the member the missing credential steps and alerts the admin inbox", async () => {
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: "user-1", email: "member@example.com" } },
+      error: null,
+    });
+    mockProfileFindUnique.mockImplementation((args: { select?: Record<string, boolean> }) =>
+      args?.select?.accountType !== undefined
+        ? { accountType: "individual", abn: syncAbn }
+        : { id: "profile-1", bannedAt: null, specialtySlotsUnlocked: unlockedSlots }
+    );
+    mockSpecialtyFindMany.mockResolvedValue([]);
+    mockCredentialFindFirst.mockResolvedValue(null);
+
+    const res = await POST(
+      makeRequest("http://localhost/api/v1/profiles/me/specialties", {
+        method: "POST",
+        body: JSON.stringify({ profession: "babysitter" }),
+      })
+    );
+
+    expect(res.status).toBe(403);
+    expect(mockSendRegulatedWorkEmail).toHaveBeenCalledWith(
+      "member@example.com",
+      "Babysitter / Nanny",
+      "Working With Children Check",
+      expect.arrayContaining([expect.stringContaining("Trust & ID")])
+    );
+    expect(mockSendAdminAlert).toHaveBeenCalledWith(
+      "Regulated work attempt blocked",
+      expect.arrayContaining([
+        expect.stringContaining("member@example.com"),
+        expect.stringContaining("Working With Children Check"),
+      ])
     );
   });
 

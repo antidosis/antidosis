@@ -10,6 +10,7 @@ const mockQueryRaw = vi.fn();
 const mockNeedCreate = vi.fn();
 const mockProfileFindUnique = vi.fn();
 const mockSpecialtyCount = vi.fn();
+const mockCredentialFindFirst = vi.fn();
 const mockAuditLog = vi.fn();
 
 vi.mock("@/lib/prisma", () => ({
@@ -25,8 +26,34 @@ vi.mock("@/lib/prisma", () => ({
     directorySpecialty: {
       count: (...args: unknown[]) => mockSpecialtyCount(...args),
     },
+    credential: {
+      findFirst: (...args: unknown[]) => mockCredentialFindFirst(...args),
+    },
     $queryRaw: (...args: unknown[]) => mockQueryRaw(...args),
   },
+}));
+
+// ─── Regulated work mock ───
+// Mirrors the decided contract of @/lib/regulated-work (detectRegulatedWork
+// lands with the trust-and-safety workstream) so these tests pass regardless
+// of landing order.
+const mockDetectRegulatedWork = vi.fn();
+
+vi.mock("@/lib/regulated-work", () => ({
+  detectRegulatedWork: (...args: unknown[]) => mockDetectRegulatedWork(...args),
+  credentialTypeLabel: (type: string) =>
+    type === "wwcc" ? "Working With Children Check" : "criminal history check",
+  regulatedRequirementMessage: (label: string, requirement: { audience: string }) =>
+    `${label} listings involve work with ${requirement.audience} — a verified check is required.`,
+}));
+
+// ─── Email mock ───
+const mockSendRegulatedWorkEmail = vi.fn();
+const mockSendAdminAlert = vi.fn();
+
+vi.mock("@/lib/email", () => ({
+  sendRegulatedWorkEmail: (...args: unknown[]) => mockSendRegulatedWorkEmail(...args),
+  sendAdminAlert: (...args: unknown[]) => mockSendAdminAlert(...args),
 }));
 
 const mockGetUser = vi.fn();
@@ -187,6 +214,7 @@ describe("GET /api/v1/needs", () => {
 describe("POST /api/v1/needs (participation gate)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockDetectRegulatedWork.mockReturnValue(null);
     mockGetUser.mockResolvedValue({
       data: {
         user: { id: "user-1", email: "test@example.com", email_confirmed_at: "2024-01-01" },
@@ -321,6 +349,7 @@ describe("POST /api/v1/needs (participation gate)", () => {
 describe("POST /api/v1/needs (business posting)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockDetectRegulatedWork.mockReturnValue(null);
     mockGetUser.mockResolvedValue({
       data: {
         user: { id: "user-1", email: "test@example.com", email_confirmed_at: "2024-01-01" },
@@ -440,5 +469,106 @@ describe("POST /api/v1/needs (business posting)", () => {
     expect(createData.postedAs).toBe("personal");
     expect(createData.posterBusinessName).toBeNull();
     expect(createData.posterAbn).toBeNull();
+  });
+});
+
+describe("POST /api/v1/needs (regulated work gate)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGetUser.mockResolvedValue({
+      data: {
+        user: { id: "user-1", email: "test@example.com", email_confirmed_at: "2024-01-01" },
+      },
+      error: null,
+    });
+    mockRateLimit.mockResolvedValue({ allowed: true });
+    mockProfileFindUnique.mockResolvedValue({
+      id: "profile-1",
+      mobileVerified: true,
+      bannedAt: null,
+      mobile: "+61400000000",
+    });
+    mockNeedCreate.mockImplementation(({ data }) => ({
+      id: "need-1",
+      ...data,
+      requiredSkills: [],
+    }));
+    mockDetectRegulatedWork.mockReturnValue({
+      profession: "babysitter",
+      requirement: { credentialTypes: ["wwcc"], audience: "children" },
+    });
+  });
+
+  function makePost(body: Record<string, unknown>): NextRequest {
+    return new Request("http://localhost/api/v1/needs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }) as NextRequest;
+  }
+
+  const validBody = {
+    title: "Babysitter for Friday night",
+    description: "Looking for someone to watch our two kids on Friday evening.",
+    offerType: "money",
+    offerDescription: "$30/hour",
+    isLocal: true,
+    locationName: "terrigal_2260",
+    requiredSkills: [],
+    images: [],
+    offerImages: [],
+  };
+
+  it("returns 403 REGULATED_CREDENTIAL_REQUIRED without a verified credential", async () => {
+    mockCredentialFindFirst.mockResolvedValue(null);
+
+    const res = await POST(makePost(validBody));
+    const body = await res.json();
+
+    expect(res.status).toBe(403);
+    expect(body.code).toBe("REGULATED_CREDENTIAL_REQUIRED");
+    expect(mockNeedCreate).not.toHaveBeenCalled();
+    expect(mockCredentialFindFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          profileId: "profile-1",
+          type: { in: ["wwcc"] },
+          isVerified: true,
+        }),
+      })
+    );
+  });
+
+  it("emails the member the missing credential steps and alerts the admin inbox", async () => {
+    mockCredentialFindFirst.mockResolvedValue(null);
+
+    const res = await POST(makePost(validBody));
+
+    expect(res.status).toBe(403);
+    expect(mockSendRegulatedWorkEmail).toHaveBeenCalledWith(
+      "test@example.com",
+      "Babysitter for Friday night",
+      "Working With Children Check",
+      expect.arrayContaining([expect.stringContaining("Trust & ID")])
+    );
+    expect(mockSendAdminAlert).toHaveBeenCalledWith(
+      "Regulated work attempt blocked",
+      expect.arrayContaining([
+        expect.stringContaining("test@example.com"),
+        expect.stringContaining("Babysitter for Friday night"),
+        expect.stringContaining("Working With Children Check"),
+      ])
+    );
+  });
+
+  it("posts the need when a matching verified credential exists", async () => {
+    mockCredentialFindFirst.mockResolvedValue({ id: "cred-1" });
+
+    const res = await POST(makePost(validBody));
+
+    expect(res.status).toBe(201);
+    expect(mockNeedCreate).toHaveBeenCalledOnce();
+    expect(mockSendRegulatedWorkEmail).not.toHaveBeenCalled();
+    expect(mockSendAdminAlert).not.toHaveBeenCalled();
   });
 });

@@ -25,7 +25,7 @@ export default function TermsPage() {
       <p className="text-[12px] text-ash mb-4">$ cat /etc/antidosis/terms-of-service.md</p>
       <h1 className="text-3xl font-bold mb-2 text-gold">Terms of Service</h1>
       <p className="text-[13px] text-ash/70 mb-10">
-        Last updated: 24 November 2026 &middot; Please read these terms carefully before using
+        Last updated: 1 December 2026 &middot; Please read these terms carefully before using
         antidosis
       </p>
 
@@ -190,6 +190,15 @@ export default function TermsPage() {
             measure — accounts suspended for violations cannot re-enter with a new email address
             using the same phone number.
           </p>
+          <p className="mb-3">
+            <strong>Email safety:</strong> genuine Antidosis emails only ever point you to{" "}
+            <Link href="https://www.antidosis.com" className="text-gold hover:underline">
+              antidosis.com
+            </Link>
+            . We will never ask you to click a link to verify your account, enter your password, or
+            share a verification code. Any message asking for those is not from us — do not click
+            it, and report it to us.
+          </p>
           <p>
             We reserve the right to suspend or terminate your account if any information provided
             during registration or thereafter proves to be inaccurate, false, or misleading.
@@ -245,10 +254,26 @@ export default function TermsPage() {
             </li>
             <li>Use the Service to transmit unsolicited commercial messages (spam)</li>
           </ul>
-          <p>
+          <p className="mb-3">
             We reserve the right to investigate and take appropriate legal action against anyone who
             violates these provisions, including removing content, suspending or terminating
             accounts, and reporting violations to law enforcement authorities.
+          </p>
+          <p className="mb-3">
+            <strong>Severe abuse and lifetime bans:</strong> for severe abuse — scams or fraud,
+            threats or violence, illegal activity, or attempting to evade a ban (including
+            re-registering with a new email address or phone number) — we may impose a{" "}
+            <strong>lifetime ban</strong>. Enforcement may be applied at the account, mobile-number,
+            device or IP-address level, and a mobile number linked to a banned account cannot be
+            used to verify a new one.
+          </p>
+          <p>
+            <strong>Reports and trust points:</strong> reporting is how the community keeps itself
+            safe, and it is accounted for. Reports that are productive — accurate, made in good
+            faith, and helpful to the trust &amp; safety review — earn trust points for the
+            reporter. Reports that are false, abusive, or filed to harass another user lose trust
+            points, and repeated misuse may restrict your ability to file reports or use the
+            Service.
           </p>
         </section>
 
@@ -330,11 +355,34 @@ export default function TermsPage() {
             </li>
           </ul>
           <p className="mb-3">
-            <strong>Cancellation and disputes:</strong> The Service provides mechanisms for contract
-            cancellation, including mutual agreement, requested cancellation with response, and
-            escalation to admin review. However, we are under no obligation to intervene in disputes
-            between users. Verified members may receive enhanced dispute resolution support at our
-            sole discretion.
+            <strong>Cancellation and disputes:</strong> the Service provides a clear dispute
+            process, and every step is recorded on the contract with a timestamp:
+          </p>
+          <ol className="list-decimal pl-5 space-y-1 mb-3">
+            <li>
+              The parties talk it out in the contract messages, which form part of the contract
+              record
+            </li>
+            <li>
+              Either party may request cancellation, which the other party may accept (the contract
+              ends) or decline
+            </li>
+            <li>
+              If a cancellation is declined, the requester may escalate to Antidosis mediation: our
+              team reviews the full contract log — terms, signatures, messages and every change, all
+              timestamped — and decides
+            </li>
+            <li>
+              The outcome — cancelled, marked complete, or no change — and its reason are recorded
+              on the contract, visible to both parties
+            </li>
+          </ol>
+          <p>
+            We aim to review escalations within 2 business days; this is a target, not a guarantee.
+            We are under no obligation to intervene in disputes between users. Mediation is a
+            fair-process review of the contract record — it is not legal advice, arbitration or a
+            court, and it does not limit any rights you have under the Australian Consumer Law.
+            Verified members may receive enhanced dispute resolution support at our sole discretion.
           </p>
         </section>
 
@@ -428,10 +476,20 @@ export default function TermsPage() {
               where a check is legally required unless they hold it
             </li>
           </ul>
-          <p>
+          <p className="mb-3">
             We do not insure exchanges and we do not guarantee that any user holds insurance or a
             working-with-children check unless a matching verified credential is shown on their
             profile.
+          </p>
+          <p>
+            <strong>Regulated-work declarations:</strong> for needs and directory specialties that
+            involve children or vulnerable people (for example babysitting, tutoring, kids&apos;
+            entertainment, aged care or disability support), a matching credential verified by us —
+            a Working With Children Check and/or a criminal history check — is required before the
+            work can be listed or fulfilled. Posting or offering this work includes an explicit
+            declaration that you hold, or will verify before offering the service, the required
+            credential. Providing a false declaration is a serious violation: it leads to removal of
+            the content and may result in a lifetime ban.
           </p>
         </section>
 
@@ -562,6 +620,11 @@ export default function TermsPage() {
             <li>Creation of risk or legal exposure for us or other users</li>
             <li>Extended periods of inactivity</li>
           </ul>
+          <p className="mb-3">
+            Severe abuse — scams, threats, illegal activity, or ban evasion — may result in a
+            lifetime ban enforced at the account, mobile-number and IP-address level (see section
+            5).
+          </p>
           <p>
             Upon termination, all provisions of these Terms which by their nature should survive
             termination shall survive, including intellectual property provisions, warranty
@@ -630,6 +693,12 @@ export default function TermsPage() {
         {/* ── 18. Dispute Resolution ── */}
         <section>
           <h2 className="text-lg font-semibold text-gold mb-3">18. Dispute Resolution</h2>
+          <p className="mb-3">
+            <strong>Disputes between users:</strong> disputes about a contract formed through the
+            Service follow the in-platform process described in section 7 — contract messages, a
+            cancellation request, then escalation to Antidosis mediation for a review of the full
+            timestamped contract log.
+          </p>
           <p className="mb-3">
             <strong>Informal resolution:</strong> Before filing any formal legal proceeding, you
             agree to contact us at{" "}
@@ -737,7 +806,7 @@ export default function TermsPage() {
         </section>
 
         <p className="text-[13px] text-ash/50 pt-6 border-t border-leather/10">
-          Last updated: 24 November 2026
+          Last updated: 1 December 2026
         </p>
       </article>
     </div>

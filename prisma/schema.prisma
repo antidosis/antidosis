@@ -77,6 +77,10 @@ model Profile {
   preferences            String?   @map("preferences")
   bannedAt               DateTime? @map("banned_at")
   bannedReason           String?   @map("banned_reason")
+  // Trust-and-safety reputation: +points for productive reports (upheld by
+  // admin), -points for abusive/frivolous reports. Never shown publicly as a
+  // raw number — surfaced as guidance in the report UI and admin tooling.
+  reportScore            Int       @default(0) @map("report_score")
   lastSeenAt             DateTime? @map("last_seen_at")
   createdAt              DateTime  @default(now()) @map("created_at")
   updatedAt              DateTime  @updatedAt @map("updated_at")
@@ -500,6 +504,11 @@ model Report {
   reason     String // "scam" | "abuse" | "spam" | "safety" | "other"
   details    String?
   status     String   @default("open") // "open" | "resolved" | "dismissed"
+  // Resolution audit: who closed it, when, and why — drives reporter
+  // reportScore adjustments (+ upheld / - abusive).
+  resolvedBy     String?   @map("resolved_by")
+  resolvedAt     DateTime? @map("resolved_at")
+  resolutionNote String?   @map("resolution_note")
   createdAt  DateTime @default(now()) @map("created_at")
   updatedAt  DateTime @updatedAt @map("updated_at")
 
@@ -509,6 +518,36 @@ model Report {
   @@index([status, createdAt])
   @@index([targetType, targetId])
   @@map("reports")
+}
+
+model EmailLog {
+  id        String   @id @default(uuid())
+  to        String
+  subject   String
+  template  String // e.g. "interest_received", "admin_alert"
+  status    String   @default("sent") // "sent" | "failed" | "skipped"
+  error     String?
+  resendId  String?  @map("resend_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@index([template, createdAt])
+  @@map("email_logs")
+}
+
+model IpBlock {
+  id        String    @id @default(uuid())
+  ip        String
+  reason    String?
+  // Profile id whose behaviour triggered the block (no FK — survives deletion)
+  accountId String?   @map("account_id")
+  blockedBy String?   @map("blocked_by")
+  // null = lifetime
+  expiresAt DateTime? @map("expires_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  @@unique([ip])
+  @@map("ip_blocks")
 }
 
 model DeviceToken {

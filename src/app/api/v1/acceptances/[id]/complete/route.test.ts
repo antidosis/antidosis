@@ -10,6 +10,7 @@ const mockAcceptanceFindUnique = vi.fn();
 const mockTransaction = vi.fn();
 const mockAcceptanceUpdate = vi.fn();
 const mockNeedUpdate = vi.fn();
+const mockNeedFindUnique = vi.fn();
 const mockProfileUpdate = vi.fn();
 const mockAcceptanceFindUniqueTx = vi.fn();
 
@@ -36,7 +37,7 @@ vi.mock("@/lib/prisma", () => ({
     },
     $transaction: (cb: unknown) => mockTransaction(cb),
     need: {
-      findUnique: vi.fn(),
+      findUnique: (...args: unknown[]) => mockNeedFindUnique(...args),
     },
   },
 }));
@@ -71,6 +72,15 @@ vi.mock("@/lib/logger", () => ({
 // ─── Notifications mock ───
 vi.mock("@/lib/notifications", () => ({
   createNotification: vi.fn(),
+}));
+
+// ─── Email mock ───
+const mockSendContractCompletedEmail = vi.fn();
+const mockSendContractCompletionMarkedEmail = vi.fn();
+vi.mock("@/lib/email", () => ({
+  sendContractCompletedEmail: (...args: unknown[]) => mockSendContractCompletedEmail(...args),
+  sendContractCompletionMarkedEmail: (...args: unknown[]) =>
+    mockSendContractCompletionMarkedEmail(...args),
 }));
 
 // ─── Helpers ───
@@ -114,7 +124,9 @@ function makeAcceptance(overrides?: Record<string, unknown>) {
 
 describe("POST /api/v1/acceptances/[id]/complete", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    // resetAllMocks (not clearAllMocks): unconsumed mockResolvedValueOnce
+    // queues must not leak between tests.
+    vi.resetAllMocks();
     mockTransaction.mockImplementation(async (cb: (tx: unknown) => Promise<unknown>) => cb(mockTx));
     mockRateLimit.mockResolvedValue({ allowed: true, remaining: 10, resetAt: Date.now() + 60_000 });
   });
@@ -307,6 +319,77 @@ describe("POST /api/v1/acceptances/[id]/complete", () => {
     expect(body.bothComplete).toBe(true);
     expect(mockNeedUpdate).toHaveBeenCalledWith(
       expect.objectContaining({ data: { status: "completed" } })
+    );
+  });
+
+  it("emails the other party to confirm when only one side has marked complete", async () => {
+    mockGetUser.mockResolvedValue({ data: { user: makeAuthUser() }, error: null });
+    mockProfileFindUnique
+      .mockResolvedValueOnce({ id: "profile-a" }) // auth profile
+      .mockResolvedValueOnce({ email: "fulfiller@example.com" }) // other party
+      .mockResolvedValueOnce({ fullName: "Poster A" }); // marker
+    mockNeedFindUnique.mockResolvedValue({ title: "Test Need" });
+    mockAcceptanceFindUnique.mockResolvedValue(makeAcceptance());
+    mockAcceptanceUpdate.mockResolvedValue({});
+    mockAcceptanceFindUniqueTx
+      .mockResolvedValueOnce({
+        posterMarkedComplete: true,
+        fulfillerMarkedComplete: false,
+        needId: "need-1",
+        userId: "profile-b",
+      })
+      .mockResolvedValueOnce({ id: "acc-1", status: "accepted" });
+
+    const res = await POST(makeRequest("http://localhost/api/v1/acceptances/acc-1/complete"), {
+      params: { id: "acc-1" },
+    });
+
+    expect(res.status).toBe(200);
+    expect(mockSendContractCompletionMarkedEmail).toHaveBeenCalledWith(
+      "fulfiller@example.com",
+      "Test Need",
+      "Poster A"
+    );
+    expect(mockSendContractCompletedEmail).not.toHaveBeenCalled();
+  });
+
+  it("emails both parties when the exchange is fully complete", async () => {
+    mockGetUser.mockResolvedValue({ data: { user: makeAuthUser() }, error: null });
+    mockProfileFindUnique
+      .mockResolvedValueOnce({ id: "profile-a" }) // auth profile
+      .mockResolvedValueOnce({ email: "poster@example.com" }) // poster
+      .mockResolvedValueOnce({ email: "fulfiller@example.com" }); // fulfiller
+    mockNeedFindUnique.mockResolvedValue({ title: "Test Need" });
+    mockAcceptanceFindUnique.mockResolvedValue(makeAcceptance());
+    mockAcceptanceUpdate
+      .mockResolvedValueOnce({})
+      .mockResolvedValueOnce({ id: "acc-1", status: "completed" });
+    mockAcceptanceFindUniqueTx
+      .mockResolvedValueOnce({
+        posterMarkedComplete: true,
+        fulfillerMarkedComplete: true,
+        needId: "need-1",
+        userId: "profile-b",
+      })
+      .mockResolvedValueOnce({ id: "acc-1", status: "completed" });
+    mockNeedUpdate.mockResolvedValue({});
+    mockProfileUpdate.mockResolvedValue({});
+
+    const res = await POST(makeRequest("http://localhost/api/v1/acceptances/acc-1/complete"), {
+      params: { id: "acc-1" },
+    });
+
+    expect(res.status).toBe(200);
+    expect(mockSendContractCompletedEmail).toHaveBeenCalledTimes(2);
+    expect(mockSendContractCompletedEmail).toHaveBeenCalledWith(
+      "poster@example.com",
+      "Test Need",
+      "exchange"
+    );
+    expect(mockSendContractCompletedEmail).toHaveBeenCalledWith(
+      "fulfiller@example.com",
+      "Test Need",
+      "exchange"
     );
   });
 

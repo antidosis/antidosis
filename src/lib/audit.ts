@@ -34,7 +34,9 @@ export type AuditEvent =
   | "CREDENTIAL_UPDATED"
   | "CREDENTIAL_DELETED"
   | "USER_BANNED"
-  | "USER_UNBANNED";
+  | "USER_UNBANNED"
+  | "IP_BLOCKED"
+  | "IP_UNBLOCKED";
 
 export type AuditSeverity = "info" | "warning" | "critical";
 

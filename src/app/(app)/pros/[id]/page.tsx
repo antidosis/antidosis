@@ -22,7 +22,7 @@ import { ReportButton } from "@/components/report-button";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ProfileActions } from "@/components/ui/profile-actions";
+import { ShareButton } from "@/components/ui/share-button";
 import { formatAbn } from "@/lib/abn";
 import { exchangeModeLabel } from "@/lib/exchange-modes";
 import {
@@ -77,7 +77,11 @@ export default function ListingPage() {
           <ArrowLeft className="mr-2 h-4 w-4" /> Directory
         </Link>
         <div className="flex items-center gap-3">
-          <ProfileActions url={`https://antidosis.com/pros/${listing.handle ?? id}`} />
+          <ShareButton
+            url={`https://antidosis.com/pros/${listing.handle ?? id}`}
+            title={`${name} on the Antidosis directory`}
+            text="Find this business on the Antidosis local exchange directory."
+          />
           <ReportButton targetType="profile" targetId={listing.id} />
         </div>
       </div>

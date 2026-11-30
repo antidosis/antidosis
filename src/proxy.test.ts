@@ -6,6 +6,7 @@ import { proxy } from "./proxy";
 
 const mockUpdateSession = vi.fn();
 const mockAuditLog = vi.fn();
+const mockIsIpBlocked = vi.fn();
 
 vi.mock("@/lib/supabase/middleware", () => ({
   updateSession: (...args: unknown[]) => mockUpdateSession(...args),
@@ -16,14 +17,59 @@ vi.mock("@/lib/audit", () => ({
   getClientInfo: () => ({ ip: "127.0.0.1", userAgent: "test" }),
 }));
 
+vi.mock("@/lib/ip-blocks", () => ({
+  isIpBlocked: (...args: unknown[]) => mockIsIpBlocked(...args),
+}));
+
 function request(path: string, method = "GET") {
   return new NextRequest(`https://antidosis.com${path}`, { method });
 }
+
+describe("proxy IP block enforcement", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockAuditLog.mockResolvedValue(undefined);
+    mockIsIpBlocked.mockResolvedValue(false);
+    mockUpdateSession.mockResolvedValue({ response: NextResponse.next(), user: null });
+  });
+
+  it("returns 403 JSON for API routes when the IP is blocked", async () => {
+    mockIsIpBlocked.mockResolvedValue(true);
+    const response = await proxy(request("/api/v1/needs"));
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "Access denied" });
+    expect(mockUpdateSession).not.toHaveBeenCalled();
+  });
+
+  it("returns a minimal blocked page for page routes when the IP is blocked", async () => {
+    mockIsIpBlocked.mockResolvedValue(true);
+    const response = await proxy(request("/exchange"));
+    expect(response.status).toBe(403);
+    expect(response.headers.get("content-type")).toContain("text/html");
+    expect(await response.text()).toContain("Access denied");
+    expect(mockUpdateSession).not.toHaveBeenCalled();
+  });
+
+  it("blocks before the www redirect", async () => {
+    mockIsIpBlocked.mockResolvedValue(true);
+    const blockedRequest = new NextRequest("https://www.antidosis.com/", { method: "GET" });
+    const response = await proxy(blockedRequest);
+    expect(response.status).toBe(403);
+    expect(response.headers.get("location")).toBeNull();
+  });
+
+  it("allows traffic through when the IP is not blocked", async () => {
+    const response = await proxy(request("/exchange"));
+    expect(response.status).toBe(200);
+    expect(mockIsIpBlocked).toHaveBeenCalledWith("127.0.0.1");
+  });
+});
 
 describe("proxy direct invitation boundaries", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockAuditLog.mockResolvedValue(undefined);
+    mockIsIpBlocked.mockResolvedValue(false);
     mockUpdateSession.mockResolvedValue({ response: NextResponse.next(), user: null });
   });
 

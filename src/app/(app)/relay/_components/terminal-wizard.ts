@@ -12,6 +12,11 @@
 import type { ApiNeed } from "@/lib/api-types";
 import { EXCHANGE_MODES, INCOMPATIBLE_EXCHANGE_MODES, getExchangeMode } from "@/lib/categories";
 import { CENTRAL_COAST_SUBURBS, displayLocation } from "@/lib/data/central-coast-suburbs";
+import {
+  REGULATED_DECLARATION_TICK,
+  credentialTypeLabel,
+  detectRegulatedWork,
+} from "@/lib/regulated-work";
 
 import type { CallOutDraft } from "./terminal-agent";
 import type { WizardChoice, WizardData, WizardState, WizardValue } from "./terminal-session";
@@ -1007,7 +1012,23 @@ function buildPostReview(data: WizardData): string {
     `  ┌─────────────────────────────────────────────────────────┐\n` +
     lines.join("\n") +
     `\n  └─────────────────────────────────────────────────────────┘\n\n` +
+    buildRegulatedDeclaration(data) +
     `  Post this need? /yes to confirm, /edit <number> to change, /cancel to abort.`
+  );
+}
+
+// Mirrors the web post form's regulated-work declaration (same sentence, from
+// regulated-work.ts): shown on the review step when the title or skills name
+// regulated work, so /yes is an informed confirmation.
+function buildRegulatedDeclaration(data: WizardData): string {
+  const skills = Array.isArray(data.requiredSkills) ? (data.requiredSkills as string[]) : [];
+  const match = detectRegulatedWork({ title: str(data.title), skills });
+  if (!match) return "";
+  const checks = match.requirement.credentialTypes.map(credentialTypeLabel).join(" or ");
+  return (
+    `  ⚠ Regulated work: this need involves work with ${match.requirement.audience}. A verified ${checks} is required to offer this service — posting without one is blocked.\n` +
+    `  Declaration: ${REGULATED_DECLARATION_TICK}\n` +
+    `  Typing /yes confirms this declaration.\n\n`
   );
 }
 

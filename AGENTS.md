@@ -240,8 +240,17 @@ needs/[id]/_components/
 - `Channel` — relay channels
 - `DmThread` / `DmMessage` — direct messages
 - `BannedMobile` — banned mobile numbers, survives account deletion (`src/lib/bans.ts`)
-- `Report` — user-filed trust-and-safety reports (`/api/v1/reports`, admin queue at `/api/v1/admin/reports`)
+- `Report` — user-filed trust-and-safety reports (`/api/v1/reports`, admin queue at `/api/v1/admin/reports`). Reasons include phishing/malicious_listing; resolution stores resolvedBy/resolvedAt/resolutionNote and adjusts `Profile.reportScore` (+2 upheld / −2 dismissed, floor −10 cap +50, exactly-once via 409 on re-resolve — `src/lib/report-points.ts`)
+- `EmailLog` — every outbound email is logged (to, subject, template, status sent|failed|skipped, resendId) by the single `send()` path in `src/lib/email.ts`; viewer at admin → Emails tab (`/api/v1/admin/emails`)
+- `IpBlock` — admin-managed IP blocks (lifetime when `expiresAt` null), enforced first-thing in `src/proxy.ts` (fail-open on DB error), managed at `/api/v1/admin/security/ip-blocks`
 - `DeviceToken` — push notification device registrations (`/api/v1/devices`)
+
+### Trust & safety surfaces
+
+- All outbound email uses the branded template in `src/lib/email.ts` (logo, trust notice "we will never ask you to click a link…", entity footer); every send writes an `EmailLog` row and never throws into the request path. Admin alerts go to admin@antidosis.com via `sendAdminAlert`
+- Admin dashboard (`/admin`) is tabbed (`?tab=`): Overview (alert center, `/api/v1/admin/alerts`), Reports, Verifications, Support, Security (`/api/v1/admin/security/*` — self-checks, IP blocks, banned users), Emails, Store/Mesh, SERR, Users
+- Regulated work (`src/lib/regulated-work.ts`): needs POST and specialties POST 403 `REGULATED_CREDENTIAL_REQUIRED` without the verified credential, firing `sendRegulatedWorkEmail` + admin alert; needs/new shows a required declaration tick for regulated categories
+- Dispute process documented in-product (`src/components/disputes/how-disputes-work.tsx`, linked from contract pages + support tab) and in Terms §7
 - `MeshInterest` — email-only mesh pilot interest capture (`POST /api/v1/store/interest`, honeypot + rate-limited, upsert on email+kind)
 - `MeshBuilder` / `MeshProduct` — verified node builders and their product shelves. Apply at `/store#builders` (mobile-verified members only), manage via dashboard "Mesh Store" tab, admin review queue at `/admin` → Mesh store. Builder products are listings only — builders sell direct; Antidosis is never the merchant **for those**. Products flagged `soldByAntidosis` are first-party stock (seed batches): orderable on-site with a real `stockCount`
 - `MeshOrder` — first-party store orders (`POST /api/v1/store/orders`, mobile-verified customers only). Human ref `MESH-XXXXXX` quoted on PayID/bank transfers (details from `MESH_STORE_*` env vars); status pipeline `placed → paid → preparing → shipped → delivered` (+ `cancelled`, which restores stock — never reopen a cancelled order). Buyers track orders in dashboard "Store Orders"; admins fulfil at `/admin` → Mesh store → Orders. Every profile carries a permanent `memberCode` (`ANT-XXXXXX`, `src/lib/member-code.ts`) stamped on orders and shown in the dashboard identity panel

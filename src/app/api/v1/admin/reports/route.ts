@@ -26,6 +26,8 @@ export const GET = withApiHandler(async (req: NextRequest) => {
           id: true,
           fullName: true,
           email: true,
+          memberCode: true,
+          reportScore: true,
           reporterScore: true,
           goodReports: true,
           badReports: true,

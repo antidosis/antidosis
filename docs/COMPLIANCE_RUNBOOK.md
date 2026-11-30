@@ -135,7 +135,53 @@ the one affected object was reverted and moved via the script instead).
 
 ---
 
-## 4. Play Store RTDN configuration — NOT NEEDED while Pro is free
+## 4. Dispute resolution & report trust points (member-facing policy)
+
+**Goal:** disputes follow one published, timestamped path, and reporting is
+accounted for so it can't be weaponised. The member-facing wording lives in
+Terms §5, §7 and §18 (`src/app/(app)/terms/page.tsx`) and in the shared
+"How disputes work" section (`src/components/disputes/how-disputes-work.tsx`,
+shown in Dashboard → Support and linked/collapsed on every contract page).
+
+### 4.1 The dispute process (what we tell members)
+
+1. **Talk it out** in the contract messages — they are part of the contract
+   record.
+2. **Either party requests cancellation** (contract page button or Relay
+   `/request-cancel`); the other party accepts or declines.
+3. **If declined, the requester escalates** (`escalate-cancel`). An admin
+   reviews the full contract log — terms, signatures, messages, every change
+   is timestamped in `ContractEvent` — and decides.
+4. **Outcome:** cancelled, forced-complete, or no action; the decision and
+   reason are recorded on the contract.
+
+**Review target:** we aim to review escalations within **2 business days**.
+This is published as a target, not an SLA — keep the wording honest if
+turnaround slips, and update the shared component + Terms together.
+
+### 4.2 Admin handling
+
+- Escalated cancellations surface in the admin contract tooling; resolve via
+  force-cancel or leave-in-place, and always record a resolution reason.
+- Mediation is a fair-process review of the record — not arbitration, not
+  legal advice. Members keep their Australian Consumer Law rights; don't
+  adjudicate beyond what the contract log shows.
+
+### 4.3 Report trust-points policy
+
+- `Profile.reportScore` (Int, default 0) tracks reporter reliability.
+- **Productive reports** (accurate, good-faith, helpful to the review) earn
+  points; **false or abusive reports** (filed to harass, repeat-nuisance)
+  lose points.
+- Low scores may restrict a member's ability to file reports; severe or
+  bad-faith reporting is a conduct violation under Terms §5.
+- Admin report resolutions now carry `resolvedBy` / `resolvedAt` /
+  `resolutionNote` — always fill the note; it's the audit trail for any
+  score adjustment.
+
+---
+
+## 5. Play Store RTDN configuration — NOT NEEDED while Pro is free
 
 **Pro became free (identity-verified) on 2026-07-22; the billing stack is
 parked.** Skip this section unless paid tiers return. If they do: the RTDN
@@ -155,7 +201,7 @@ entitlement sync), and setup is:
 
 ---
 
-## 5. Housekeeping carried over from the audit
+## 6. Housekeeping carried over from the audit
 
 - `git rm --cached mobile/.env.production` (ignore rules are already fixed).
 - **Prisma migration history — REPAIRED 2026-07-21.** The old history (init

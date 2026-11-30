@@ -7,12 +7,55 @@ import { CheckCircle2, Flag, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 const REASONS = [
-  { value: "scam", label: "scam or fraud" },
-  { value: "safety", label: "safety concern" },
-  { value: "abuse", label: "abuse or harassment" },
-  { value: "spam", label: "spam" },
-  { value: "other", label: "other" },
+  {
+    value: "scam",
+    label: "Scam or fraud",
+    description: "Asking for money up front, fake payments, or other fraud.",
+  },
+  {
+    value: "phishing",
+    label: "Phishing or malicious link",
+    description: "A link or message trying to steal passwords or personal details.",
+  },
+  {
+    value: "malicious_listing",
+    label: "Fake or misleading listing",
+    description: "The listing pretends to be something it is not.",
+  },
+  {
+    value: "safety",
+    label: "Safety concern",
+    description: "Something that could put someone in physical danger.",
+  },
+  {
+    value: "harassment",
+    label: "Harassment",
+    description: "Threats, intimidation, or repeated unwanted contact.",
+  },
+  {
+    value: "abuse",
+    label: "Abusive content",
+    description: "Hateful, abusive, or degrading content or behaviour.",
+  },
+  {
+    value: "illegal",
+    label: "Illegal activity",
+    description: "Content or behaviour that breaks the law.",
+  },
+  {
+    value: "spam",
+    label: "Spam",
+    description: "Repeated or irrelevant advertising.",
+  },
+  {
+    value: "other",
+    label: "Other",
+    description: "Something else that breaks community trust.",
+  },
 ] as const;
+
+const TRUST_NOTE =
+  "Productive reports that help keep Antidosis safe earn trust points. False or abusive reports lose them.";
 
 interface InlineFormProps {
   targetType: "need" | "profile" | "message";
@@ -37,13 +80,14 @@ function InlineForm({
   onSubmit,
   onCancel,
 }: InlineFormProps) {
+  const selected = REASONS.find((r) => r.value === reason);
   return (
     <>
       <p className="text-xs text-gold mb-2">report this {targetType}</p>
       <select
         value={reason}
         onChange={(e) => setReason(e.target.value)}
-        className="w-full bg-inset border border-line text-gold text-sm px-3 py-2 outline-none focus:border-sun rounded mb-2"
+        className="w-full bg-inset border border-line text-gold text-sm px-3 py-2 min-h-[40px] outline-none focus:border-sun rounded mb-1.5"
       >
         {REASONS.map((r) => (
           <option key={r.value} value={r.value}>
@@ -51,6 +95,7 @@ function InlineForm({
           </option>
         ))}
       </select>
+      {selected && <p className="text-xs text-ash mb-2">{selected.description}</p>}
       <textarea
         value={details}
         onChange={(e) => setDetails(e.target.value)}
@@ -59,13 +104,14 @@ function InlineForm({
         maxLength={2000}
         className="w-full bg-inset border border-line text-gold text-sm px-3 py-2 outline-none focus:border-sun rounded mb-2 resize-none"
       />
+      <p className="text-[11px] leading-snug text-ash/80 mb-2">{TRUST_NOTE}</p>
       {error && <p className="text-xs text-bad mb-2">{error}</p>}
       <div className="flex gap-2">
         <Button
           size="sm"
           onClick={onSubmit}
           disabled={submitting}
-          className="bg-bad text-white hover:bg-bad/90"
+          className="bg-bad text-white hover:bg-bad/90 min-h-[40px]"
         >
           {submitting ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" />
@@ -158,7 +204,7 @@ export function ReportButton({
           onClick={() => setOpen(true)}
           className={
             className ??
-            "inline-flex items-center gap-1.5 text-xs text-ash hover:text-bad transition-colors"
+            "inline-flex items-center gap-1.5 text-xs text-ash hover:text-bad transition-colors min-h-[40px] sm:min-h-0"
           }
         >
           <Flag className="h-3.5 w-3.5" />
@@ -166,7 +212,7 @@ export function ReportButton({
         </button>
       ) : inline ? (
         <span className="inline-block align-baseline">
-          <span className="vessel p-4 mt-2 block w-72 text-left">
+          <span className="vessel p-4 mt-2 block w-72 max-w-[calc(100vw-3rem)] text-left">
             <InlineForm
               targetType={targetType}
               reason={reason}
@@ -181,7 +227,7 @@ export function ReportButton({
           </span>
         </span>
       ) : (
-        <div className="vessel p-4 mt-2 w-72">
+        <div className="vessel p-4 mt-2 w-72 max-w-[calc(100vw-3rem)]">
           <InlineForm
             targetType={targetType}
             reason={reason}

@@ -21,16 +21,23 @@ type ReportItem = {
     id: string;
     fullName: string | null;
     email: string;
-    reporterScore: number;
+    memberCode: string | null;
+    reportScore: number;
     goodReports: number;
     badReports: number;
   };
 };
 
+type PendingAction = { id: string; outcome: "upheld" | "dismissed" } | null;
+
 const REASON_VARIANT: Record<string, string> = {
   safety: "text-bad",
+  illegal: "text-bad",
+  phishing: "text-bad",
   scam: "text-sun",
+  harassment: "text-sun",
   abuse: "text-sun",
+  malicious_listing: "text-sun",
   spam: "text-ash",
   other: "text-ash",
 };
@@ -40,6 +47,8 @@ export function ReportsSection() {
   const [reports, setReports] = useState<ReportItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [actioning, setActioning] = useState<string | null>(null);
+  const [pending, setPending] = useState<PendingAction>(null);
+  const [note, setNote] = useState("");
 
   useEffect(() => {
     async function load() {
@@ -56,20 +65,25 @@ export function ReportsSection() {
     load();
   }, [toast]);
 
-  async function setStatus(id: string, status: "resolved" | "dismissed") {
+  async function resolve(id: string, outcome: "upheld" | "dismissed") {
     setActioning(id);
     try {
       const response = await fetch(`/api/v1/admin/reports/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status }),
+        body: JSON.stringify({ outcome, note: note.trim() || undefined }),
       });
       if (!response.ok) {
         const data = await response.json().catch(() => ({}));
         throw new Error(data.error || "Report update failed");
       }
       setReports((previous) => previous.filter((report) => report.id !== id));
-      toast(`Report ${status}`, "success");
+      setPending(null);
+      setNote("");
+      toast(
+        outcome === "upheld" ? "Report upheld — reporter +2 trust" : "Report dismissed",
+        "success"
+      );
     } catch (error) {
       toast(error instanceof Error ? error.message : "Report update failed", "error");
     } finally {
@@ -78,7 +92,7 @@ export function ReportsSection() {
   }
 
   return (
-    <section className="mt-8">
+    <section>
       <p className="text-xs text-ash mb-6">$ ls ~/open_reports/ ({reports.length})</p>
 
       {loading ? (
@@ -110,7 +124,7 @@ export function ReportsSection() {
                   </div>
                   <p className="text-xs text-ash mb-1">
                     reported by {report.reporter.fullName || "unnamed user"} (
-                    {report.reporter.email}) ·{" "}
+                    {report.reporter.memberCode ?? report.reporter.email}) ·{" "}
                     {new Date(report.createdAt).toLocaleDateString("en-AU", {
                       day: "numeric",
                       month: "short",
@@ -122,18 +136,18 @@ export function ReportsSection() {
                   <p className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
                     <span
                       className={
-                        report.reporter.reporterScore < 0
+                        report.reporter.reportScore < 0
                           ? "inline-flex items-center gap-1 rounded border border-bad/40 bg-bad/10 px-1.5 py-0.5 text-bad"
                           : "inline-flex items-center gap-1 rounded border border-line/70 bg-inset/60 px-1.5 py-0.5 text-ash"
                       }
                     >
-                      reporter trust {report.reporter.reporterScore > 0 ? "+" : ""}
-                      {report.reporter.reporterScore}
+                      reporter trust {report.reporter.reportScore > 0 ? "+" : ""}
+                      {report.reporter.reportScore}
                     </span>
                     <span className="text-ash/80">
-                      {report.reporter.goodReports} valid · {report.reporter.badReports} dismissed
+                      {report.reporter.goodReports} upheld · {report.reporter.badReports} dismissed
                     </span>
-                    {report.reporter.reporterScore < 0 && (
+                    {report.reporter.reportScore < 0 && (
                       <span className="text-bad">
                         — pattern of bad-faith reports, weigh carefully
                       </span>
@@ -144,21 +158,23 @@ export function ReportsSection() {
                 <div className="flex shrink-0 gap-2 sm:flex-col">
                   <Button
                     size="sm"
-                    onClick={() => setStatus(report.id, "resolved")}
+                    onClick={() => {
+                      setPending({ id: report.id, outcome: "upheld" });
+                      setNote("");
+                    }}
                     disabled={actioning === report.id}
                     className="bg-ok text-onaccent hover:bg-ok/90"
                   >
-                    {actioning === report.id ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <CheckCircle2 className="h-3.5 w-3.5 mr-1" />
-                    )}
-                    resolve
+                    <CheckCircle2 className="h-3.5 w-3.5 mr-1" />
+                    uphold
                   </Button>
                   <Button
                     size="sm"
                     variant="ghost"
-                    onClick={() => setStatus(report.id, "dismissed")}
+                    onClick={() => {
+                      setPending({ id: report.id, outcome: "dismissed" });
+                      setNote("");
+                    }}
                     disabled={actioning === report.id}
                     className="text-ash"
                   >
@@ -167,6 +183,50 @@ export function ReportsSection() {
                   </Button>
                 </div>
               </div>
+
+              {pending?.id === report.id && (
+                <div className="mt-4 rounded-md border border-line/70 bg-inset/50 p-3">
+                  <p className="text-xs text-ash mb-2">
+                    {pending.outcome === "upheld"
+                      ? "Uphold this report — the reporter earns +2 trust points and is emailed."
+                      : "Dismiss as frivolous or abusive — the reporter loses 2 trust points and is emailed."}{" "}
+                    Optional note (shared with the reporter):
+                  </p>
+                  <textarea
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                    rows={2}
+                    maxLength={2000}
+                    placeholder="resolution note (optional)"
+                    className="w-full bg-inset border border-line text-gold text-sm px-3 py-2 outline-none focus:border-sun rounded mb-2 resize-none"
+                  />
+                  <div className="flex gap-2">
+                    <Button
+                      size="sm"
+                      onClick={() => resolve(report.id, pending.outcome)}
+                      disabled={actioning === report.id}
+                      className={
+                        pending.outcome === "upheld"
+                          ? "bg-ok text-onaccent hover:bg-ok/90"
+                          : "bg-bad text-white hover:bg-bad/90"
+                      }
+                    >
+                      {actioning === report.id ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" />
+                      ) : null}
+                      confirm {pending.outcome === "upheld" ? "uphold" : "dismissal"}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setPending(null)}
+                      disabled={actioning === report.id}
+                    >
+                      cancel
+                    </Button>
+                  </div>
+                </div>
+              )}
             </div>
           ))}
         </div>

@@ -15,9 +15,13 @@ type AdminUser = {
   locationName: string | null;
   mobileVerified: boolean;
   isVerified: boolean;
+  accountType: string;
   ratingAvg: number;
   ratingCount: number;
+  businessRatingAvg: number;
+  businessRatingCount: number;
   jobsCompleted: number;
+  reportScore: number;
   bannedAt: string | null;
   bannedReason: string | null;
   createdAt: string;
@@ -86,7 +90,6 @@ export function UserManagementSection() {
 
   return (
     <section>
-      <div className="divider mb-8" />
       <p className="text-xs text-ash mb-2">$ ls ~/users/ ({users.length})</p>
       <h2 className="text-lg heading-display text-gold mb-4">user management</h2>
 
@@ -131,6 +134,7 @@ export function UserManagementSection() {
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <p className="text-sm font-medium text-gold">{u.fullName || "anonymous"}</p>
+                      {u.accountType === "business" && <Badge variant="outline">business</Badge>}
                       {u.isVerified && <Shield className="h-3.5 w-3.5 text-ok" />}
                       {u.mobileVerified && (
                         <span title="mobile verified">
@@ -148,8 +152,26 @@ export function UserManagementSection() {
                       {u.locationName || "—"} · {u.jobsCompleted} jobs ·{" "}
                       {u.ratingCount > 0
                         ? `${u.ratingAvg.toFixed(1)} (${u.ratingCount})`
-                        : "no reviews"}{" "}
-                      · joined {new Date(u.createdAt).toLocaleDateString("en-AU")}
+                        : "no reviews"}
+                      {u.businessRatingCount > 0 &&
+                        ` · business ${u.businessRatingAvg.toFixed(1)} (${u.businessRatingCount})`}
+                      {" · joined "}
+                      {new Date(u.createdAt).toLocaleDateString("en-AU")}
+                    </p>
+                    <p className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px]">
+                      <span
+                        className={
+                          u.reportScore < 0
+                            ? "inline-flex items-center gap-1 rounded border border-bad/40 bg-bad/10 px-1.5 py-0.5 text-bad"
+                            : "inline-flex items-center gap-1 rounded border border-line/70 bg-inset/60 px-1.5 py-0.5 text-ash"
+                        }
+                      >
+                        reporter trust {u.reportScore > 0 ? "+" : ""}
+                        {u.reportScore}
+                      </span>
+                      {u.reportScore < 0 && (
+                        <span className="text-bad">pattern of bad-faith reports</span>
+                      )}
                     </p>
                     {banned && u.bannedReason && (
                       <p className="text-[10px] text-bad/80 mt-1">reason: {u.bannedReason}</p>
@@ -194,7 +216,7 @@ export function UserManagementSection() {
                             setBanningId(null);
                             setBanReason("");
                           }}
-                          className="text-xs text-ash hover:text-gold"
+                          className="inline-flex min-h-11 items-center text-xs text-ash hover:text-gold sm:min-h-0"
                         >
                           cancel
                         </button>

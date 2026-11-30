@@ -78,8 +78,10 @@ vi.mock("@/lib/contract-formation", () => ({
 
 // ─── Email mock ───
 const mockSendInterestAcceptedEmail = vi.fn();
+const mockSendInterestDeclinedEmail = vi.fn();
 vi.mock("@/lib/email", () => ({
   sendInterestAcceptedEmail: (...args: unknown[]) => mockSendInterestAcceptedEmail(...args),
+  sendInterestDeclinedEmail: (...args: unknown[]) => mockSendInterestDeclinedEmail(...args),
 }));
 
 function makeRequest(url: string, options?: RequestInit): NextRequest {
@@ -113,6 +115,7 @@ describe("PATCH /api/v1/acceptances/[id]", () => {
     mockRateLimit.mockResolvedValue({ allowed: true, remaining: 10, resetAt: Date.now() + 60_000 });
     mockTransaction.mockImplementation(async (cb: (tx: unknown) => Promise<unknown>) => cb(mockTx));
     mockSendInterestAcceptedEmail.mockResolvedValue(undefined);
+    mockSendInterestDeclinedEmail.mockResolvedValue(undefined);
     mockCreateNotification.mockResolvedValue(undefined);
     mockAcceptanceFindFirst.mockResolvedValue(null);
   });
@@ -548,6 +551,41 @@ describe("PATCH /api/v1/acceptances/[id]", () => {
     expect(res.status).toBe(200);
     const json = await res.json();
     expect(json.acceptance.status).toBe("declined");
+  });
+
+  it("emails the fulfiller when the poster declines their interest", async () => {
+    mockGetUser.mockResolvedValue({ data: { user: makeAuthUser() }, error: null });
+    mockAcceptanceFindUnique.mockResolvedValue({
+      id: "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+      need: { posterId: "prof-1", title: "Need title" },
+      userId: "u2",
+      needId: "n1",
+      status: "pending",
+    });
+    mockProfileFindUnique
+      .mockResolvedValueOnce({
+        id: "prof-1",
+        fullName: "Poster",
+        mobileVerified: true,
+        bannedAt: null,
+      })
+      .mockResolvedValueOnce({ id: "prof-1", fullName: "Poster" })
+      .mockResolvedValueOnce({ id: "u2", email: "fulfiller@example.com" });
+    mockAcceptanceUpdate.mockResolvedValue({
+      id: "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+      status: "declined",
+    });
+    const req = makeRequest("http://localhost/api/v1/acceptances/abc", {
+      method: "PATCH",
+      body: JSON.stringify({ status: "declined" }),
+    });
+    const res = await PATCH(req, { params: { id: "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d" } });
+    await flushPromises();
+    expect(res.status).toBe(200);
+    expect(mockSendInterestDeclinedEmail).toHaveBeenCalledWith(
+      "fulfiller@example.com",
+      "Need title"
+    );
   });
 
   it("withdraws as creator", async () => {

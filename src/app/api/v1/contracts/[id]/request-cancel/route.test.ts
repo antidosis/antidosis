@@ -45,6 +45,14 @@ vi.mock("@/lib/notifications", () => ({
   createNotification: (...args: unknown[]) => mockCreateNotification(...args),
 }));
 
+// ─── Email mock ───
+const mockSendCancellationRequestedEmail = vi.fn();
+
+vi.mock("@/lib/email", () => ({
+  sendCancellationRequestedEmail: (...args: unknown[]) =>
+    mockSendCancellationRequestedEmail(...args),
+}));
+
 // ─── Audit mocks ───
 const mockAuditLog = vi.fn();
 const mockGetClientInfo = vi.fn();
@@ -93,11 +101,13 @@ function makeContract(overrides?: Record<string, unknown>) {
       id: "profile-a",
       fullName: "Alice",
       userId: "user-a",
+      email: "alice@example.com",
     },
     partyB: {
       id: "profile-b",
       fullName: "Bob",
       userId: "user-b",
+      email: "bob@example.com",
     },
     ...overrides,
   };
@@ -398,6 +408,13 @@ describe("POST /api/v1/contracts/[id]/request-cancel", () => {
         type: "contract_cancel_request",
         body: expect.stringContaining("Changed my mind"),
       })
+    );
+    expect(mockSendCancellationRequestedEmail).toHaveBeenCalledWith(
+      "alice@example.com",
+      "Test Need",
+      "Bob",
+      "Changed my mind",
+      "contract-1"
     );
     expect(mockAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({

@@ -54,6 +54,12 @@ vi.mock("@/lib/logger", () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() },
 }));
 
+// ─── Email mock ───
+const mockSendReviewReceivedEmail = vi.fn();
+vi.mock("@/lib/email", () => ({
+  sendReviewReceivedEmail: (...args: unknown[]) => mockSendReviewReceivedEmail(...args),
+}));
+
 function makeRequest(body: Record<string, unknown>): NextRequest {
   const req = new Request("http://localhost/api/v1/reviews", {
     method: "POST",
@@ -250,6 +256,44 @@ describe("POST /api/v1/reviews", () => {
           },
         })
       );
+    });
+
+    it("emails the receiver the rating and public comment, never private feedback", async () => {
+      mockProfileFindUnique
+        .mockResolvedValueOnce({ id: PROF1, fullName: "Giver" }) // auth profile
+        .mockResolvedValueOnce({ email: "receiver@example.com" }); // receiver lookup
+      mockContractFindUnique.mockResolvedValue({
+        id: C1,
+        status: "completed",
+        partyAId: PROF1,
+        partyBId: PROF2,
+        reviews: [],
+        need: { postedAs: "personal", posterId: PROF1, title: "Fix my sink" },
+      });
+      mockReviewCreate.mockResolvedValue({ id: "rev-1" });
+      mockReviewAggregate
+        .mockResolvedValueOnce({ _avg: { rating: 5 }, _count: { rating: 1 } })
+        .mockResolvedValueOnce({ _avg: { rating: null }, _count: { rating: 0 } });
+      mockProfileUpdate.mockResolvedValue({ id: PROF2 });
+
+      const res = await POST(
+        makeRequest({
+          contractId: C1,
+          receiverId: PROF2,
+          rating: 5,
+          comment: "Great work",
+          privateFeedback: "secret note",
+        })
+      );
+
+      expect(res.status).toBe(201);
+      expect(mockSendReviewReceivedEmail).toHaveBeenCalledTimes(1);
+      const [to, rating, comment, title] = mockSendReviewReceivedEmail.mock.calls[0];
+      expect(to).toBe("receiver@example.com");
+      expect(rating).toBe(5);
+      expect(comment).toBe("Great work");
+      expect(title).toBe("Fix my sink");
+      expect(mockSendReviewReceivedEmail.mock.calls[0]).not.toContain("secret note");
     });
 
     it("attributes the review to the business bucket when the receiver posted as a business", async () => {

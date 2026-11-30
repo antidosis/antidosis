@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 
 import { auditLog, getClientInfo } from "@/lib/audit";
+import { isIpBlocked } from "@/lib/ip-blocks";
 import { updateSession } from "@/lib/supabase/middleware";
 
 // Routes that require email verification
@@ -32,6 +33,21 @@ const PROTECTED_API_PREFIXES = [
 const PUBLIC_API_ROUTES = ["/api/v1/billing/webhook", "/api/v1/billing/play-store/webhook"];
 
 export async function proxy(request: NextRequest) {
+  // IP blocks come before everything else — a blocked address gets nothing,
+  // not even the www redirect. The proxy runs on the Node.js runtime, so the
+  // check queries Prisma directly (briefly cached, fail-open on DB errors —
+  // see src/lib/ip-blocks.ts).
+  const clientIp = getClientInfo(request).ip;
+  if (await isIpBlocked(clientIp)) {
+    if (request.nextUrl.pathname.startsWith("/api/")) {
+      return NextResponse.json({ error: "Access denied" }, { status: 403 });
+    }
+    return new NextResponse(
+      '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Access denied</title></head><body style="font-family:system-ui,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0"><p>Access denied.</p></body></html>',
+      { status: 403, headers: { "content-type": "text/html; charset=utf-8" } }
+    );
+  }
+
   // Redirect www to non-www
   const host = request.headers.get("host") || "";
   if (host.startsWith("www.")) {

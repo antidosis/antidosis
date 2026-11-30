@@ -6,8 +6,11 @@ import { PATCH } from "./route";
 
 const mockFindUnique = vi.fn();
 const mockUpdate = vi.fn();
+const mockProfileFindUnique = vi.fn();
 const mockProfileUpdate = vi.fn();
 const mockRequireAdmin = vi.fn();
+const mockApplyReportOutcome = vi.fn();
+const mockSendReportResolved = vi.fn();
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
@@ -16,6 +19,7 @@ vi.mock("@/lib/prisma", () => ({
       update: (...args: unknown[]) => mockUpdate(...args),
     },
     profile: {
+      findUnique: (...args: unknown[]) => mockProfileFindUnique(...args),
       update: (...args: unknown[]) => mockProfileUpdate(...args),
     },
   },
@@ -23,6 +27,14 @@ vi.mock("@/lib/prisma", () => ({
 
 vi.mock("@/lib/admin", () => ({
   requireAdmin: () => mockRequireAdmin(),
+}));
+
+vi.mock("@/lib/report-points", () => ({
+  applyReportOutcome: (...args: unknown[]) => mockApplyReportOutcome(...args),
+}));
+
+vi.mock("@/lib/email", () => ({
+  sendReportResolvedEmail: (...args: unknown[]) => mockSendReportResolved(...args),
 }));
 
 vi.mock("@/lib/logger", () => ({
@@ -48,7 +60,12 @@ describe("PATCH /api/v1/admin/reports/[id]", () => {
       status: "open",
       reporterId: "reporter-1",
     });
-    mockUpdate.mockResolvedValue({ id: "report-1", status: "resolved" });
+    mockUpdate.mockImplementation(({ data }: { data: Record<string, unknown> }) =>
+      Promise.resolve({ id: "report-1", ...data })
+    );
+    mockProfileFindUnique.mockResolvedValue({ email: "reporter@example.com" });
+    mockApplyReportOutcome.mockResolvedValue({ previous: 0, next: 2, delta: 2 });
+    mockSendReportResolved.mockResolvedValue(undefined);
   });
 
   it("returns the admin's response when not authorized", async () => {
@@ -58,65 +75,100 @@ describe("PATCH /api/v1/admin/reports/[id]", () => {
       response: NextResponse.json({ error: "Forbidden" }, { status: 403 }),
     });
 
-    const res = await PATCH(makeRequest({ status: "resolved" }), ctx);
+    const res = await PATCH(makeRequest({ outcome: "upheld" }), ctx);
     expect(res.status).toBe(403);
     expect(mockUpdate).not.toHaveBeenCalled();
   });
 
-  it("returns 400 for an invalid status", async () => {
-    const res = await PATCH(makeRequest({ status: "open" }), ctx);
+  it("returns 400 when no outcome is given", async () => {
+    const res = await PATCH(makeRequest({}), ctx);
     expect(res.status).toBe(400);
     expect(mockUpdate).not.toHaveBeenCalled();
   });
 
   it("returns 404 when the report does not exist", async () => {
     mockFindUnique.mockResolvedValue(null);
-    const res = await PATCH(makeRequest({ status: "resolved" }), ctx);
+    const res = await PATCH(makeRequest({ outcome: "upheld" }), ctx);
     expect(res.status).toBe(404);
     expect(mockUpdate).not.toHaveBeenCalled();
   });
 
-  it("updates the status", async () => {
-    const res = await PATCH(makeRequest({ status: "resolved" }), ctx);
+  it("stores the resolution audit fields when upholding", async () => {
+    const res = await PATCH(makeRequest({ outcome: "upheld", note: "confirmed scam" }), ctx);
     expect(res.status).toBe(200);
 
-    const body = await res.json();
-    expect(body.report.status).toBe("resolved");
     expect(mockUpdate).toHaveBeenCalledWith({
       where: { id: "report-1" },
-      data: { status: "resolved" },
+      data: expect.objectContaining({
+        status: "resolved",
+        resolvedBy: "admin-1",
+        resolvedAt: expect.any(Date),
+        resolutionNote: "confirmed scam",
+      }),
     });
+
+    const body = await res.json();
+    expect(body.report.outcome).toBe("upheld");
   });
 
-  it("rewards the reporter when an open report is resolved", async () => {
+  it("rewards the reporter and emails them when a report is upheld", async () => {
+    const res = await PATCH(makeRequest({ outcome: "upheld", note: "confirmed scam" }), ctx);
+    expect(res.status).toBe(200);
+
+    expect(mockApplyReportOutcome).toHaveBeenCalledWith("reporter-1", "upheld");
+    expect(mockProfileUpdate).toHaveBeenCalledWith({
+      where: { id: "reporter-1" },
+      data: { goodReports: { increment: 1 } },
+    });
+    expect(mockSendReportResolved).toHaveBeenCalledWith(
+      "reporter@example.com",
+      true,
+      "confirmed scam"
+    );
+  });
+
+  it("penalises the reporter and emails them when a report is dismissed", async () => {
+    mockApplyReportOutcome.mockResolvedValue({ previous: 0, next: -2, delta: -2 });
+
+    const res = await PATCH(makeRequest({ outcome: "dismissed" }), ctx);
+    expect(res.status).toBe(200);
+
+    expect(mockUpdate).toHaveBeenCalledWith({
+      where: { id: "report-1" },
+      data: expect.objectContaining({ status: "dismissed", resolutionNote: null }),
+    });
+    expect(mockApplyReportOutcome).toHaveBeenCalledWith("reporter-1", "dismissed");
+    expect(mockProfileUpdate).toHaveBeenCalledWith({
+      where: { id: "reporter-1" },
+      data: { badReports: { increment: 1 } },
+    });
+    expect(mockSendReportResolved).toHaveBeenCalledWith("reporter@example.com", false, undefined);
+  });
+
+  it("maps the legacy status alias onto an outcome", async () => {
     const res = await PATCH(makeRequest({ status: "resolved" }), ctx);
     expect(res.status).toBe(200);
-    expect(mockProfileUpdate).toHaveBeenCalledWith({
-      where: { id: "reporter-1" },
-      data: { reporterScore: { increment: 1 }, goodReports: { increment: 1 } },
-    });
+    expect(mockApplyReportOutcome).toHaveBeenCalledWith("reporter-1", "upheld");
   });
 
-  it("penalises the reporter when an open report is dismissed", async () => {
-    mockUpdate.mockResolvedValue({ id: "report-1", status: "dismissed" });
-
-    const res = await PATCH(makeRequest({ status: "dismissed" }), ctx);
-    expect(res.status).toBe(200);
-    expect(mockProfileUpdate).toHaveBeenCalledWith({
-      where: { id: "reporter-1" },
-      data: { reporterScore: { decrement: 2 }, badReports: { increment: 1 } },
-    });
-  });
-
-  it("does not double-count when an already-handled report is updated again", async () => {
+  it("rejects re-resolution so the score is adjusted exactly once", async () => {
     mockFindUnique.mockResolvedValue({
       id: "report-1",
       status: "resolved",
       reporterId: "reporter-1",
     });
 
-    const res = await PATCH(makeRequest({ status: "dismissed" }), ctx);
+    const res = await PATCH(makeRequest({ outcome: "dismissed" }), ctx);
+    expect(res.status).toBe(409);
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockApplyReportOutcome).not.toHaveBeenCalled();
+    expect(mockSendReportResolved).not.toHaveBeenCalled();
+  });
+
+  it("still resolves when the notification email fails", async () => {
+    mockSendReportResolved.mockRejectedValue(new Error("resend down"));
+    const res = await PATCH(makeRequest({ outcome: "upheld" }), ctx);
     expect(res.status).toBe(200);
-    expect(mockProfileUpdate).not.toHaveBeenCalled();
+    expect(mockApplyReportOutcome).toHaveBeenCalled();
   });
 });

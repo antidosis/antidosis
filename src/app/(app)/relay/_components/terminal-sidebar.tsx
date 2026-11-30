@@ -1,6 +1,8 @@
 "use client";
 
-import { X } from "lucide-react";
+import Link from "next/link";
+
+import { ArrowLeft, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 
@@ -81,6 +83,18 @@ export function TerminalSidebar({
       </div>
 
       <div className="px-3 pt-3">
+        <Link
+          href="/exchange"
+          className="mb-3 flex min-h-[40px] items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium transition-colors hover:brightness-110"
+          style={{
+            borderColor: "var(--term-accent)",
+            color: "var(--term-accent)",
+            background: "color-mix(in srgb, var(--term-accent) 10%, transparent)",
+          }}
+        >
+          <ArrowLeft className="h-4 w-4 shrink-0" />
+          Back to needs
+        </Link>
         <div className={sectionLabelClass} style={sectionLabelStyle}>
           Station
         </div>

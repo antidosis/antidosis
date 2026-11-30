@@ -30,6 +30,16 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 
+// ─── Email mock ───
+const mockSendAdminAlert = vi.fn();
+const mockSendSupportTicketReceivedEmail = vi.fn();
+
+vi.mock("@/lib/email", () => ({
+  sendAdminAlert: (...args: unknown[]) => mockSendAdminAlert(...args),
+  sendSupportTicketReceivedEmail: (...args: unknown[]) =>
+    mockSendSupportTicketReceivedEmail(...args),
+}));
+
 function makeRequest(url: string, init?: RequestInit): NextRequest {
   return new Request(url, init) as NextRequest;
 }
@@ -100,6 +110,48 @@ describe("POST /api/v1/support", () => {
           reference: expect.stringMatching(/^SUP-[A-Z2-9]{8}$/),
         }),
       })
+    );
+    // Admin inbox is alerted about the new ticket
+    expect(mockSendAdminAlert).toHaveBeenCalledWith(
+      expect.stringContaining("SUP-"),
+      expect.arrayContaining([expect.stringContaining("technical issue")])
+    );
+  });
+
+  it("emails the member a confirmation when they have an email", async () => {
+    mockGetUser.mockResolvedValue({
+      data: { user: { id: "user-1", email: "member@example.com" } },
+      error: null,
+    });
+    mockProfileFindUnique.mockResolvedValue({
+      id: "profile-1",
+      fullName: "Member",
+      bannedAt: null,
+    });
+    mockSupportCreate.mockResolvedValue({
+      id: "r1",
+      reference: "SUP-7K2Q9X2W",
+      subject: "account",
+      status: "open",
+      response: null,
+      respondedAt: null,
+    });
+
+    const res = await POST(
+      makeRequest("http://localhost/api/v1/support", {
+        method: "POST",
+        body: JSON.stringify({
+          subject: "account",
+          message: "I cannot update my profile photo at all.",
+        }),
+      })
+    );
+
+    expect(res.status).toBe(201);
+    expect(mockSendSupportTicketReceivedEmail).toHaveBeenCalledWith(
+      "member@example.com",
+      "SUP-7K2Q9X2W",
+      "your account"
     );
   });
 

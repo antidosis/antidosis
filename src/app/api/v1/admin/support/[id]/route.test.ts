@@ -29,6 +29,11 @@ vi.mock("@/lib/resolve-id", () => ({
   resolveEntityId: (...args: unknown[]) => mockResolveEntityId(...args),
 }));
 
+const mockSendSupportReplyEmail = vi.fn().mockResolvedValue(undefined);
+vi.mock("@/lib/email", () => ({
+  sendSupportReplyEmail: (...args: unknown[]) => mockSendSupportReplyEmail(...args),
+}));
+
 vi.mock("@/lib/security/sanitize", () => ({
   sanitizePlainText: (text: string) => text,
 }));
@@ -39,6 +44,7 @@ function makeRequest(url: string, init?: RequestInit): NextRequest {
 
 const ctx = { params: { id: "t1" } };
 const TICKET = { id: "t1", status: "open", response: null };
+const PROFILE = { id: "p1", fullName: "Pat", email: "pat@example.com", handle: null };
 
 describe("PATCH /api/v1/admin/support/[id]", () => {
   beforeEach(() => {
@@ -46,7 +52,7 @@ describe("PATCH /api/v1/admin/support/[id]", () => {
     mockIsAdmin.mockReturnValue(true);
     mockResolveEntityId.mockResolvedValue("t1");
     mockSupportFindUnique.mockResolvedValue(TICKET);
-    mockSupportUpdate.mockResolvedValue({ ...TICKET, status: "resolved" });
+    mockSupportUpdate.mockResolvedValue({ ...TICKET, status: "resolved", profile: PROFILE });
   });
 
   it("rejects non-admins", async () => {

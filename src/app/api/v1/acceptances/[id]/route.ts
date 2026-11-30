@@ -4,7 +4,7 @@ import { z } from "zod";
 
 import { withApiHandler } from "@/lib/api-handler";
 import { createContractFromAcceptance } from "@/lib/contract-formation";
-import { sendInterestAcceptedEmail } from "@/lib/email";
+import { sendInterestAcceptedEmail, sendInterestDeclinedEmail } from "@/lib/email";
 import { logger } from "@/lib/logger";
 import { createNotification } from "@/lib/notifications";
 import { requireVerifiedParticipation } from "@/lib/participation";
@@ -223,6 +223,26 @@ export const PATCH = withApiHandler(
       where: { id: acceptanceId },
       data: { status },
     });
+
+    // Notify the fulfiller when the poster declines their interest (fire-and-forget)
+    if (status === "declined") {
+      (async () => {
+        try {
+          const fulfillerProfile = await prisma.profile.findUnique({
+            where: { id: acceptance.userId },
+            select: { email: true },
+          });
+          if (fulfillerProfile?.email) {
+            await sendInterestDeclinedEmail(fulfillerProfile.email, acceptance.need.title);
+          }
+        } catch (notifyErr) {
+          logger.error(
+            "Interest declined notification failed:",
+            notifyErr instanceof Error ? notifyErr : undefined
+          );
+        }
+      })();
+    }
 
     return NextResponse.json({ acceptance: updated });
   }

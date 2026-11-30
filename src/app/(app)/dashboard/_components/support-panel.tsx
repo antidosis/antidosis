@@ -7,6 +7,7 @@ import Link from "next/link";
 import { Flag, LifeBuoy, Loader2, MessageSquareReply, Send } from "lucide-react";
 import { mutate } from "swr";
 
+import { HowDisputesWork } from "@/components/disputes/how-disputes-work";
 import { ActionProgress } from "@/components/ui/action-progress";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -34,6 +35,8 @@ interface ReportItem {
   reason: string;
   details: string | null;
   status: string;
+  resolutionNote: string | null;
+  resolvedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -61,8 +64,12 @@ const STATUS_LABEL: Record<string, string> = {
 
 const REPORT_REASON_LABEL: Record<string, string> = {
   scam: "Scam or fraud",
+  phishing: "Phishing or malicious link",
+  malicious_listing: "Fake or misleading listing",
   safety: "Safety concern",
-  abuse: "Abuse or harassment",
+  harassment: "Harassment",
+  abuse: "Abusive content",
+  illegal: "Illegal activity",
   spam: "Spam",
   other: "Other",
 };
@@ -116,6 +123,10 @@ export function SupportPanel() {
       </div>
 
       {view === "tickets" ? <TicketsView /> : <ReportsView />}
+
+      <div className="mt-4">
+        <HowDisputesWork />
+      </div>
     </div>
   );
 }
@@ -283,8 +294,11 @@ function TicketsView() {
 /* ─── My reports (trust & safety) ──────────────────────────────────────── */
 
 function ReportsView() {
-  const { data, isLoading } = useApi<{ reports: ReportItem[] }>("/api/v1/reports/mine");
+  const { data, isLoading } = useApi<{ reports: ReportItem[]; reportScore?: number }>(
+    "/api/v1/reports/mine"
+  );
   const reports = data?.reports ?? [];
+  const reportScore = data?.reportScore ?? 0;
 
   return (
     <div className="space-y-4">
@@ -293,13 +307,28 @@ function ReportsView() {
           <p className="text-sm font-medium text-gold">Reports you&apos;ve filed</p>
           <p className="mt-1 max-w-2xl text-sm leading-relaxed text-ash">
             When you report a need, profile or message, the trust &amp; safety team reviews it.
-            Status updates appear here. To report something new, use the flag on any need, profile
-            or message.
+            Status updates appear here. Productive reports that help keep Antidosis safe earn trust
+            points; false or abusive reports lose them.
           </p>
         </div>
-        <Button asChild variant="secondary" size="sm">
-          <Link href="/needs">Browse needs</Link>
-        </Button>
+        <div className="flex items-center gap-3">
+          <span
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium",
+              reportScore < 0
+                ? "border-bad/40 bg-bad/10 text-bad"
+                : "border-ok/30 bg-ok/[0.06] text-ok"
+            )}
+            title="Your reporter trust points"
+          >
+            <Flag className="h-3.5 w-3.5" />
+            trust {reportScore > 0 ? "+" : ""}
+            {reportScore}
+          </span>
+          <Button asChild variant="secondary" size="sm">
+            <Link href="/needs">Browse needs</Link>
+          </Button>
+        </div>
       </div>
 
       {isLoading ? (
@@ -339,6 +368,38 @@ function ReportsView() {
                 <p className="mt-2 text-sm leading-relaxed text-ash">
                   &ldquo;{report.details}&rdquo;
                 </p>
+              )}
+              {report.status !== "open" && (
+                <div
+                  className={cn(
+                    "mt-3 rounded-md border p-3",
+                    report.status === "resolved"
+                      ? "border-ok/25 bg-ok/[0.05]"
+                      : "border-line/60 bg-inset/40"
+                  )}
+                >
+                  <p
+                    className={cn(
+                      "text-xs font-medium",
+                      report.status === "resolved" ? "text-ok" : "text-ash"
+                    )}
+                  >
+                    {report.status === "resolved"
+                      ? "Upheld — thank you, this helped keep the community safe"
+                      : "Dismissed after review"}
+                    {report.resolvedAt && (
+                      <span className="font-normal text-ash">
+                        {" "}
+                        · {formatDate(report.resolvedAt)}
+                      </span>
+                    )}
+                  </p>
+                  {report.resolutionNote && (
+                    <p className="mt-1 text-sm leading-relaxed text-parchment">
+                      {report.resolutionNote}
+                    </p>
+                  )}
+                </div>
               )}
               {report.targetType === "need" && report.targetLabel !== "Deleted need" && (
                 <Link

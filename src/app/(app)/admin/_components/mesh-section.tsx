@@ -175,7 +175,7 @@ export function MeshSection() {
   }
 
   return (
-    <section className="mt-8">
+    <section>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div className="flex gap-2" role="tablist" aria-label="Mesh store queue">
           {(

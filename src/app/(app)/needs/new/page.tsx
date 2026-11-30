@@ -41,10 +41,13 @@ import {
   type NeedTypeChoice,
 } from "@/lib/categories";
 import { detectRegulatedTrade } from "@/lib/regulated-trades";
+import { detectRegulatedWork } from "@/lib/regulated-work";
 import { createNeedSchema } from "@/lib/schemas";
 import { createClient } from "@/lib/supabase/client";
 import { URGENT_CONTACT_MIN } from "@/lib/urgency";
 import { cn } from "@/lib/utils";
+
+import { RegulatedDeclaration } from "./_components/regulated-declaration";
 
 type FormData = z.input<typeof createNeedSchema>;
 type PostMode = "quick" | "detailed";
@@ -93,7 +96,16 @@ export default function CreateNeedPage() {
   const watchedTitle = watch("title") ?? "";
   const watchedSkills = watch("requiredSkills") ?? [];
   const regulatedTrade = detectRegulatedTrade({ title: watchedTitle, skills: watchedSkills });
+  const regulatedWork = detectRegulatedWork({ title: watchedTitle, skills: watchedSkills });
   const mobileGate = profile ? !profile.mobileVerified : false;
+
+  // Informed-consent tick for regulated work — resets whenever the detected
+  // profession changes so a stale declaration never carries over.
+  const [regulatedDeclared, setRegulatedDeclared] = useState(false);
+  useEffect(() => {
+    setRegulatedDeclared(false);
+  }, [regulatedWork?.profession]);
+  const regulatedGate = !!regulatedWork && !regulatedDeclared;
 
   // What the poster is asking FOR — pairs with offerType to cascade the
   // exchange-type list. UI-level only; the chosen exchange mode is what saves.
@@ -165,6 +177,12 @@ export default function CreateNeedPage() {
   }
 
   async function onSubmit(data: FormData) {
+    if (regulatedWork && !regulatedDeclared) {
+      setError("root", {
+        message: "Please tick the regulated-work declaration before posting.",
+      });
+      return;
+    }
     const {
       data: { user },
     } = await supabase.auth.getUser();
@@ -720,6 +738,14 @@ export default function CreateNeedPage() {
           </button>
         )}
 
+        {regulatedWork && (
+          <RegulatedDeclaration
+            work={regulatedWork}
+            declared={regulatedDeclared}
+            onDeclaredChange={setRegulatedDeclared}
+          />
+        )}
+
         {errors.root && (
           <p className="rounded border border-bad/30 bg-bad/5 p-3 text-sm text-bad" role="alert">
             {errors.root.message}
@@ -733,7 +759,12 @@ export default function CreateNeedPage() {
         />
 
         <div className="sticky bottom-3 z-20 flex gap-3 rounded-lg border border-line bg-surface/95 p-3 shadow-lg backdrop-blur">
-          <Button type="submit" size="lg" disabled={isSubmitting || mobileGate} className="flex-1">
+          <Button
+            type="submit"
+            size="lg"
+            disabled={isSubmitting || mobileGate || regulatedGate}
+            className="flex-1"
+          >
             {isSubmitting ? "Posting…" : "Post need"}
           </Button>
           <Button type="button" variant="secondary" size="lg" asChild>

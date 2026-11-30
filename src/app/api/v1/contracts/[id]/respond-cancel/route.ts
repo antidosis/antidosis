@@ -4,6 +4,7 @@ import { withApiHandler } from "@/lib/api-handler";
 import { auditLog, getClientInfo } from "@/lib/audit";
 import { logContractEvent } from "@/lib/contract-events";
 import { contractTitle } from "@/lib/direct-contract";
+import { sendCancellationRespondedEmail } from "@/lib/email";
 import { createNotification } from "@/lib/notifications";
 import { requireActiveAccount } from "@/lib/participation";
 import { prisma } from "@/lib/prisma";
@@ -68,8 +69,8 @@ export const POST = withApiHandler(
       where: { id: params.id },
       include: {
         need: true,
-        partyA: { select: { id: true, fullName: true } },
-        partyB: { select: { id: true, fullName: true } },
+        partyA: { select: { id: true, fullName: true, email: true } },
+        partyB: { select: { id: true, fullName: true, email: true } },
       },
     });
 
@@ -166,6 +167,18 @@ export const POST = withApiHandler(
         data: { contractId: params.id },
       });
 
+      const requesterAgreed = isPartyA ? contract.partyB : contract.partyA;
+      const responderAgreed = isPartyA ? contract.partyA : contract.partyB;
+      if (requesterAgreed?.email) {
+        await sendCancellationRespondedEmail(
+          requesterAgreed.email,
+          contractTitle(contract),
+          responderAgreed.fullName || "The other party",
+          true,
+          params.id
+        );
+      }
+
       const { ip, userAgent } = getClientInfo(req);
       await auditLog({
         event: "CONTRACT_CANCEL_AGREED",
@@ -205,6 +218,18 @@ export const POST = withApiHandler(
         body: `${isPartyA ? contract.partyA.fullName || "The poster" : contract.partyB.fullName || "The fulfiller"} has declined to cancel the contract for "${contractTitle(contract)}". The contract will continue.`,
         data: { contractId: params.id },
       });
+
+      const requesterDeclined = isPartyA ? contract.partyB : contract.partyA;
+      const responderDeclined = isPartyA ? contract.partyA : contract.partyB;
+      if (requesterDeclined?.email) {
+        await sendCancellationRespondedEmail(
+          requesterDeclined.email,
+          contractTitle(contract),
+          responderDeclined.fullName || "The other party",
+          false,
+          params.id
+        );
+      }
 
       const { ip, userAgent } = getClientInfo(req);
       await auditLog({

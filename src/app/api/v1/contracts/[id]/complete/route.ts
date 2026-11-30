@@ -4,7 +4,7 @@ import { withApiHandler } from "@/lib/api-handler";
 import { auditLog, getClientInfo } from "@/lib/audit";
 import { logContractEvent } from "@/lib/contract-events";
 import { contractTitle } from "@/lib/direct-contract";
-import { sendContractCompletedEmail } from "@/lib/email";
+import { sendContractCompletedEmail, sendContractCompletionMarkedEmail } from "@/lib/email";
 import { logger } from "@/lib/logger";
 import { createNotification } from "@/lib/notifications";
 import { requireActiveAccount } from "@/lib/participation";
@@ -167,6 +167,33 @@ export const POST = withApiHandler(
       } catch (emailErr) {
         logger.error(
           "Failed to send completion email:",
+          emailErr instanceof Error ? emailErr : undefined
+        );
+      }
+    } else {
+      // One party has confirmed — ask the other to confirm too (fire-and-forget)
+      try {
+        const contractWithParties = await prisma.contract.findUnique({
+          where: { id: params.id },
+          include: {
+            partyA: { select: { id: true, email: true, fullName: true } },
+            partyB: { select: { id: true, email: true, fullName: true } },
+            need: { select: { title: true } },
+          },
+        });
+        const otherParty = isPartyA ? contractWithParties?.partyB : contractWithParties?.partyA;
+        const marker = isPartyA ? contractWithParties?.partyA : contractWithParties?.partyB;
+        if (contractWithParties && otherParty?.email) {
+          await sendContractCompletionMarkedEmail(
+            otherParty.email,
+            contractTitle(contractWithParties),
+            marker?.fullName || "The other party",
+            params.id
+          );
+        }
+      } catch (emailErr) {
+        logger.error(
+          "Failed to send completion-marked email:",
           emailErr instanceof Error ? emailErr : undefined
         );
       }

@@ -5,6 +5,7 @@ import { z } from "zod";
 import { requireAdmin } from "@/lib/admin";
 import { withApiHandler } from "@/lib/api-handler";
 import { auditLog, getClientInfo } from "@/lib/audit";
+import { sendCredentialRejectedEmail } from "@/lib/email";
 import { prisma } from "@/lib/prisma";
 import { sanitizePlainText } from "@/lib/security/sanitize";
 
@@ -57,6 +58,12 @@ export const POST = withApiHandler(
         adminUserId: auth.user?.id,
       },
     });
+
+    await sendCredentialRejectedEmail(
+      credential.profile.email,
+      credential.title,
+      rejectionReason || undefined
+    );
 
     return NextResponse.json({ credential });
   }

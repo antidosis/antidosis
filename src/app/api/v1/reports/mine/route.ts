@@ -19,7 +19,7 @@ export const GET = withApiHandler(async () => {
 
   const profile = await prisma.profile.findUnique({
     where: { userId: user.id },
-    select: { id: true },
+    select: { id: true, reportScore: true },
   });
   if (!profile) return NextResponse.json({ error: "Profile not found" }, { status: 404 });
 
@@ -34,6 +34,8 @@ export const GET = withApiHandler(async () => {
       reason: true,
       details: true,
       status: true,
+      resolutionNote: true,
+      resolvedAt: true,
       createdAt: true,
       updatedAt: true,
     },
@@ -74,5 +76,5 @@ export const GET = withApiHandler(async () => {
           : "A message",
   }));
 
-  return NextResponse.json({ reports: enriched });
+  return NextResponse.json({ reports: enriched, reportScore: profile.reportScore });
 });

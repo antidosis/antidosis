@@ -74,6 +74,15 @@ vi.mock("@/lib/logger", () => ({
   },
 }));
 
+// ─── Email mock ───
+const mockSendContractTermsUpdatedEmail = vi.fn();
+const mockSendContractTermsSubmittedEmail = vi.fn();
+vi.mock("@/lib/email", () => ({
+  sendContractTermsUpdatedEmail: (...args: unknown[]) => mockSendContractTermsUpdatedEmail(...args),
+  sendContractTermsSubmittedEmail: (...args: unknown[]) =>
+    mockSendContractTermsSubmittedEmail(...args),
+}));
+
 // ─── PDF contract mock ───
 const mockGenerateContractPdf = vi.fn();
 
@@ -462,6 +471,14 @@ describe("PATCH /api/v1/contracts/[id]", () => {
     expect(updateCall.data.partyASubmittedAt).toBeNull();
     expect(updateCall.data.partyAAgreedAt).toBeNull();
     expect(updateCall.data.status).toBe("draft");
+
+    // The other party is emailed about the updated terms
+    expect(mockSendContractTermsUpdatedEmail).toHaveBeenCalledWith(
+      "bob@example.com",
+      "Test Need",
+      "Alice",
+      "c1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d"
+    );
   });
 
   it("forbids a party from editing the other party's terms", async () => {
@@ -516,6 +533,14 @@ describe("PATCH /api/v1/contracts/[id]", () => {
     expect(res.status).toBe(200);
     const updateCall = mockContractUpdate.mock.calls[0][0];
     expect(updateCall.data.partyASubmittedAt).toBeInstanceOf(Date);
+
+    // The other party is emailed that terms are ready for review
+    expect(mockSendContractTermsSubmittedEmail).toHaveBeenCalledWith(
+      "bob@example.com",
+      "Test Need",
+      "Alice",
+      "c1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d"
+    );
   });
 
   it("rejects empty terms even when the client bypasses the disabled button", async () => {

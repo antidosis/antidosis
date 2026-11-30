@@ -53,9 +53,12 @@ vi.mock("@/lib/rate-limit", () => ({
 
 // ─── Email mock ───
 const mockSendContractCompletedEmail = vi.fn();
+const mockSendContractCompletionMarkedEmail = vi.fn();
 
 vi.mock("@/lib/email", () => ({
   sendContractCompletedEmail: (...args: unknown[]) => mockSendContractCompletedEmail(...args),
+  sendContractCompletionMarkedEmail: (...args: unknown[]) =>
+    mockSendContractCompletionMarkedEmail(...args),
 }));
 
 // ─── Notifications mock ───
@@ -129,6 +132,7 @@ describe("POST /api/v1/contracts/[id]/complete", () => {
     });
     mockCreateNotification.mockResolvedValue(undefined);
     mockSendContractCompletedEmail.mockResolvedValue(undefined);
+    mockSendContractCompletionMarkedEmail.mockResolvedValue(undefined);
   });
 
   it("returns 401 when unauthenticated", async () => {
@@ -352,6 +356,53 @@ describe("POST /api/v1/contracts/[id]/complete", () => {
         metadata: { contractId: "contract-1", bothComplete: false },
       })
     );
+  });
+
+  it("emails the other party to confirm when only one side has marked complete", async () => {
+    mockGetUser.mockResolvedValue({
+      data: { user: makeAuthUser() },
+      error: null,
+    });
+    mockProfileFindUnique.mockResolvedValue({ id: "profile-a" });
+    const pendingContract = makeContract({
+      aMarkedComplete: true,
+      status: "pending_completion",
+    });
+    mockContractFindUnique
+      .mockResolvedValueOnce(makeContract()) // initial load
+      .mockResolvedValueOnce({
+        ...pendingContract,
+        partyA: { id: "profile-a", email: "alice@example.com", fullName: "Alice" },
+        partyB: { id: "profile-b", email: "bob@example.com", fullName: "Bob" },
+      }); // post-transaction fetch for the notification
+
+    mockTx.contract.update.mockResolvedValue(pendingContract);
+    mockTx.contract.findUnique
+      .mockResolvedValueOnce({
+        aMarkedComplete: true,
+        bMarkedComplete: false,
+        status: "pending_completion",
+        needId: "need-1",
+        partyAId: "profile-a",
+        partyBId: "profile-b",
+      })
+      .mockResolvedValueOnce(pendingContract);
+
+    const res = await POST(
+      makeRequest("http://localhost/api/v1/contracts/contract-1/complete", {
+        method: "POST",
+      }),
+      { params: { id: "contract-1" } }
+    );
+
+    expect(res.status).toBe(200);
+    expect(mockSendContractCompletionMarkedEmail).toHaveBeenCalledWith(
+      "bob@example.com",
+      "Test Need",
+      "Alice",
+      "contract-1"
+    );
+    expect(mockSendContractCompletedEmail).not.toHaveBeenCalled();
   });
 
   it("completes contract when both parties mark complete", async () => {

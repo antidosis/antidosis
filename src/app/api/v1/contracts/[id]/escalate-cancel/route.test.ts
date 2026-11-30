@@ -45,6 +45,15 @@ vi.mock("@/lib/notifications", () => ({
   createNotification: (...args: unknown[]) => mockCreateNotification(...args),
 }));
 
+// ─── Email mock ───
+const mockSendDisputeEscalatedEmail = vi.fn();
+const mockSendAdminAlert = vi.fn();
+
+vi.mock("@/lib/email", () => ({
+  sendDisputeEscalatedEmail: (...args: unknown[]) => mockSendDisputeEscalatedEmail(...args),
+  sendAdminAlert: (...args: unknown[]) => mockSendAdminAlert(...args),
+}));
+
 // ─── Audit mocks ───
 const mockAuditLog = vi.fn();
 const mockGetClientInfo = vi.fn();
@@ -299,6 +308,24 @@ describe("POST /api/v1/contracts/[id]/escalate-cancel", () => {
         type: "contract_cancel_escalated",
         title: "Cancellation escalated to admin",
       })
+    );
+    // Both parties are emailed and the admin inbox is alerted
+    expect(mockSendDisputeEscalatedEmail).toHaveBeenCalledTimes(2);
+    expect(mockSendDisputeEscalatedEmail).toHaveBeenCalledWith(
+      "alice@example.com",
+      "Test Need",
+      "Bob",
+      "contract-1"
+    );
+    expect(mockSendDisputeEscalatedEmail).toHaveBeenCalledWith(
+      "bob@example.com",
+      "Test Need",
+      "Alice",
+      "contract-1"
+    );
+    expect(mockSendAdminAlert).toHaveBeenCalledWith(
+      "Cancellation escalated: Test Need",
+      expect.arrayContaining([expect.stringContaining("Contract: contract-1")])
     );
     expect(mockAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({

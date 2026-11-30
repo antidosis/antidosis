@@ -4,6 +4,7 @@ import { withApiHandler } from "@/lib/api-handler";
 import { logContractEvent } from "@/lib/contract-events";
 import { presentContract } from "@/lib/contract-presenter";
 import { contractTitle } from "@/lib/direct-contract";
+import { sendContractTermsSubmittedEmail, sendContractTermsUpdatedEmail } from "@/lib/email";
 import { logger } from "@/lib/logger";
 import { requireActiveAccount } from "@/lib/participation";
 import {
@@ -341,6 +342,25 @@ export const PATCH = withApiHandler(
         statusAfter: updated.status,
       });
 
+      // Let the other party know the terms moved (fire-and-forget)
+      try {
+        const otherParty = isPartyA ? contract.partyB : contract.partyA;
+        const editor = isPartyA ? contract.partyA : contract.partyB;
+        if (otherParty?.email) {
+          await sendContractTermsUpdatedEmail(
+            otherParty.email,
+            contractTitle(contract),
+            editor?.fullName || "The other party",
+            contract.id
+          );
+        }
+      } catch (emailErr) {
+        logger.error(
+          "Terms updated email failed:",
+          emailErr instanceof Error ? emailErr : undefined
+        );
+      }
+
       return NextResponse.json({ contract: presentContract(updated) });
     }
 
@@ -382,6 +402,25 @@ export const PATCH = withApiHandler(
         statusBefore: contract.status,
         statusAfter: updated.status,
       });
+
+      // Let the other party know terms are ready for review (fire-and-forget)
+      try {
+        const otherParty = isPartyA ? contract.partyB : contract.partyA;
+        const submitter = isPartyA ? contract.partyA : contract.partyB;
+        if (otherParty?.email) {
+          await sendContractTermsSubmittedEmail(
+            otherParty.email,
+            contractTitle(contract),
+            submitter?.fullName || "The other party",
+            contract.id
+          );
+        }
+      } catch (emailErr) {
+        logger.error(
+          "Terms submitted email failed:",
+          emailErr instanceof Error ? emailErr : undefined
+        );
+      }
 
       return NextResponse.json({ contract: presentContract(updated) });
     }
