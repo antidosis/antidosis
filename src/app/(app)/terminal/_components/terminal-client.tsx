@@ -22,6 +22,7 @@ import {
   CircleHelp,
   Star,
   Award,
+  Info,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -188,6 +189,7 @@ export default function TerminalClient() {
   const [showInputEmojiPicker, setShowInputEmojiPicker] = useState(false);
   const [showScrollButton, setShowScrollButton] = useState(false);
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
+  const [showMeshInfo, setShowMeshInfo] = useState(false);
 
   // Attachments
   const [pendingAttachments, setPendingAttachments] = useState<Attachment[]>([]);
@@ -216,14 +218,16 @@ export default function TerminalClient() {
   const [meshNodeName, setMeshNodeName] = useState<string | null>(null);
   const flushingRef = useRef(false);
 
-  // The trade desk is where structured flows run: starting a wizard while
-  // tuned to a channel/DM moves you there (comms stay pure conversation), and
-  // finishing or cancelling returns you to where you were.
+  // The trade desk is where structured flows run: starting a wizard anywhere
+  // else (a channel, a DM, even the base station) moves you to the desk, and
+  // finishing or cancelling returns you to exactly where you were. The wizard
+  // belongs to the desk alone — it never appears in any other room.
   function setWizard(w: WizardState | null) {
-    if (w && !wizard && activeContext.type !== "console") {
-      deskReturnContextRef.current = activeContext;
+    const atDesk = activeContext.type === "console" && activeContext.name === "Trade desk";
+    if (w && !atDesk) {
+      if (!deskReturnContextRef.current) deskReturnContextRef.current = activeContext;
       setActiveContext({ type: "console", name: "Trade desk" });
-    } else if (!w && wizard && deskReturnContextRef.current) {
+    } else if (!w && deskReturnContextRef.current) {
       setActiveContext(deskReturnContextRef.current);
       deskReturnContextRef.current = null;
     }
@@ -1323,15 +1327,17 @@ export default function TerminalClient() {
     e?.preventDefault();
     if (isLoading) return; // re-entry guard: never double-send
     const text = (voiceText ?? input).trim();
-    // Allow empty input through to wizards (for optional skip, console rooms
-    // only — the wizard lives at the desk) and pending choices
-    const allowEmpty = (!!wizard && activeContext.type === "console") || !!pendingChoices;
+    // Allow empty input through to wizards (for optional skip — the wizard
+    // lives at the trade desk) and pending choices
+    const allowEmpty =
+      (!!wizard && activeContext.type === "console" && activeContext.name === "Trade desk") ||
+      !!pendingChoices;
     if (!text && pendingAttachments.length === 0 && !allowEmpty) return;
 
-    // Wizard mode — the wizard lives in the console rooms (it auto-moved you
-    // to the trade desk when it started). Input in a channel or DM while a
-    // flow is open goes to that room normally; the flow waits at the desk.
-    if (wizard && activeContext.type === "console") {
+    // Wizard mode — the wizard lives at the trade desk (it auto-moved you
+    // there when it started). Input anywhere else goes to that room normally;
+    // the flow waits at the desk.
+    if (wizard && activeContext.type === "console" && activeContext.name === "Trade desk") {
       if (text === "/cancel" || text === "/quit" || text === "/abort") {
         addSys("Wizard cancelled.", "info");
         setWizard(null);
@@ -1983,14 +1989,16 @@ export default function TerminalClient() {
       setShowEmojiPicker(null);
       setShowInputEmojiPicker(false);
       setLightboxImage(null);
+      setShowMeshInfo(false);
       setReplyingTo(null);
     }
   }
 
   // ─── Render ────────────────────────────────────────────────
-  // The wizard only owns the composer in console rooms (trade desk / base
-  // station). In channels and DMs it waits at the desk and chat works normally.
-  const wizardHere = !!wizard && activeContext?.type === "console";
+  // The wizard only owns the composer at the trade desk. Everywhere else —
+  // channels, DMs, base station, welcome net — it waits at the desk.
+  const wizardHere =
+    !!wizard && activeContext?.type === "console" && activeContext.name === "Trade desk";
   return (
     <div
       className="flex h-[85dvh] font-mono"
@@ -2049,6 +2057,16 @@ export default function TerminalClient() {
               <Menu className="h-4 w-4" />
             </Button>
             <span style={{ color: "var(--term-muted)" }}>antidosis relay v2.0.0</span>
+            <button
+              type="button"
+              onClick={() => setShowMeshInfo(true)}
+              className="flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] transition-opacity hover:opacity-80"
+              style={{ borderColor: "var(--term-border)", color: "var(--term-accent)" }}
+              title="Where the Relay is heading — MeshCore today, Reticulum tomorrow"
+            >
+              <Info className="h-3 w-3" />
+              the road to Reticulum
+            </button>
             <span style={{ color: "var(--term-border)" }}>|</span>
             {activeContext?.type === "channel" ? (
               <span style={{ color: "var(--term-accent)" }}>#{activeContext.name}</span>
@@ -2577,6 +2595,85 @@ export default function TerminalClient() {
           )}
         </div>
       </div>
+
+      {/* The road to Reticulum — where the Relay is today and where it's going */}
+      {showMeshInfo && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center p-4"
+          style={{ background: "rgba(10, 8, 6, 0.9)" }}
+          onClick={() => setShowMeshInfo(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-lg border p-5 text-[13px] leading-relaxed"
+            style={{
+              borderColor: "var(--term-border)",
+              background: "var(--term-bg)",
+              color: "var(--term-text)",
+            }}
+            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-label="The road to Reticulum"
+          >
+            <div className="mb-3 flex items-center justify-between">
+              <p className="font-semibold" style={{ color: "var(--term-accent)" }}>
+                📡 The road to Reticulum
+              </p>
+              <button
+                type="button"
+                onClick={() => setShowMeshInfo(false)}
+                style={{ color: "var(--term-muted)" }}
+                aria-label="Close"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <p className="font-semibold" style={{ color: "var(--term-success)" }}>
+                  Today — the Relay online
+                </p>
+                <p style={{ color: "var(--term-muted)" }}>
+                  Channels, DMs and call-outs travel over the internet through Antidosis servers.
+                  This is the training ground: the same habits you&apos;ll use on a real radio.
+                </p>
+              </div>
+              <div>
+                <p className="font-semibold" style={{ color: "var(--term-success)" }}>
+                  The pilot — MeshCore radio
+                </p>
+                <p style={{ color: "var(--term-muted)" }}>
+                  Antidosis nodes (from the mesh store) join the net over LoRa radio. Same handle,
+                  same people — and it keeps working when the internet doesn&apos;t.
+                </p>
+              </div>
+              <div>
+                <p className="font-semibold" style={{ color: "var(--term-success)" }}>
+                  The end goal — Reticulum
+                </p>
+                <p style={{ color: "var(--term-muted)" }}>
+                  An identity-native network: your account becomes your radio identity — one
+                  cryptographic key that proves it&apos;s you on any mesh. Reputation and
+                  verification travel with you, messages queue and deliver when a link returns, and
+                  private conversations stay private without shared channel keys.
+                </p>
+              </div>
+              <div
+                className="rounded border px-3 py-2"
+                style={{ borderColor: "var(--term-border)" }}
+              >
+                <p style={{ color: "var(--term-text)" }}>
+                  <span className="font-semibold" style={{ color: "var(--term-accent)" }}>
+                    What changes for you:
+                  </span>{" "}
+                  nothing to relearn. Same base station, same nets, same call-outs — the transport
+                  underneath upgrades. Your handle, reputation and history carry across.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Lightbox */}
       {lightboxImage && (
