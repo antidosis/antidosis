@@ -1,8 +1,12 @@
 /**
- * Welcome net — a scripted demo exchange that plays in a read-only room so
- * new members watch a full call → interest → contract → review cycle before
- * their first transmission. Local playback only: nothing here touches the
- * API or other members.
+ * Welcome net — scripted demo exchanges that play in a read-only room so new
+ * members watch a full call → interest → contract → review cycle before their
+ * first transmission. Local playback only: nothing here touches the API or
+ * other members.
+ *
+ * Every command shown is real and spelled the way the Relay accepts it —
+ * if a flow changes, these scripts must change with it (see
+ * terminal-welcome.test.ts, which pins the key commands).
  */
 
 export interface WelcomeLine {
@@ -23,7 +27,7 @@ export const MAIN_WELCOME_SCRIPT: WelcomeScript = {
   lines: [
     {
       sender: null,
-      text: "📻 Welcome net — a demo channel. Watch how a call becomes a deal, then head to the base station and put out your own.",
+      text: "📻 Welcome net — a read-only demo. Nothing here is real; you're watching a full exchange, exactly as it happens on the live nets. Stay on frequency.",
     },
     {
       sender: "Nova · Gosford",
@@ -31,22 +35,63 @@ export const MAIN_WELCOME_SCRIPT: WelcomeScript = {
     },
     {
       sender: null,
-      text: "→ That broadcast was drafted into a call: “Help moving a piano” · $120 · Gosford. One /yes and it's on the board.",
-    },
-    { sender: "Marco · Woy Woy", text: "I can do that — got a ute, straps and a mate. /accept" },
-    { sender: null, text: "→ Marco expressed interest. Nova picked him — a contract was created." },
-    {
-      sender: null,
-      text: "→ Terms agreed: $120 cash, Saturday 9am, stairs both ends. Both signed. Deal is active.",
-    },
-    { sender: "Marco · Woy Woy", text: "All done — piano's in the lounge. /complete" },
-    {
-      sender: null,
-      text: "→ Both marked complete. Nova reviewed Marco ★9 “careful and on time”, Marco reviewed Nova ★10 “clear comms, paid on the spot”.",
+      text: "→ Nova said that in plain words at the base station. The Relay drafted it into a call — title, offer, suburb — and showed a review. One /yes and it's live on the board as call k4d2.",
     },
     {
       sender: null,
-      text: "That's the whole flow: call → interest → contract → done → reviews. Your reputation grows with every exchange. /exit the demo anytime — the base station is where your own calls start.",
+      text: "→ Forty minutes later, on the Central Coast channel:",
+    },
+    {
+      sender: "Marco · Woy Woy",
+      text: "/accept k4d2 Got a ute, straps, and a mate who's moved pianos before.",
+    },
+    {
+      sender: null,
+      text: "→ Interest expressed. Nova gets a notification — every poster does, every time. She runs /interests and sees two people keen on the piano call, each with an acceptance id.",
+    },
+    {
+      sender: "Nova · Gosford",
+      text: "/select a91f",
+    },
+    {
+      sender: null,
+      text: "→ That's Marco's acceptance id — picked. A contract is created (ref c81x): terms, signatures and messages now live in one place. The other interested member is politely released.",
+    },
+    {
+      sender: "Nova · Gosford",
+      text: "/terms c81x $120 cash on completion · Saturday 9am · stairs at both ends",
+    },
+    {
+      sender: null,
+      text: "→ Nova proposes terms, then /terms submit c81x. Marco reads them and answers /terms agree c81x. Every proposal, change and agreement is timestamped in the contract log.",
+    },
+    {
+      sender: "Marco · Woy Woy",
+      text: "/sign c81x Marco R.",
+    },
+    {
+      sender: null,
+      text: "→ Both parties sign (/sign c81x) — the deal is active. The contract pipeline shows it live: terms agreed, both signed, in progress.",
+    },
+    {
+      sender: null,
+      text: "→ Saturday comes. Piano's in the lounge by 10:15. Both of them run /complete c81x — +50 XP each, and the pipeline flips to complete.",
+    },
+    {
+      sender: "Nova · Gosford",
+      text: "/review c81x 9 Careful on the stairs, bang on time.",
+    },
+    {
+      sender: "Marco · Woy Woy",
+      text: "/review c81x 10 Clear comms, cash on the spot.",
+    },
+    {
+      sender: null,
+      text: "→ Reviews are 1–10, public on each other's profiles — and the /review wizard adds a private note only the other party ever sees. That's the whole net: call → interest → contract → signed → done → reviews. Reputation compounds with every exchange.",
+    },
+    {
+      sender: null,
+      text: "📻 That's the main exchange. Pick a deep dive below to go further, or /exit to the base station and put out your own call.",
     },
   ],
 };
@@ -55,9 +100,8 @@ export const MAIN_WELCOME_SCRIPT: WelcomeScript = {
 export const WELCOME_LINE_DELAY_MS = 1400;
 
 // ─── Deep dives ──────────────────────────────────────────────
-// After the main exchange, the welcome net offers short scripted deep dives
-// into the other ways to use the Relay. Same local-playback rules: nothing
-// here touches the API or other members.
+// Short scripted dives into the other ways to use the Relay. Same
+// local-playback rules: nothing here touches the API or other members.
 
 export const WELCOME_DEEP_DIVES: WelcomeScript[] = [
   {
@@ -66,20 +110,24 @@ export const WELCOME_DEEP_DIVES: WelcomeScript[] = [
     lines: [
       {
         sender: null,
-        text: "📡 Deep dive: putting out a call. At the base station you just say what you need — no forms, no commands.",
+        text: "📡 Deep dive: putting out a call. At the base station you don't fill in a form — you just say what you need, like keying a radio.",
       },
       { sender: "You", text: "I need a plumber in Gosford, offering $80" },
       {
         sender: null,
-        text: "→ The Relay hears the broadcast and drafts the call: title, offer, suburb — all filled in. You check the review and type /yes.",
+        text: "→ The Relay hears the broadcast and drafts the call: title “Plumber needed”, offer $80, location Gosford. You get a review screen — nothing submits until you type /yes.",
       },
       {
         sender: null,
-        text: "→ Missing a detail? It asks for just that piece, conversationally. Nothing submits without your /yes.",
+        text: "→ Missing a piece? It asks for just that piece, one question at a time: “What's your offer — money, goods, or a service?” Answer in words; it fills the rest.",
       },
       {
         sender: null,
-        text: "→ Works by voice too — key the mic and say it, exactly like a radio. Try it at the base station when you're ready.",
+        text: "→ Say it in a shared channel instead and a private banner pops up — only you can see it — offering to draft your words into a call. Channels stay conversation; drafting stays yours.",
+      },
+      {
+        sender: null,
+        text: "→ It works by voice too. Key the mic and say “I need a hand with my fence this weekend” — the transcript drafts the call the same way. Try it at the base station.",
       },
     ],
   },
@@ -89,19 +137,27 @@ export const WELCOME_DEEP_DIVES: WelcomeScript[] = [
     lines: [
       {
         sender: null,
-        text: "🛠 Deep dive: the trade desk. When you want every option — deadlines, skills, contracts, business identity — the desk runs structured flows.",
+        text: "🛠 Deep dive: the trade desk. Plain words are great for quick calls — when you want every option, the desk runs structured, step-by-step flows.",
       },
       {
         sender: null,
-        text: "→ Start one from a channel and you're moved to the desk automatically. Comms channels stay pure conversation.",
+        text: "→ Start a wizard from anywhere (/post, or the action bar) and you're moved to the desk automatically. Wizards never follow you into a channel — comms stay pure conversation.",
       },
       {
         sender: null,
-        text: "→ Quick post asks six essentials; detailed post asks everything. /back steps back, /edit changes any field, /cancel walks away.",
+        text: "→ First choice: quick or detailed. Quick asks six questions — title, description, what you're offering, where — then a review. On the board in under a minute.",
       },
       {
         sender: null,
-        text: "→ Wander off mid-flow and the wizard waits at the desk — it never follows you into a channel.",
+        text: "→ Detailed adds everything: deadline, time range, photos, required skills, whether you want a formal contract, and whether you post as yourself or your business.",
+      },
+      {
+        sender: null,
+        text: "→ Mid-flow controls: /back steps back one question, /cancel walks away cleanly. At the review, /edit 3 jumps straight back to fix field 3 — then /yes posts it.",
+      },
+      {
+        sender: null,
+        text: "→ Wander off mid-wizard and it waits for you at the desk, exactly where you left it — even across reloads. Your draft never leaks into a channel.",
       },
     ],
   },
@@ -111,19 +167,57 @@ export const WELCOME_DEEP_DIVES: WelcomeScript[] = [
     lines: [
       {
         sender: null,
-        text: "📶 Deep dive: going off-grid. When the internet drops, the Relay doesn't stop — it behaves like the mesh.",
+        text: "📶 Deep dive: going off-grid. Storm takes the towers down? The Relay behaves like the mesh itself — store and forward.",
       },
       {
         sender: null,
-        text: "→ Text you send while offline queues locally. An off-grid banner shows what's waiting.",
+        text: "→ Lose your link and keep typing. Every message you send while offline queues on your device — an off-grid banner shows exactly what's waiting.",
       },
       {
         sender: null,
-        text: "→ When the link returns, everything flushes in order — with each outcome in your scrollback.",
+        text: "→ When the link returns, the queue flushes in order — one by one, with each outcome in your scrollback. Nothing silently vanishes.",
       },
       {
         sender: null,
-        text: "→ With an Antidosis node, the radio carries your traffic while the towers are down. When the internet stops, the mesh doesn't.",
+        text: "→ Bound an Antidosis node to your account? The banner shows its callsign too — the same identity your radio carries on the mesh.",
+      },
+      {
+        sender: null,
+        text: "→ That's the point of the whole design: the app prepares you for the radio, and the radio carries you when the app can't. When the internet stops, the mesh doesn't.",
+      },
+    ],
+  },
+  {
+    id: "contracts-reviews",
+    title: "🤝 Contracts & reviews — up close",
+    lines: [
+      {
+        sender: null,
+        text: "🤝 Deep dive: the contract lifecycle, step by step. This is where a handshake becomes something both sides can rely on.",
+      },
+      {
+        sender: null,
+        text: "→ A contract is born when a poster picks someone: /interests to see who's keen, then /select <acceptance-id>. Both sides are notified and get a shared space for terms, messages and signatures.",
+      },
+      {
+        sender: null,
+        text: "→ Terms move in three beats: /terms <id> <text> proposes · /terms submit <id> sends them for review · /terms agree <id> accepts. Either side can counter-propose until both agree.",
+      },
+      {
+        sender: null,
+        text: "→ Then both parties /sign <id> — typed signature, timestamped. Only when both have signed is the deal active. /contract <id> shows the live pipeline at any point.",
+      },
+      {
+        sender: null,
+        text: "→ Work done? Both sides run /complete <id> (+50 XP each). Then /review <id> <1-10> <comment> — or bare /review opens the wizard, which also asks for private feedback only the other party sees.",
+      },
+      {
+        sender: null,
+        text: "→ Something went wrong? /request-cancel <id> asks the other side to unwind it; if they refuse, /escalate <id> sends it to admin dispute review. Every event — every change, signature, completion — is timestamped in the contract's audit log.",
+      },
+      {
+        sender: null,
+        text: "→ Reviews feed your reputation: /reputation shows where you stand, and completed exchanges earn XP and badges. That's the flywheel — good work becomes visible proof.",
       },
     ],
   },
