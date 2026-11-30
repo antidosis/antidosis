@@ -5,14 +5,30 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
 
 import type { RealtimeChannel } from "@supabase/supabase-js";
-import { X, Menu, Loader2, Paperclip, Send, Smile, Mic, MicOff, Reply } from "lucide-react";
+import {
+  X,
+  Menu,
+  Loader2,
+  Paperclip,
+  Send,
+  Smile,
+  Mic,
+  MicOff,
+  Reply,
+  Radio,
+  Plus,
+  Bell,
+  Users,
+  CircleHelp,
+} from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import type { ApiAcceptance, ApiContract } from "@/lib/api-types";
+import { CENTRAL_COAST_SUBURBS } from "@/lib/data/central-coast-suburbs";
 import { compressImage } from "@/lib/image-compress";
 import { createClient } from "@/lib/supabase/client";
 
-import { parseIntent } from "./terminal-agent";
+import { parseCallOut, parseIntent } from "./terminal-agent";
 import { COMMANDS, findClosestCommands } from "./terminal-commands";
 import { dispatchCommand } from "./terminal-handlers/index";
 import type { MyProfile } from "./terminal-handlers/types";
@@ -45,7 +61,7 @@ import type {
   Reaction,
 } from "./terminal-types";
 import { pushUndo } from "./terminal-undo";
-import { advanceWizard, getSteps } from "./terminal-wizard";
+import { advanceWizard, createWizard, getPrompt, getSteps } from "./terminal-wizard";
 
 // Minimal Web Speech API surface (not in the TS DOM lib).
 interface SpeechRecognitionResultLike {
@@ -129,7 +145,7 @@ export default function TerminalClient() {
   const [dmThreads, setDmThreads] = useState<Thread[]>([]);
   const [activeContext, setActiveContext] = useState<ActiveContext>({
     type: "console",
-    name: "Console",
+    name: "Base station",
   });
   const [dismissedPublicWarning, setDismissedPublicWarning] = useState(false);
   const [messages, setMessages] = useState<Msg[]>([]);
@@ -1013,6 +1029,7 @@ export default function TerminalClient() {
           images: data.images || [],
           offerImages: data.offerImages || [],
           requiresContract: !!data.requiresContract,
+          postedAs: data.postedAs === "business" ? "business" : "personal",
         };
         if (type === "edit_need" && data.needId) {
           const res = await fetch("/api/v1/needs/" + data.needId, {
@@ -1418,6 +1435,49 @@ export default function TerminalClient() {
 
     // Console natural language fallback
     if (activeContext?.type === "console") {
+      // "Put out a call": a plain-language broadcast ("I need a plumber in
+      // Gosford, offering $80") is drafted into a need. Complete drafts jump
+      // straight to the review step; incomplete ones continue conversationally
+      // from the first missing field — no form interrogation up front.
+      const draft = parseCallOut(text, CENTRAL_COAST_SUBURBS);
+      if (draft) {
+        const data: WizardData = {
+          postMode: "quick",
+          title: draft.title,
+          description: draft.description,
+          offerType: draft.offerType,
+          offerDescription: draft.offerDescription,
+          offerValue: draft.offerValue,
+          locationName: draft.locationName,
+        };
+        const steps = getSteps("post", data);
+        const requiredFields = [
+          "title",
+          "description",
+          "offerType",
+          "offerDescription",
+          "locationName",
+        ];
+        const firstMissing = steps.findIndex(
+          (s) => requiredFields.includes(s.field) && !data[s.field]
+        );
+        const reviewIdx = steps.findIndex((s) => s.type === "review");
+        const stepIdx = firstMissing === -1 ? reviewIdx : firstMissing;
+        const wizard = createWizard("post", data);
+        wizard.step = stepIdx;
+        wizard.prompt = getPrompt("post", stepIdx, data);
+        setWizard(wizard);
+        addSys(
+          stepIdx === reviewIdx
+            ? "📻 Call drafted from your broadcast — check it over, /yes to put it out."
+            : "📻 Call drafted — just a couple of details to fill in.",
+          "success"
+        );
+        addSys(wizard.prompt, "info");
+        setInput("");
+        return;
+      }
+
       const parsed = parseIntent(text);
       if (parsed.confidence >= 0.5 && parsed.intent !== "UNKNOWN") {
         addSys(
@@ -1427,8 +1487,9 @@ export default function TerminalClient() {
         );
       } else {
         addSys(
-          `Console mode: only /commands work here.\n` +
-            `💡 Try /ask ${text} to ask the agent, or select a channel/DM to chat.`,
+          `📻 Base station — say what you need in plain words and I'll draft the call\n` +
+            `   (e.g. "I need a plumber in Gosford, offering $80").\n` +
+            `💡 Or /ask ${text} · /post for the full wizard · tune into a channel to talk on the net.`,
           "info"
         );
       }
@@ -1772,7 +1833,7 @@ export default function TerminalClient() {
             ) : activeContext?.type === "dm" ? (
               <span style={{ color: "var(--term-accent)" }}>@{activeContext.otherUserName}</span>
             ) : activeContext?.type === "console" ? (
-              <span style={{ color: "var(--term-success)" }}>Console</span>
+              <span style={{ color: "var(--term-success)" }}>Base station</span>
             ) : (
               <span style={{ color: "var(--term-muted)" }}>--</span>
             )}
@@ -1912,7 +1973,7 @@ export default function TerminalClient() {
                   <Paperclip className="h-4 w-4" />
                 )}
               </button>
-              <span style={{ color: "var(--term-accent)" }}>$</span>
+              <span style={{ color: "var(--term-accent)" }}>»</span>
               <input
                 ref={inputRef}
                 type="text"
@@ -2075,7 +2136,7 @@ export default function TerminalClient() {
                   activeContext.otherUserName +
                   " - /help for commands, hold mic for voice"
                 : activeContext?.type === "console"
-                  ? "Console mode - commands are private"
+                  ? "Base station — say what you need, or type /commands"
                   : ""}
           </p>
           {/* Reverse-i-search overlay */}
@@ -2139,6 +2200,37 @@ export default function TerminalClient() {
             </div>
           )}
 
+          {/* Net controls — one-tap actions for members who don't know the commands yet */}
+          {!input && !wizard && !pendingChoices && (
+            <div className="mb-1 flex flex-wrap gap-1.5">
+              {[
+                { icon: Radio, label: "Browse needs", cmd: "needs" },
+                { icon: Plus, label: "Post a need", cmd: "post" },
+                { icon: Bell, label: "Notifications", cmd: "notifications" },
+                { icon: Users, label: "Who's online", cmd: "who" },
+                { icon: CircleHelp, label: "Help", cmd: "help" },
+              ].map((action) => (
+                <button
+                  key={action.cmd}
+                  type="button"
+                  onClick={async () => {
+                    const ctx = buildHandlerContext();
+                    await dispatchCommand(action.cmd, [], ctx);
+                  }}
+                  className="flex items-center gap-1.5 rounded border px-2 py-1 text-[11px] transition-opacity hover:opacity-80"
+                  style={{
+                    borderColor: "var(--term-border)",
+                    color: "var(--term-accent)",
+                    background: "var(--term-border)",
+                  }}
+                >
+                  <action.icon className="h-3 w-3" />
+                  {action.label}
+                </button>
+              ))}
+            </div>
+          )}
+
           {input.startsWith("/") && input.length > 1 && !wizard && !pendingChoices && (
             <div className="mt-1 flex flex-wrap gap-1">
               {(tabSuggestions.length > 0
@@ -2174,6 +2266,9 @@ export default function TerminalClient() {
                   title={c.description}
                 >
                   /{c.name}
+                  <span className="ml-1 opacity-60">
+                    {c.description.length > 36 ? c.description.slice(0, 36) + "…" : c.description}
+                  </span>
                 </button>
               ))}
             </div>

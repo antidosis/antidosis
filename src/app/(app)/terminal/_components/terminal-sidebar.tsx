@@ -74,8 +74,8 @@ export function TerminalSidebar({
             paddingLeft: activeContext?.type === "console" ? "6px" : "8px",
           }}
         >
-          <span style={{ color: "var(--term-muted)" }}>&gt;</span>
-          <span className="truncate">Console</span>
+          <span style={{ color: "var(--term-muted)" }}>📻</span>
+          <span className="truncate">Base station</span>
         </button>
         <div
           className="mb-1.5 mt-3 text-[10px] uppercase tracking-widest"

@@ -1,6 +1,6 @@
 "use client";
 
-import { COMMANDS } from "../terminal-commands";
+import { COMMANDS, resolveCommand } from "../terminal-commands";
 import {
   handleAdminStats,
   handleAdminUsers,
@@ -137,8 +137,14 @@ export async function dispatchCommand(
   args: string[],
   ctx: HandlerContext
 ): Promise<HandlerResult> {
+  // Resolve aliases (including typo aliases like "hlep") to the canonical
+  // registry name before anything else. Without this, typing an alias of an
+  // admin-only command (e.g. /adminstats) would skip the registry lookup and
+  // bypass the central adminOnly gate.
+  const canonical = resolveCommand(cmd)?.name ?? cmd;
+
   // Central adminOnly enforcement
-  const registry = COMMANDS.find((c) => c.name === cmd);
+  const registry = COMMANDS.find((c) => c.name === canonical);
   if (registry?.adminOnly && !ctx.isAdmin) {
     ctx.addSys("Admin only.", "error");
     return { handled: true };
@@ -147,7 +153,7 @@ export async function dispatchCommand(
   // Inject args into context so handlers can access them
   const fullCtx = { ...ctx, args };
 
-  switch (cmd) {
+  switch (canonical) {
     // Chat / Navigation
     case "chat":
     case "channel":

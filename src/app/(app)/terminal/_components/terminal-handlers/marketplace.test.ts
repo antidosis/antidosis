@@ -471,26 +471,26 @@ describe("marketplace handlers", () => {
       expect(ctx.addSys).toHaveBeenCalledWith("Usage: /need-close <need-id>", "error");
     });
 
-    it("cancels on negative confirm", async () => {
-      vi.stubGlobal(
-        "confirm",
-        vi.fn(() => false)
-      );
+    it("asks for typed confirmation before closing", async () => {
       const ctx = makeCtx({ args: ["n1"] });
       await handleNeedClose(ctx);
-      expect(ctx.addSys).not.toHaveBeenCalled();
+      expect(ctx.addSys).toHaveBeenCalledWith(
+        expect.stringContaining("/need-close n1 confirm"),
+        "info"
+      );
+      expect(global.fetch).not.toHaveBeenCalled();
     });
 
-    it("closes need successfully", async () => {
+    it("closes need successfully once confirmed", async () => {
       vi.mocked(global.fetch).mockResolvedValue({ ok: true, json: async () => ({}) } as Response);
-      const ctx = makeCtx({ args: ["n1"] });
+      const ctx = makeCtx({ args: ["n1", "confirm"] });
       await handleNeedClose(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(expect.stringContaining("archived"), "success");
     });
 
     it("handles API error", async () => {
       vi.mocked(global.fetch).mockRejectedValue(new Error(""));
-      const ctx = makeCtx({ args: ["n1"] });
+      const ctx = makeCtx({ args: ["n1", "confirm"] });
       await handleNeedClose(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(
         expect.stringContaining("Failed to archive need"),
@@ -506,26 +506,26 @@ describe("marketplace handlers", () => {
       expect(ctx.addSys).toHaveBeenCalledWith("Usage: /need-delete <need-id>", "error");
     });
 
-    it("cancels on negative confirm", async () => {
-      vi.stubGlobal(
-        "confirm",
-        vi.fn(() => false)
-      );
+    it("asks for typed confirmation before deleting", async () => {
       const ctx = makeCtx({ args: ["n1"] });
       await handleNeedDelete(ctx);
-      expect(ctx.addSys).not.toHaveBeenCalled();
+      expect(ctx.addSys).toHaveBeenCalledWith(
+        expect.stringContaining("/need-delete n1 confirm"),
+        "info"
+      );
+      expect(global.fetch).not.toHaveBeenCalled();
     });
 
-    it("deletes need successfully", async () => {
+    it("deletes need successfully once confirmed", async () => {
       vi.mocked(global.fetch).mockResolvedValue({ ok: true, json: async () => ({}) } as Response);
-      const ctx = makeCtx({ args: ["n1"] });
+      const ctx = makeCtx({ args: ["n1", "confirm"] });
       await handleNeedDelete(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith("✅ Need n1 deleted.", "success");
     });
 
     it("handles API error", async () => {
       vi.mocked(global.fetch).mockRejectedValue(new Error(""));
-      const ctx = makeCtx({ args: ["n1"] });
+      const ctx = makeCtx({ args: ["n1", "confirm"] });
       await handleNeedDelete(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(
         expect.stringContaining("Failed to delete need"),

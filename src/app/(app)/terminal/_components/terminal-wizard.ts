@@ -102,6 +102,28 @@ const CONTRACT_CHOICES = [
   { value: "no", label: "No, informal agreement is fine" },
 ];
 
+const POST_MODE_CHOICES = [
+  { value: "quick", label: "Quick post — just the essentials, on the board in a minute" },
+  { value: "detailed", label: "Detailed post — deadline, skills, contract, every option" },
+];
+
+const POSTED_AS_CHOICES = [
+  { value: "personal", label: "Personal — shows your public profile" },
+  {
+    value: "business",
+    label: "Business — shows your directory listing (needs a live listing + ABN)",
+  },
+];
+
+function numberedChoiceTransform(choices: { value: string }[]) {
+  return (value: string) => {
+    const v = value.trim().toLowerCase();
+    const num = parseInt(v, 10);
+    if (!isNaN(num) && num >= 1 && num <= choices.length) return choices[num - 1].value;
+    return v;
+  };
+}
+
 function getNeedCategoryChoices(offerType: string | undefined) {
   const incompatible = offerType ? INCOMPATIBLE_EXCHANGE_MODES[offerType] || [] : [];
   return EXCHANGE_MODES.filter((m) => !incompatible.includes(m.value)).map((m, i) => ({
@@ -111,6 +133,14 @@ function getNeedCategoryChoices(offerType: string | undefined) {
 }
 
 const POST_WIZARD_STEPS: WizardStep[] = [
+  {
+    field: "postMode",
+    type: "choice",
+    prompt: "How do you want to post?",
+    choices: POST_MODE_CHOICES,
+    validate: choiceValidator(["1", "2", "quick", "detailed"]),
+    transform: numberedChoiceTransform(POST_MODE_CHOICES),
+  },
   {
     field: "title",
     type: "text",
@@ -213,6 +243,19 @@ const POST_WIZARD_STEPS: WizardStep[] = [
     optional: true,
   },
   {
+    field: "requiredSkills",
+    type: "text",
+    prompt: "Any skills the helper should have? Separate them with commas.",
+    placeholder: "e.g. plumbing, gas fitting (optional — press Enter to skip)",
+    optional: true,
+    transform: (value) =>
+      value
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .slice(0, 10),
+  },
+  {
     field: "requiresContract",
     type: "choice",
     prompt: "Do you want a formal contract for this deal?",
@@ -222,6 +265,14 @@ const POST_WIZARD_STEPS: WizardStep[] = [
       const v = value.trim().toLowerCase();
       return v === "yes" || v === "y" || v === "1";
     },
+  },
+  {
+    field: "postedAs",
+    type: "choice",
+    prompt: "Post as yourself or as your business?",
+    choices: POSTED_AS_CHOICES,
+    validate: choiceValidator(["1", "2", "personal", "business"]),
+    transform: numberedChoiceTransform(POSTED_AS_CHOICES),
   },
   {
     field: "locationName",
@@ -484,17 +535,36 @@ function getWizardTitle(type: WizardState["type"]): string {
   return titles[type] || "Wizard";
 }
 
-export function getSteps(type: WizardState["type"], _data: WizardData): WizardStep[] {
+/** Fields a quick post asks for — everything else gets a sensible default. */
+const QUICK_POST_FIELDS = [
+  "postMode",
+  "title",
+  "description",
+  "offerType",
+  "offerDescription",
+  "locationName",
+  "_review",
+];
+
+export function getSteps(type: WizardState["type"], data: WizardData): WizardStep[] {
   switch (type) {
-    case "post":
+    case "post": {
+      // Quick post asks only the essentials; detailed asks for every option.
+      if (str(data.postMode) === "quick") {
+        return POST_WIZARD_STEPS.filter((s) => QUICK_POST_FIELDS.includes(s.field));
+      }
       return POST_WIZARD_STEPS;
+    }
     case "review":
       return REVIEW_WIZARD_STEPS;
     case "credential":
       return CREDENTIAL_WIZARD_STEPS;
     case "edit_need":
-      // Edit wizard uses same steps as post but skips some and pre-fills
-      return POST_WIZARD_STEPS.filter((s) => !["images", "offerImages"].includes(s.field));
+      // Edit wizard uses same steps as post but skips attachments and the
+      // fields that are fixed at creation (post mode, posted-as identity).
+      return POST_WIZARD_STEPS.filter(
+        (s) => !["postMode", "postedAs", "images", "offerImages"].includes(s.field)
+      );
     default:
       return [];
   }
@@ -713,28 +783,63 @@ function getEditHint(steps: WizardStep[]): string {
   return `Edit any field:\n${editable}`;
 }
 
+const POST_FIELD_LABELS: Record<string, string> = {
+  postMode: "Post mode",
+  title: "Title",
+  description: "Description",
+  deadline: "Deadline",
+  timeRange: "Time",
+  images: "Need Photos",
+  offerType: "Offer Type",
+  needCategory: "Category",
+  offerDescription: "Offer Desc",
+  offerValue: "Value",
+  offerImages: "Offer Photos",
+  requiredSkills: "Skills",
+  requiresContract: "Contract",
+  postedAs: "Post As",
+  locationName: "Location",
+};
+
+function formatPostField(field: string, data: WizardData): string {
+  switch (field) {
+    case "postMode":
+      return str(data.postMode) === "quick" ? "Quick" : "Detailed";
+    case "images":
+    case "offerImages": {
+      const attached = Array.isArray(data[field]) ? (data[field] as string[]) : [];
+      return attached.length > 0 ? `${attached.length} attached` : "None";
+    }
+    case "needCategory":
+      return getExchangeMode(str(data.needCategory) || null)?.label || "—";
+    case "offerValue":
+      return str(data.offerValue) ? `$${str(data.offerValue)}` : "—";
+    case "requiredSkills": {
+      const skills = Array.isArray(data.requiredSkills) ? (data.requiredSkills as string[]) : [];
+      return skills.length > 0 ? truncate(skills.join(", "), 40) : "—";
+    }
+    case "requiresContract":
+      return data.requiresContract ? "Required" : "Not required";
+    case "postedAs":
+      return str(data.postedAs) === "business" ? "Business" : "Personal";
+    default:
+      return truncate(str(data[field]) || "—", 40);
+  }
+}
+
 function buildPostReview(data: WizardData): string {
-  const mode = getExchangeMode(str(data.needCategory) || null);
-  const needImages = Array.isArray(data.images) ? data.images : [];
-  const offerImages = Array.isArray(data.offerImages) ? data.offerImages : [];
+  // Built from the live step list so the /edit <number> indices always match
+  // what the member sees — quick and detailed modes number differently.
+  const steps = getSteps("post", data).filter((s) => s.type !== "review");
+  const lines = steps.map(
+    (s, i) =>
+      `  │ ${String(i + 1).padStart(2)}. ${(POST_FIELD_LABELS[s.field] ?? s.field).padEnd(12)} ${formatPostField(s.field, data)}`
+  );
   return (
     `🧙 Review — Ready to Post?\n\n` +
     `  ┌─────────────────────────────────────────────────────────┐\n` +
-    `  │  1. Title        ${truncate(str(data.title) || "—", 40)}\n` +
-    `  │  2. Description  ${truncate(str(data.description) || "—", 40)}\n` +
-    `  │  3. Deadline     ${str(data.deadline) || "—"}\n` +
-    `  │  4. Time         ${str(data.timeRange) || "—"}\n` +
-    `  │  5. Need Photos  ${needImages.length > 0 ? needImages.length + " attached" : "None"}\n` +
-    `  │\n` +
-    `  │  6. Offer Type   ${str(data.offerType) || "—"}\n` +
-    `  │  7. Category     ${mode?.label || "—"}\n` +
-    `  │  8. Offer Desc   ${truncate(str(data.offerDescription) || "—", 40)}\n` +
-    `  │  9. Value        ${str(data.offerValue) ? "$" + str(data.offerValue) : "—"}\n` +
-    `  │ 10. Offer Photos ${offerImages.length > 0 ? offerImages.length + " attached" : "None"}\n` +
-    `  │\n` +
-    `  │ 11. Contract     ${data.requiresContract ? "Required" : "Not required"}\n` +
-    `  │ 12. Location     ${str(data.locationName) || "—"}\n` +
-    `  └─────────────────────────────────────────────────────────┘\n\n` +
+    lines.join("\n") +
+    `\n  └─────────────────────────────────────────────────────────┘\n\n` +
     `  Post this need? /yes to confirm, /edit <number> to change, /cancel to abort.`
   );
 }

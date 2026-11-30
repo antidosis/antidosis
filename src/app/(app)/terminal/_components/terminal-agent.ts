@@ -238,6 +238,99 @@ const INTENT_PATTERNS: { intent: Intent; patterns: RegExp[]; weight: number }[] 
   },
 ];
 
+// ─── Call-out drafting (mesh-net style need posting) ────────
+//
+// On a real mesh net you don't fill in a form — you key the mic and say what
+// you need and what you're offering. parseCallOut turns that kind of plain
+// broadcast ("I need a plumber in Gosford, offering $80") into a structured
+// need draft. The Relay pre-fills the post wizard with it: complete drafts go
+// straight to the review step, incomplete ones continue conversationally from
+// the first missing field.
+
+export interface CallOutDraft {
+  title: string;
+  description: string;
+  offerType: "service" | "item" | "money";
+  offerDescription?: string;
+  offerValue?: string;
+  locationName?: string;
+}
+
+const CALL_OUT_TRIGGER = /^(?:i need|i want|looking for|help me find|can someone|need)\b/i;
+
+/** Markers that split "what I need" from "what I offer". */
+const OFFER_MARKER =
+  /\b(?:in return|in exchange|i can offer|i'll offer|i can pay|i'll pay|willing to pay|offering|to swap|to trade|for trade)\b/i;
+
+/** "for $80" / "for 80 bucks" also introduces an offer. */
+const FOR_PRICE_MARKER = /\bfor\s+(?=\$?\d)/i;
+
+function titleFrom(needPart: string): string {
+  const words = needPart.trim().split(/\s+/).slice(0, 10);
+  const title = words.join(" ").replace(/[,.!?]+$/, "");
+  return title.length > 60 ? title.slice(0, 57).trimEnd() + "…" : title;
+}
+
+function inferOfferType(offerText: string): "service" | "item" | "money" {
+  if (/\$|\bpay\b|\bcash\b|\bbucks?\b|\bdollars?\b/i.test(offerText)) return "money";
+  if (/\bmy\b|\bswap\b|\btrade\b/i.test(offerText)) return "item";
+  return "service";
+}
+
+export function parseCallOut(
+  text: string,
+  suburbs: { name: string; formatted: string }[]
+): CallOutDraft | null {
+  const trimmed = text.trim();
+  if (!CALL_OUT_TRIGGER.test(trimmed)) return null;
+
+  // Split the broadcast into need / offer halves at the first offer marker.
+  const markerMatch = trimmed.match(OFFER_MARKER) ?? trimmed.match(FOR_PRICE_MARKER);
+  const needPart = markerMatch ? trimmed.slice(0, markerMatch.index).trim() : trimmed;
+  let offerPart = markerMatch
+    ? trimmed.slice((markerMatch.index ?? 0) + markerMatch[0].length).trim()
+    : "";
+
+  // Location: longest suburb name mentioned anywhere in the broadcast wins.
+  const lower = trimmed.toLowerCase();
+  const location = [...suburbs]
+    .sort((a, b) => b.name.length - a.name.length)
+    .find((s) => lower.includes(s.name.toLowerCase()));
+
+  // Strip the location out of the offer text so "offering $80 in Gosford"
+  // doesn't read as part of the offer description.
+  if (location && offerPart) {
+    offerPart = offerPart
+      .replace(
+        new RegExp(
+          `\\b(?:in|at|near|around)?\\s*${location.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`,
+          "ig"
+        ),
+        ""
+      )
+      .replace(/\s{2,}/g, " ")
+      .trim();
+  }
+
+  // The need text with the trigger phrase and location stripped.
+  const needCore = needPart
+    .replace(CALL_OUT_TRIGGER, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+  if (needCore.length < 4) return null;
+
+  const valueMatch = trimmed.match(/\$?(\d+(?:\.\d{1,2})?)/);
+
+  return {
+    title: titleFrom(needCore),
+    description: trimmed,
+    offerType: offerPart ? inferOfferType(offerPart) : "money",
+    offerDescription: offerPart || undefined,
+    offerValue: offerPart ? valueMatch?.[1] : undefined,
+    locationName: location?.formatted ?? location?.name,
+  };
+}
+
 export function parseIntent(input: string): ParsedIntent {
   const text = input.trim();
 

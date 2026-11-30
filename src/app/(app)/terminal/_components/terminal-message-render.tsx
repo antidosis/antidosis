@@ -109,6 +109,9 @@ export function TerminalMessageRender({ content }: { content: string }) {
 
   const linkRegex = /(https?:\/\/[^\s]+)/g;
   const segments = actualContent.split(linkRegex);
+  // Non-global twin for membership tests — .test() on a /g regex is stateful
+  // (lastIndex) and can intermittently fail to linkify a URL.
+  const linkTestRegex = /^https?:\/\/[^\s]+$/;
 
   const isSafeUrl = (url: string): boolean => {
     try {
@@ -120,7 +123,7 @@ export function TerminalMessageRender({ content }: { content: string }) {
   };
 
   const rendered = segments.map((seg, i) => {
-    if (linkRegex.test(seg) && isSafeUrl(seg)) {
+    if (linkTestRegex.test(seg) && isSafeUrl(seg)) {
       return (
         <a
           key={"link-" + i}

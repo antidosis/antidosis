@@ -302,8 +302,15 @@ export async function handleNeedClose(ctx: HandlerContext): Promise<HandlerResul
     ctx.addSys("Usage: /need-close <need-id>", "error");
     return { handled: true };
   }
-  if (!confirm("Are you sure you want to close this need? It will be archived."))
+  // Destructive actions confirm in chat, not a browser popup — the prompt and
+  // the outcome both stay visible in the scrollback.
+  if (ctx.args[1]?.toLowerCase() !== "confirm") {
+    ctx.addSys(
+      `⚠️ This archives need ${id} — it comes off the board but stays in your records.\nType /need-close ${id} confirm to go ahead.`,
+      "info"
+    );
     return { handled: true };
+  }
   try {
     await apiPatch(`/api/v1/needs/${id}`, { status: "archived" });
     ctx.addSys(`✅ Need ${id} archived.`, "success");
@@ -319,7 +326,13 @@ export async function handleNeedDelete(ctx: HandlerContext): Promise<HandlerResu
     ctx.addSys("Usage: /need-delete <need-id>", "error");
     return { handled: true };
   }
-  if (!confirm("Are you sure you want to delete this need?")) return { handled: true };
+  if (ctx.args[1]?.toLowerCase() !== "confirm") {
+    ctx.addSys(
+      `⚠️ This permanently deletes need ${id}. Type /need-delete ${id} confirm to go ahead.`,
+      "info"
+    );
+    return { handled: true };
+  }
   try {
     await apiDelete(`/api/v1/needs/${id}`);
     ctx.addSys(`✅ Need ${id} deleted.`, "success");
