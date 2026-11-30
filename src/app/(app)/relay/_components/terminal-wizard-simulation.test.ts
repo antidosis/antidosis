@@ -49,8 +49,10 @@ const AUTO_ANSWERS: Record<string, string> = {
   postMode: "quick",
   title: "Simulated need title",
   description: "A simulated description that is comfortably long enough.",
+  needValue: "",
   deadline: "",
   timeRange: "",
+  availableDays: "",
   images: "",
   offerType: "money",
   needCategory: "",
@@ -190,8 +192,10 @@ describe("detailed post wizard — every field", () => {
     "detailed", // postMode
     "Fix the leaky kitchen tap", // title
     "The tap under the kitchen sink has been dripping for a week straight.", // description
+    "120", // needValue
     "2026-07-01", // deadline
     "2 hours", // timeRange
+    "mon, wed", // availableDays
     "https://example.com/tap.jpg", // images
     "money", // offerType
     "paid-work", // needCategory
@@ -208,8 +212,12 @@ describe("detailed post wizard — every field", () => {
     const w = walk(createWizard("post"), DETAILED_INPUTS);
     expect(w.prompt).toContain("Ready to Post?");
     for (const fragment of [
+      "Ask Value",
+      "$120",
       "Deadline",
       "2026-07-01",
+      "Days",
+      "Mon, Wed",
       "Need Photos",
       "1 attached",
       "Paid",
@@ -234,6 +242,8 @@ describe("detailed post wizard — every field", () => {
       needCategory: "paid-work",
       offerType: "money",
       offerValue: 80,
+      needValue: 120,
+      availableDays: ["mon", "wed"],
       locationName: "gosford_2250",
       deadline: "2026-07-01",
       timeRange: "2 hours",
@@ -260,6 +270,7 @@ describe("detailed post wizard — every field", () => {
     // /edit resumes forward through the remaining steps — re-answer them
     const rest = walk(changed.state, [
       "2 hours",
+      "1,3",
       "https://example.com/tap.jpg",
       "money",
       "paid-work",
@@ -273,6 +284,7 @@ describe("detailed post wizard — every field", () => {
     ]);
     expect(rest.prompt).toContain("Ready to Post?");
     expect(rest.data.deadline).toBe("2026-08-15");
+    expect(rest.data.availableDays).toEqual(["mon", "wed"]);
   });
 
   it("rejects an out-of-range /edit target and re-shows the review", () => {
@@ -283,15 +295,27 @@ describe("detailed post wizard — every field", () => {
   });
 
   it("rejects a deadline in the wrong format and an over-max offer value", () => {
-    const w = walk(createWizard("post"), DETAILED_INPUTS.slice(0, 3));
+    const w = walk(createWizard("post"), DETAILED_INPUTS.slice(0, 4));
     const badDate = advanceWizard(w, "01/07/2026");
-    expect(badDate.state.step).toBe(3);
+    expect(badDate.state.step).toBe(4);
     expect(badDate.state.prompt).toContain("YYYY-MM-DD");
 
-    const atValue = walk(createWizard("post"), DETAILED_INPUTS.slice(0, 9));
+    const atValue = walk(createWizard("post"), DETAILED_INPUTS.slice(0, 11));
     const badValue = advanceWizard(atValue, "-5");
-    expect(badValue.state.step).toBe(9);
+    expect(badValue.state.step).toBe(11);
     expect(badValue.state.prompt).toContain("Minimum value is 0");
+  });
+
+  it("rejects an over-max need value and a bogus day pick", () => {
+    const atNeedValue = walk(createWizard("post"), DETAILED_INPUTS.slice(0, 3));
+    const badValue = advanceWizard(atNeedValue, "99999999");
+    expect(badValue.state.step).toBe(3);
+    expect(badValue.state.prompt).toContain("Maximum value is 1000000");
+
+    const atDays = walk(createWizard("post"), DETAILED_INPUTS.slice(0, 6));
+    const badDays = advanceWizard(atDays, "someday");
+    expect(badDays.state.step).toBe(6);
+    expect(badDays.state.prompt).toContain("Please pick days");
   });
 });
 
@@ -300,8 +324,10 @@ describe("rideshare post wizard", () => {
     "detailed", // postMode
     "Lift to Gosford on Tuesday", // title
     "Need a lift into Gosford for a morning appointment.", // description
+    "", // needValue
     "", // deadline
     "", // timeRange
+    "", // availableDays
     "", // images
     "money", // offerType
     "rideshare", // needCategory

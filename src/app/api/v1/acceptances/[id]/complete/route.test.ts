@@ -83,6 +83,12 @@ vi.mock("@/lib/email", () => ({
     mockSendContractCompletionMarkedEmail(...args),
 }));
 
+// ─── Gamification mock ───
+const mockAwardXp = vi.fn();
+vi.mock("@/lib/gamification", () => ({
+  awardXp: (...args: unknown[]) => mockAwardXp(...args),
+}));
+
 // ─── Helpers ───
 function makeRequest(url: string, options?: RequestInit): NextRequest {
   const req = new Request(url, options) as NextRequest;
@@ -129,6 +135,7 @@ describe("POST /api/v1/acceptances/[id]/complete", () => {
     vi.resetAllMocks();
     mockTransaction.mockImplementation(async (cb: (tx: unknown) => Promise<unknown>) => cb(mockTx));
     mockRateLimit.mockResolvedValue({ allowed: true, remaining: 10, resetAt: Date.now() + 60_000 });
+    mockAwardXp.mockResolvedValue({ awarded: true, xp: 50 });
   });
 
   it("returns 401 when unauthenticated", async () => {
@@ -290,6 +297,42 @@ describe("POST /api/v1/acceptances/[id]/complete", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.bothComplete).toBe(false);
+  });
+
+  it("awards complete_deal XP to the caller on their mark", async () => {
+    mockGetUser.mockResolvedValue({ data: { user: makeAuthUser() }, error: null });
+    mockProfileFindUnique.mockResolvedValue({ id: "profile-a" });
+    mockAcceptanceFindUnique.mockResolvedValue(makeAcceptance());
+    mockAcceptanceUpdate.mockResolvedValue({});
+    mockAcceptanceFindUniqueTx
+      .mockResolvedValueOnce({
+        posterMarkedComplete: true,
+        fulfillerMarkedComplete: false,
+        needId: "need-1",
+        userId: "profile-b",
+      })
+      .mockResolvedValueOnce({ id: "acc-1", status: "accepted" });
+
+    const res = await POST(makeRequest("http://localhost/api/v1/acceptances/acc-1/complete"), {
+      params: { id: "acc-1" },
+    });
+
+    expect(res.status).toBe(200);
+    expect(mockAwardXp).toHaveBeenCalledTimes(1);
+    expect(mockAwardXp).toHaveBeenCalledWith("profile-a", "complete_deal", "acc-1");
+  });
+
+  it("does not award XP when the mark is rejected", async () => {
+    mockGetUser.mockResolvedValue({ data: { user: makeAuthUser() }, error: null });
+    mockProfileFindUnique.mockResolvedValue({ id: "profile-a" });
+    mockAcceptanceFindUnique.mockResolvedValue(makeAcceptance({ posterMarkedComplete: true }));
+
+    const res = await POST(makeRequest("http://localhost/api/v1/acceptances/acc-1/complete"), {
+      params: { id: "acc-1" },
+    });
+
+    expect(res.status).toBe(400);
+    expect(mockAwardXp).not.toHaveBeenCalled();
   });
 
   it("returns 200 and completes when both mark complete", async () => {

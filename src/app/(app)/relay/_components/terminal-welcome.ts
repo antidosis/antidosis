@@ -149,7 +149,7 @@ export const WELCOME_DEEP_DIVES: WelcomeScript[] = [
       },
       {
         sender: null,
-        text: "→ Detailed adds everything: deadline, time range, photos, required skills, whether you want a formal contract, and whether you post as yourself or your business.",
+        text: "→ Detailed adds everything: the assumed value of the ask, deadline, time range, days that suit you, photos, required skills, whether you want a formal contract, and whether you post as yourself or your business.",
       },
       {
         sender: null,

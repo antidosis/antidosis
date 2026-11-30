@@ -81,11 +81,15 @@ model Profile {
   // admin), -points for abusive/frivolous reports. Never shown publicly as a
   // raw number — surfaced as guidance in the report UI and admin tooling.
   reportScore            Int       @default(0) @map("report_score")
+  // Server-side gamification XP — the single source of truth (the Relay
+  // mirrors this; nothing is stored client-side anymore).
+  xp                     Int       @default(0)
   lastSeenAt             DateTime? @map("last_seen_at")
   createdAt              DateTime  @default(now()) @map("created_at")
   updatedAt              DateTime  @updatedAt @map("updated_at")
 
   skills               Skill[]
+  xpEvents             XpEvent[]
   socialLinks          SocialLink[]
   credentials          Credential[]
   needsPosted          Need[]                @relation("NeedPoster")
@@ -156,6 +160,9 @@ model Need {
   offerType          String    @map("offer_type")
   offerDescription   String    @map("offer_description")
   offerValue         Float?    @map("offer_value")
+  // Optional fair value the poster places on what they're asking for —
+  // helps both sides judge the exchange and feeds SERR value estimates.
+  needValue          Float?    @map("need_value")
   isLocal            Boolean   @default(true) @map("is_local")
   locationName       String?   @map("location_name")
   destinationName    String?   @map("destination_name")
@@ -176,6 +183,8 @@ model Need {
   requiresContract   Boolean   @default(false) @map("requires_contract")
   deadline           DateTime?
   timeRange          String?   @map("time_range")
+  // JSON array of weekdays that suit the poster, e.g. ["mon","wed","sat"]
+  availableDays      String?   @map("available_days")
   images             String[]
   offerImages        String[]  @map("offer_images")
   // Gumtree-style monetisation: listing is always free; boostTier +
@@ -518,6 +527,23 @@ model Report {
   @@index([status, createdAt])
   @@index([targetType, targetId])
   @@map("reports")
+}
+
+model XpEvent {
+  id        String   @id @default(uuid())
+  profileId String   @map("profile_id")
+  action    String // "post_need" | "complete_deal" | "leave_review"
+  // Idempotency anchor — the need/contract/acceptance/review id the award
+  // came from. Unique per (profile, action, ref) so re-marks can't double-pay.
+  refId     String?  @map("ref_id")
+  amount    Int
+  createdAt DateTime @default(now()) @map("created_at")
+
+  profile Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@unique([profileId, action, refId])
+  @@index([profileId, createdAt])
+  @@map("xp_events")
 }
 
 model EmailLog {

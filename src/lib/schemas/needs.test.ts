@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { createNeedSchema, updateNeedSchema } from "./needs";
+import { createNeedSchema, parseAvailableDays, updateNeedSchema } from "./needs";
 
 describe("createNeedSchema", () => {
   const valid = {
@@ -116,6 +116,93 @@ describe("createNeedSchema", () => {
     }
     const upd = updateNeedSchema.safeParse({ offerValue: NaN });
     expect(upd.success).toBe(true);
+  });
+
+  it("accepts a needValue within bounds and rejects values outside them", () => {
+    const ok = createNeedSchema.safeParse({ ...valid, needValue: 250 });
+    expect(ok.success).toBe(true);
+    if (ok.success) expect(ok.data.needValue).toBe(250);
+
+    expect(createNeedSchema.safeParse({ ...valid, needValue: 0 }).success).toBe(true);
+    expect(createNeedSchema.safeParse({ ...valid, needValue: -1 }).success).toBe(false);
+    expect(createNeedSchema.safeParse({ ...valid, needValue: 1_000_001 }).success).toBe(false);
+    expect(createNeedSchema.safeParse({ ...valid, needValue: 1_000_000 }).success).toBe(true);
+  });
+
+  it("treats NaN needValue (empty number input) as unset", () => {
+    const result = createNeedSchema.safeParse({ ...valid, needValue: NaN });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.needValue == null).toBe(true);
+    }
+    const upd = updateNeedSchema.safeParse({ needValue: NaN });
+    expect(upd.success).toBe(true);
+  });
+
+  it("serialises availableDays to a deduped JSON string for storage", () => {
+    const result = createNeedSchema.safeParse({
+      ...valid,
+      availableDays: ["mon", "wed", "mon", "sat"],
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.availableDays).toBe('["mon","wed","sat"]');
+      expect(parseAvailableDays(result.data.availableDays)).toEqual(["mon", "wed", "sat"]);
+    }
+  });
+
+  it("stores an empty availableDays selection as null", () => {
+    const result = createNeedSchema.safeParse({ ...valid, availableDays: [] });
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.availableDays).toBeNull();
+  });
+
+  it("rejects unknown weekday codes and lists longer than 7", () => {
+    expect(createNeedSchema.safeParse({ ...valid, availableDays: ["mon", "funday"] }).success).toBe(
+      false
+    );
+    expect(
+      createNeedSchema.safeParse({
+        ...valid,
+        availableDays: ["mon", "mon", "mon", "mon", "mon", "mon", "mon", "mon"],
+      }).success
+    ).toBe(false);
+  });
+
+  it("updateNeedSchema accepts needValue and availableDays with the same rules", () => {
+    const ok = updateNeedSchema.safeParse({ needValue: 120, availableDays: ["fri", "sun"] });
+    expect(ok.success).toBe(true);
+    if (ok.success) {
+      expect(ok.data.needValue).toBe(120);
+      expect(ok.data.availableDays).toBe('["fri","sun"]');
+    }
+    expect(updateNeedSchema.safeParse({ needValue: 2_000_000 }).success).toBe(false);
+    expect(updateNeedSchema.safeParse({ availableDays: ["noday"] }).success).toBe(false);
+    // Explicit null clears a stored value
+    const clear = updateNeedSchema.safeParse({ needValue: null, availableDays: null });
+    expect(clear.success).toBe(true);
+    if (clear.success) {
+      expect(clear.data.needValue).toBeNull();
+      expect(clear.data.availableDays).toBeNull();
+    }
+  });
+});
+
+describe("parseAvailableDays", () => {
+  it("round-trips a stored JSON list", () => {
+    expect(parseAvailableDays('["mon","wed","sat"]')).toEqual(["mon", "wed", "sat"]);
+  });
+
+  it("returns an empty list for missing or malformed values", () => {
+    expect(parseAvailableDays(null)).toEqual([]);
+    expect(parseAvailableDays(undefined)).toEqual([]);
+    expect(parseAvailableDays("")).toEqual([]);
+    expect(parseAvailableDays("not json")).toEqual([]);
+    expect(parseAvailableDays('{"mon":true}')).toEqual([]);
+  });
+
+  it("drops entries that are not weekday codes", () => {
+    expect(parseAvailableDays('["mon","funday",3,"sun"]')).toEqual(["mon", "sun"]);
   });
 });
 

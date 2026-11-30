@@ -41,6 +41,12 @@ export interface HandlerContext {
   activeContext: ActiveContext;
   session: TerminalSession;
   setSession: (s: TerminalSession) => void;
+  /**
+   * Notify that an XP-earning action completed: the client refetches
+   * /api/v1/profiles/me, syncs the session's xp/badges mirror, and
+   * celebrates any new badges. Handlers never do XP math themselves.
+   */
+  refreshGamification: () => void | Promise<void>;
   setMessages: Dispatch<SetStateAction<Msg[]>>;
   setSysMessages: Dispatch<SetStateAction<SysMsg[]>>;
   addSys: (text: string, type?: "info" | "error" | "success" | "command") => void;

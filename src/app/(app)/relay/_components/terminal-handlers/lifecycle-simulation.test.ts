@@ -3,12 +3,15 @@
  * dispatch layer (dispatchCommand) against a stateful in-memory mock server.
  *
  * The mock mirrors the real /api/v1 routes it stands in for (needs,
- * acceptances, contracts, reviews): same guard ordering, same status
- * transitions, and every mutation body is validated with the REAL Zod schemas
- * from src/lib/schemas — a body the real API would 400 is recorded as a
- * schema violation and fails the test. The two acceptances routes declare
- * their schemas inline (they are not exported from src/lib/schemas), so the
- * mock re-declares those verbatim from the route source.
+ * acceptances, contracts, reviews, profiles/me): same guard ordering, same
+ * status transitions, the same server-side gamification awards as
+ * src/lib/gamification.ts (post_need 50 / complete_deal 50 / leave_review 10,
+ * idempotent per profile+action+refId, badges computed on read), and every
+ * mutation body is validated with the REAL Zod schemas from src/lib/schemas —
+ * a body the real API would 400 is recorded as a schema violation and fails
+ * the test. The two acceptances routes declare their schemas inline (they are
+ * not exported from src/lib/schemas), so the mock re-declares those verbatim
+ * from the route source.
  *
  * Nothing persists: all state lives in Maps built fresh per test, fetch is a
  * stub with no network, and web storage is cleared in afterEach.
@@ -32,7 +35,7 @@ import {
 import { dispatchCommand } from "./dispatch";
 import type { HandlerContext, MyProfile } from "./types";
 import { parseCallOut } from "../terminal-agent";
-import { addXp, loadSession } from "../terminal-session";
+import { loadSession, syncGamification } from "../terminal-session";
 import type { TerminalSession, WizardData, WizardState } from "../terminal-session";
 import { buildNeedSubmitBody, formatApiError } from "../terminal-submit";
 import { advanceWizard, createCallOutWizard } from "../terminal-wizard";
@@ -64,6 +67,10 @@ interface MockProfile {
   businessRatingAvg: number | null;
   businessRatingCount: number;
   locationName: string | null;
+  /** Server-owned XP mirror (Profile.xp). */
+  xp: number;
+  /** Idempotency anchor mirroring XpEvent's unique(profileId, action, refId). */
+  xpEvents: Set<string>;
 }
 
 interface MockNeed {
@@ -195,9 +202,42 @@ class MockServer {
       businessRatingAvg: null,
       businessRatingCount: 0,
       locationName: "woy_woy_2256",
+      xp: 0,
+      xpEvents: new Set<string>(),
     };
     this.profiles.set(profile.id, profile);
     return profile;
+  }
+
+  /**
+   * Mirror of src/lib/gamification.ts awardXp: idempotent per
+   * (profile, action, refId) — re-marks and retries never double-pay.
+   */
+  private awardXp(
+    p: MockProfile | undefined,
+    action: "post_need" | "complete_deal" | "leave_review",
+    refId: string,
+    amount: number
+  ): void {
+    if (!p) return;
+    const key = `${action}:${refId}`;
+    if (p.xpEvents.has(key)) return;
+    p.xpEvents.add(key);
+    p.xp += amount;
+  }
+
+  /** Mirror of computeBadges in src/lib/gamification.ts (streak badges are Relay-local). */
+  private badgesFor(p: MockProfile): string[] {
+    const needsPosted = [...this.needs.values()].filter((n) => n.posterId === p.id).length;
+    const reviewsReceived = this.reviews.filter((r) => r.receiverId === p.id).length;
+    const badges: string[] = [];
+    if (needsPosted >= 1) badges.push("🌱 Seedling");
+    if (p.jobsCompleted >= 5) badges.push("🤝 Dealmaker");
+    if (p.jobsCompleted >= 20) badges.push("🏆 Centurion");
+    if (reviewsReceived >= 5) badges.push("⭐ Critic");
+    if (p.ratingAvg && p.ratingAvg >= 9 && p.jobsCompleted >= 5) badges.push("🏅 Trusted");
+    if (p.isVerified) badges.push("🛡️ Verified");
+    return badges;
   }
 
   signIn(profileId: string): void {
@@ -319,6 +359,7 @@ class MockServer {
           createdAt: this.now(),
         };
         this.needs.set(need.id, need);
+        this.awardXp(me, "post_need", need.id, 50);
         return jsonResponse({ need: this.needJson(need, me.id) }, 201);
       }
 
@@ -577,6 +618,9 @@ class MockServer {
         if (isPoster) acceptance.posterMarkedComplete = true;
         else acceptance.fulfillerMarkedComplete = true;
         acceptance.updatedAt = this.now();
+        // Each party's +50 lands on their own mark (XpEvent unique per
+        // profile/action/refId makes a re-mark a no-op).
+        this.awardXp(me, "complete_deal", acceptance.id, 50);
         let bothComplete = false;
         if (acceptance.posterMarkedComplete && acceptance.fulfillerMarkedComplete) {
           bothComplete = true;
@@ -802,6 +846,9 @@ class MockServer {
           if (isPartyA) contract.aMarkedComplete = true;
           else contract.bMarkedComplete = true;
           contract.status = "pending_completion";
+          // Each party's +50 lands on their own mark (XpEvent unique per
+          // profile/action/refId makes a re-mark a no-op).
+          this.awardXp(me, "complete_deal", contract.id, 50);
           if (contract.aMarkedComplete && contract.bMarkedComplete) {
             contract.status = "completed";
             const need = contract.needId ? this.needs.get(contract.needId) : null;
@@ -1007,6 +1054,7 @@ class MockServer {
         };
       }
       this.reviews.push(review);
+      this.awardXp(me, "leave_review", review.contractId ?? review.acceptanceId!, 10);
       // Recompute the receiver's personal reputation bucket, as the route does.
       const receiver = this.profiles.get(receiverId);
       if (receiver) {
@@ -1025,7 +1073,9 @@ class MockServer {
     // ── Profiles ───────────────────────────────────────────
     if (resource === "profiles" && sub === "me" && method === "GET") {
       if (!me) return err(401, "Unauthorized");
-      return jsonResponse({ ...me, reviewsReceived: [] });
+      // The real route returns the profile with server-owned xp and
+      // computed badges (see src/lib/gamification.ts).
+      return jsonResponse({ ...me, xp: me.xp, badges: this.badgesFor(me), reviewsReceived: [] });
     }
 
     this.unexpectedCalls.push(`${method} ${path}`);
@@ -1054,6 +1104,24 @@ interface World {
 function makeActor(server: MockServer, fullName: string, userId: string): Actor {
   const profile = server.addProfile(fullName, userId);
   return { profile, session: loadSession(userId), sys: [], wizard: null, pushed: [] };
+}
+
+/**
+ * Mirror of terminal-client's refreshGamification: refetch profiles/me from
+ * the mock server, sync the session's xp/badges mirror, celebrate new badges.
+ */
+async function refreshActorGamification(actor: Actor): Promise<void> {
+  const res = await fetch("/api/v1/profiles/me");
+  if (!res.ok) return;
+  const profile = (await res.json()) as { xp: number; badges: string[] };
+  const { session: synced, newBadges } = syncGamification(actor.session, profile);
+  actor.session = synced;
+  if (newBadges.length > 0) {
+    actor.sys.push({
+      text: `🏅 New badge${newBadges.length > 1 ? "s" : ""} earned: ${newBadges.join(" ")}`,
+      type: "success",
+    });
+  }
 }
 
 function makeWorld(): World {
@@ -1097,6 +1165,7 @@ function makeWorld(): World {
       setSession: (s: TerminalSession) => {
         actor.session = s;
       },
+      refreshGamification: () => refreshActorGamification(actor),
       setMessages: vi.fn(),
       setSysMessages: vi.fn(),
       addSys: (text, type) => {
@@ -1174,8 +1243,9 @@ function driveWizard(actor: Actor, answers: string[]): WizardData {
 
 /**
  * Mirror of terminal-client's submitWizard for a finished post wizard: build
- * the body with the REAL buildNeedSubmitBody and POST it, granting post XP on
- * success exactly like the client does.
+ * the body with the REAL buildNeedSubmitBody and POST it. On success the mock
+ * API has awarded post_need server-side, so the actor resyncs its mirror from
+ * profiles/me exactly like the client does.
  */
 async function submitPostWizard(world: World, actor: Actor, data: WizardData): Promise<void> {
   const body = buildNeedSubmitBody("post", data);
@@ -1188,7 +1258,7 @@ async function submitPostWizard(world: World, actor: Actor, data: WizardData): P
   const result = (await res.json()) as { need?: MockNeed };
   if (res.ok) {
     actor.sys.push({ text: "Need posted successfully! +50 XP", type: "success" });
-    actor.session = addXp(actor.session, "post_need");
+    await refreshActorGamification(actor);
     expect(result.need?.id).toBeTruthy();
   } else {
     actor.sys.push({ text: formatApiError(result, "Failed to post need."), type: "error" });
@@ -1202,8 +1272,10 @@ async function postDetailedNeed(world: World, actor: Actor, title: string): Prom
     "detailed", // postMode
     title, // title
     `${title} — the full story, with enough detail to satisfy the ten character minimum.`,
+    "", // needValue (skip)
     "", // deadline (skip)
     "", // timeRange (skip)
+    "", // availableDays (skip)
     "", // images (skip)
     "money", // offerType
     "", // needCategory (skip)

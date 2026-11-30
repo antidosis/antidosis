@@ -46,6 +46,10 @@ export interface ApiNeed {
   needCategory?: string | null;
   offerDescription?: string | null;
   offerValue?: string | null;
+  /** Assumed dollar value of the ask (optional fairness signal). */
+  needValue?: string | number | null;
+  /** JSON weekday-code list, e.g. '["mon","wed"]'. */
+  availableDays?: string | null;
   deadline?: string | null;
   timeRange?: string | null;
   requiresContract?: boolean;

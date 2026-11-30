@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from "next/server";
 
 import { withApiHandler } from "@/lib/api-handler";
 import { sendContractCompletedEmail, sendContractCompletionMarkedEmail } from "@/lib/email";
+import { awardXp } from "@/lib/gamification";
 import { logger } from "@/lib/logger";
 import { createNotification } from "@/lib/notifications";
 import { prisma } from "@/lib/prisma";
@@ -125,6 +126,10 @@ export const POST = withApiHandler(
     });
 
     const bothComplete = updatedAcceptance?.status === "completed";
+
+    // Server-side XP: the caller earns complete_deal for their mark — once
+    // per party per deal, idempotent via the XpEvent unique key.
+    await awardXp(profile.id, "complete_deal", acceptance.id);
 
     if (bothComplete) {
       try {

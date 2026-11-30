@@ -18,6 +18,8 @@ const mockSocialLinkDeleteMany = vi.fn();
 const mockNotificationDeleteMany = vi.fn();
 const mockDeviceTokenDeleteMany = vi.fn();
 const mockContractUpdateMany = vi.fn();
+const mockNeedCount = vi.fn();
+const mockReviewCount = vi.fn();
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
@@ -29,6 +31,12 @@ vi.mock("@/lib/prisma", () => ({
     },
     directorySpecialty: {
       count: (...args: unknown[]) => mockDirectorySpecialtyCount(...args),
+    },
+    need: {
+      count: (...args: unknown[]) => mockNeedCount(...args),
+    },
+    review: {
+      count: (...args: unknown[]) => mockReviewCount(...args),
     },
     auditLog: {
       deleteMany: (...args: unknown[]) => mockAuditLogDeleteMany(...args),
@@ -123,6 +131,8 @@ function makeAuthUser(
 describe("GET /api/v1/profiles/me", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockNeedCount.mockResolvedValue(0);
+    mockReviewCount.mockResolvedValue(0);
   });
 
   it("returns 401 when unauthenticated", async () => {
@@ -255,6 +265,62 @@ describe("GET /api/v1/profiles/me", () => {
 
     expect(res.status).toBe(200);
     expect(mockProfileUpdate).not.toHaveBeenCalled();
+  });
+
+  it("includes xp and badges computed from live stats", async () => {
+    mockGetUser.mockResolvedValue({ data: { user: makeAuthUser() }, error: null });
+    mockProfileFindUnique.mockResolvedValue({
+      id: "profile-1",
+      accountType: "individual",
+      xp: 120,
+      jobsCompleted: 6,
+      ratingAvg: 9.4,
+      isVerified: true,
+      skills: [],
+      socialLinks: [],
+      credentials: [],
+      reviewsReceived: [],
+    });
+    mockNeedCount.mockResolvedValue(2);
+    mockReviewCount.mockResolvedValue(5);
+
+    const res = await GET(makeRequest("http://localhost/api/v1/profiles/me"));
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.xp).toBe(120);
+    expect(body.badges).toEqual([
+      "🌱 Seedling",
+      "🤝 Dealmaker",
+      "⭐ Critic",
+      "🏅 Trusted",
+      "🛡️ Verified",
+    ]);
+    expect(mockNeedCount).toHaveBeenCalledWith({ where: { posterId: "profile-1" } });
+    expect(mockReviewCount).toHaveBeenCalledWith({ where: { receiverId: "profile-1" } });
+  });
+
+  it("returns xp 0 and no badges for a fresh profile", async () => {
+    mockGetUser.mockResolvedValue({ data: { user: makeAuthUser() }, error: null });
+    mockProfileFindUnique.mockResolvedValue({
+      id: "profile-1",
+      accountType: "individual",
+      xp: 0,
+      jobsCompleted: 0,
+      ratingAvg: 0,
+      isVerified: false,
+      skills: [],
+      socialLinks: [],
+      credentials: [],
+      reviewsReceived: [],
+    });
+
+    const res = await GET(makeRequest("http://localhost/api/v1/profiles/me"));
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.xp).toBe(0);
+    expect(body.badges).toEqual([]);
   });
 });
 

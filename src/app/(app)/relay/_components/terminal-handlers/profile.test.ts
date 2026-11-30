@@ -65,6 +65,7 @@ function makeCtx(overrides: Partial<HandlerContext> = {}): HandlerContext {
       lastViewed: {},
     },
     setSession: vi.fn(),
+    refreshGamification: vi.fn(),
     setMessages: vi.fn(),
     setSysMessages: vi.fn(),
     addSys: vi.fn(),

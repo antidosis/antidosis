@@ -286,6 +286,7 @@ export const PATCH = withApiHandler(
     if (data.offerDescription !== undefined)
       updateData.offerDescription = sanitizePlainText(data.offerDescription);
     if (data.offerValue !== undefined) updateData.offerValue = data.offerValue;
+    if (data.needValue !== undefined) updateData.needValue = data.needValue;
     if (data.isLocal !== undefined) updateData.isLocal = data.isLocal;
     if (data.locationName !== undefined)
       updateData.locationName = data.locationName ? sanitizePlainText(data.locationName) : null;
@@ -305,6 +306,7 @@ export const PATCH = withApiHandler(
       updateData.deadline = data.deadline ? new Date(data.deadline) : null;
     if (data.timeRange !== undefined)
       updateData.timeRange = data.timeRange ? sanitizePlainText(data.timeRange) : null;
+    if (data.availableDays !== undefined) updateData.availableDays = data.availableDays;
     if (data.images !== undefined) updateData.images = sanitizeUrlArray(data.images);
     if (data.offerImages !== undefined) updateData.offerImages = sanitizeUrlArray(data.offerImages);
     if (data.requiresContract !== undefined) updateData.requiresContract = data.requiresContract;

@@ -5,6 +5,7 @@ import { auditLog, getClientInfo } from "@/lib/audit";
 import { logContractEvent } from "@/lib/contract-events";
 import { contractTitle } from "@/lib/direct-contract";
 import { sendContractCompletedEmail, sendContractCompletionMarkedEmail } from "@/lib/email";
+import { awardXp } from "@/lib/gamification";
 import { logger } from "@/lib/logger";
 import { createNotification } from "@/lib/notifications";
 import { requireActiveAccount } from "@/lib/participation";
@@ -127,6 +128,11 @@ export const POST = withApiHandler(
     });
 
     const bothComplete = updatedContract?.status === "completed";
+
+    // Server-side XP: the caller earns complete_deal for their mark. The
+    // XpEvent unique key (profileId, action, refId) makes this per-party —
+    // each side earns exactly once even across retries.
+    await awardXp(profile.id, "complete_deal", contract.id);
 
     // Notify both parties when fully complete
     if (bothComplete) {

@@ -73,6 +73,28 @@ describe("buildNeedSubmitBody", () => {
     expect(buildNeedSubmitBody("post", { ...baseData, offerValue: "" }).offerValue).toBeUndefined();
   });
 
+  it("includes needValue and availableDays when the wizard collected them", () => {
+    const body = buildNeedSubmitBody("post", {
+      ...baseData,
+      needValue: "240",
+      availableDays: ["mon", "wed"],
+    });
+    expect(body.needValue).toBe(240);
+    expect(body.availableDays).toEqual(["mon", "wed"]);
+  });
+
+  it("omits needValue and availableDays when unset or empty", () => {
+    const body = buildNeedSubmitBody("post", { ...baseData, needValue: "", availableDays: [] });
+    expect(body.needValue).toBeUndefined();
+    expect(body).not.toHaveProperty("availableDays");
+  });
+
+  it("omits needValue and availableDays from an edit PATCH that never collected them", () => {
+    const body = buildNeedSubmitBody("edit_need", baseData);
+    expect(body).not.toHaveProperty("needValue");
+    expect(body).not.toHaveProperty("availableDays");
+  });
+
   it("normalises optional fields", () => {
     const body = buildNeedSubmitBody("post", { ...baseData, needCategory: "" });
     expect(body.needCategory).toBeNull();

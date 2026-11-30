@@ -56,6 +56,7 @@ describe("terminal-handlers re-export", () => {
         lastViewed: {},
       },
       setSession: () => {},
+      refreshGamification: () => {},
       setMessages: () => {},
       setSysMessages: () => {},
       addSys: () => {},

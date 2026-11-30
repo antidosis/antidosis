@@ -3,7 +3,12 @@
  * ============================
  * Everything survives reload. Full state restoration for wizards,
  * environment variables, aliases, filesystem paths, lab data,
- * gamification, and settings.
+ * and settings.
+ *
+ * Gamification note: XP and badges are owned by the server (Profile.xp,
+ * computed badges on GET /api/v1/profiles/me). The session only MIRRORS
+ * them so render code keeps working offline between syncs. The daily
+ * streak stays local — it is cosmetic and resets with the calendar day.
  */
 
 const SESSION_KEY = "antidosis_terminal_session_v2";
@@ -63,9 +68,10 @@ export interface TerminalSession {
     scripts: Record<string, string[]>;
     folders: string[];
   };
-  // Gamification
+  // Gamification (mirror of server state — see syncGamification)
   xp: number;
   badges: string[];
+  /** Local, cosmetic daily streak — never leaves the device. */
   streakDays: number;
   lastActiveDate: string;
   /** Welcome net demo has played for this member. */
@@ -156,11 +162,9 @@ export function loadSession(userId: string): TerminalSession {
       lab: { ...defaults.lab, ...parsed.lab },
       lastViewed: { ...defaults.lastViewed, ...parsed.lastViewed },
     };
-    // First load of a new calendar day grants the daily-login XP and moves
-    // the streak; addXp stamps lastActiveDate so repeat loads don't re-grant.
-    const today = new Date().toISOString().split("T")[0];
-    if (merged.lastActiveDate !== today) return addXp(merged, "daily_login");
-    return merged;
+    // First load of a new calendar day moves the local streak;
+    // touchDailyStreak stamps lastActiveDate so repeat loads are no-ops.
+    return touchDailyStreak(merged);
   } catch {
     return defaultSession(userId);
   }
@@ -174,34 +178,43 @@ export function saveSession(session: TerminalSession): void {
   }
 }
 
-// ─── XP & Gamification ───────────────────────────────────────
+// ─── Gamification Mirror ─────────────────────────────────────
+// XP and badges are awarded and stored server-side (Profile.xp + XpEvent,
+// badges computed on read). The session mirrors them for rendering; these
+// helpers are the only way the mirror changes.
 
-const XP_TABLE: Record<string, number> = {
-  post_need: 50,
-  complete_deal: 50,
-  leave_review: 10,
-  send_message: 1,
-  daily_login: 10,
-};
-
-export function addXp(session: TerminalSession, action: keyof typeof XP_TABLE): TerminalSession {
-  const gain = XP_TABLE[action] || 0;
+/**
+ * Advance the local daily streak on the first activity of a new calendar
+ * day. Purely cosmetic — streaks live only in this session, reset with a
+ * missed day, and earn nothing.
+ */
+export function touchDailyStreak(session: TerminalSession): TerminalSession {
   const today = new Date().toISOString().split("T")[0];
-  let streak = session.streakDays;
-  if (session.lastActiveDate !== today) {
-    const yesterday = new Date();
-    yesterday.setDate(yesterday.getDate() - 1);
-    const yestStr = yesterday.toISOString().split("T")[0];
-    streak = session.lastActiveDate === yestStr ? streak + 1 : 1;
-  }
-  const streakBonus = Math.min(streak, 7) * 2;
-  const totalGain = gain + (action === "daily_login" ? streakBonus : 0);
+  if (session.lastActiveDate === today) return session;
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  const yestStr = yesterday.toISOString().split("T")[0];
+  const streak = session.lastActiveDate === yestStr ? session.streakDays + 1 : 1;
+  return { ...session, streakDays: streak, lastActiveDate: today };
+}
 
+export interface ServerGamification {
+  xp: number;
+  badges: string[];
+}
+
+/**
+ * Overwrite the session mirror with the server's gamification state and
+ * report which badges are additions, so the caller can celebrate them.
+ */
+export function syncGamification(
+  session: TerminalSession,
+  server: ServerGamification
+): { session: TerminalSession; newBadges: string[] } {
+  const newBadges = server.badges.filter((b) => !session.badges.includes(b));
   return {
-    ...session,
-    xp: session.xp + totalGain,
-    streakDays: streak,
-    lastActiveDate: today,
+    session: { ...session, xp: server.xp, badges: [...server.badges] },
+    newBadges,
   };
 }
 
@@ -239,73 +252,6 @@ export function getLevel(xp: number): { level: number; title: string; nextThresh
   ];
   const next = thresholds[level] ?? thresholds[thresholds.length - 1] * 2;
   return { level, title: titles[level - 1] ?? "Beyond", nextThreshold: next };
-}
-
-export function checkBadges(
-  session: TerminalSession,
-  stats: {
-    needsPosted: number;
-    dealsCompleted: number;
-    reviewsReceived: number;
-    ratingAvg: number | null;
-    isVerified: boolean;
-  }
-): string[] {
-  const newBadges: string[] = [];
-  const has = (b: string) => session.badges.includes(b);
-  const award = (b: string) => {
-    if (!has(b)) newBadges.push(b);
-  };
-
-  if (stats.needsPosted >= 1) award("🌱 Seedling");
-  if (stats.dealsCompleted >= 5) award("🤝 Dealmaker");
-  if (stats.dealsCompleted >= 20) award("🏆 Centurion");
-  if (stats.reviewsReceived >= 5) award("⭐ Critic");
-  if (stats.ratingAvg && stats.ratingAvg >= 9 && stats.dealsCompleted >= 5) award("🏅 Trusted");
-  if (stats.isVerified) award("🛡️ Verified");
-  if (session.streakDays >= 7) award("🔥 Streak Starter");
-  if (session.streakDays >= 30) award("⚡ Streak Master");
-
-  return newBadges;
-}
-
-interface BadgeProfile {
-  jobsCompleted: number;
-  ratingAvg: number | null;
-  isVerified: boolean;
-}
-
-export async function refreshBadges(
-  session: TerminalSession,
-  profile: BadgeProfile | null
-): Promise<{ session: TerminalSession; newBadges: string[] }> {
-  const [needsRes, meRes] = await Promise.all([
-    fetch("/api/v1/needs/mine").then((r) => (r.ok ? r.json() : [])),
-    fetch("/api/v1/profiles/me").then((r) => (r.ok ? r.json() : null)),
-  ]);
-  // /api/v1/needs/mine returns a bare array; /api/v1/profiles/me returns the
-  // profile with a reviewsReceived include (capped at 10 — plenty for the
-  // 5-received Critic threshold).
-  const needs = Array.isArray(needsRes) ? needsRes : [];
-  const reviewsReceived = Array.isArray(meRes?.reviewsReceived) ? meRes.reviewsReceived.length : 0;
-
-  const stats = {
-    needsPosted: needs.length,
-    dealsCompleted: profile?.jobsCompleted || 0,
-    reviewsReceived,
-    ratingAvg: profile?.ratingAvg ?? null,
-    isVerified: profile?.isVerified || false,
-  };
-
-  const newBadges = checkBadges(session, stats);
-  if (newBadges.length === 0) return { session, newBadges: [] };
-
-  const updatedSession = {
-    ...session,
-    badges: [...session.badges, ...newBadges],
-  };
-
-  return { session: updatedSession, newBadges };
 }
 
 // ─── Alias Resolution ────────────────────────────────────────

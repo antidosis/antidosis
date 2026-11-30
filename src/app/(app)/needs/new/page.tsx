@@ -43,6 +43,7 @@ import {
 import { detectRegulatedTrade } from "@/lib/regulated-trades";
 import { detectRegulatedWork } from "@/lib/regulated-work";
 import { createNeedSchema } from "@/lib/schemas";
+import { WEEKDAY_CODES, WEEKDAY_LABELS } from "@/lib/schemas/needs";
 import { createClient } from "@/lib/supabase/client";
 import { URGENT_CONTACT_MIN } from "@/lib/urgency";
 import { cn } from "@/lib/utils";
@@ -75,7 +76,7 @@ export default function CreateNeedPage() {
     setError,
     formState: { errors, isSubmitting },
   } = useForm<FormData>({
-    resolver: zodResolver(createNeedSchema),
+    resolver: zodResolver(createNeedSchema, undefined, { raw: true }),
     defaultValues: {
       offerType: "service",
       isLocal: true,
@@ -84,6 +85,7 @@ export default function CreateNeedPage() {
       requiredSkills: [],
       images: [],
       offerImages: [],
+      availableDays: [],
       requiresContract: false,
       postedAs: "personal",
     },
@@ -271,7 +273,7 @@ export default function CreateNeedPage() {
           <span>
             <span className="block text-sm font-medium text-gold">Detailed post</span>
             <span className="hidden text-xs text-ash sm:block">
-              Photos, skills, timing and terms
+              Days, timing, photos, skills and terms
             </span>
           </span>
         </button>
@@ -422,6 +424,22 @@ export default function CreateNeedPage() {
                 <p className="text-sm text-bad">{errors.description.message}</p>
               )}
             </div>
+            <div className="space-y-2 sm:max-w-xs">
+              <Label htmlFor="need-value">Assumed value ($) — optional</Label>
+              <Input
+                id="need-value"
+                type="number"
+                min="0"
+                placeholder="0.00"
+                className="text-base"
+                {...register("needValue", { valueAsNumber: true })}
+              />
+              {errors.needValue && <p className="text-sm text-bad">{errors.needValue.message}</p>}
+              <p className="text-xs text-ash">
+                Optionally place a fair value on what you&apos;re asking for — it helps both sides
+                judge the exchange.
+              </p>
+            </div>
             <Controller
               name="urgency"
               control={control}
@@ -535,6 +553,21 @@ export default function CreateNeedPage() {
                 <p className="text-sm text-bad">{errors.offerDescription.message}</p>
               )}
             </div>
+            <div className="space-y-2 sm:col-span-2 sm:max-w-xs">
+              <Label htmlFor="offer-value">Estimated value ($) — optional</Label>
+              <Input
+                id="offer-value"
+                type="number"
+                min="0"
+                placeholder="0.00"
+                className="text-base"
+                {...register("offerValue", { valueAsNumber: true })}
+              />
+              {errors.offerValue && <p className="text-sm text-bad">{errors.offerValue.message}</p>}
+              <p className="text-xs text-ash">
+                A rough dollar value keeps exchanges fair and helps with tax-time records (SERR).
+              </p>
+            </div>
           </div>
         </section>
 
@@ -591,22 +624,66 @@ export default function CreateNeedPage() {
 
         {mode === "detailed" && (
           <div className="space-y-5">
+            <section className="vessel rounded-lg p-5 sm:p-6">
+              <h2 className="text-base font-medium text-gold">Details that convert</h2>
+              <p className="mt-1 text-sm text-ash">
+                Optional — posts that spell out days, timeframes and value get noticeably more
+                responses.
+              </p>
+              <div className="mt-5 space-y-2">
+                <Label>Days that suit you (optional)</Label>
+                <Controller
+                  name="availableDays"
+                  control={control}
+                  render={({ field }) => {
+                    const selected = field.value ?? [];
+                    return (
+                      <div className="flex flex-wrap gap-2">
+                        {WEEKDAY_CODES.map((code) => {
+                          const active = selected.includes(code);
+                          return (
+                            <button
+                              key={code}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() =>
+                                field.onChange(
+                                  active ? selected.filter((d) => d !== code) : [...selected, code]
+                                )
+                              }
+                              className={cn(
+                                "min-h-10 min-w-11 rounded border px-3 text-sm font-medium",
+                                active
+                                  ? "border-sun/45 bg-sun/[0.08] text-gold"
+                                  : "border-line bg-inset text-ash hover:border-linehi hover:text-gold"
+                              )}
+                            >
+                              {WEEKDAY_LABELS[code]}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    );
+                  }}
+                />
+              </div>
+              <div className="mt-5 space-y-2 sm:max-w-xs">
+                <Label htmlFor="need-time" className="inline-flex items-center gap-2">
+                  <Clock className="h-4 w-4 text-ash" /> Preferred timeframe (optional)
+                </Label>
+                <Input id="need-time" placeholder="e.g. 2–4 hours" {...register("timeRange")} />
+                {errors.timeRange && <p className="text-sm text-bad">{errors.timeRange.message}</p>}
+              </div>
+            </section>
+
             <section className="grid gap-5 lg:grid-cols-2">
               <div className="vessel rounded-lg p-5 sm:p-6">
-                <h2 className="mb-5 text-base font-medium text-gold">Timing and skills</h2>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="need-deadline" className="inline-flex items-center gap-2">
-                      <Calendar className="h-4 w-4 text-ash" /> Deadline
-                    </Label>
-                    <Input id="need-deadline" type="date" {...register("deadline")} />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="need-time" className="inline-flex items-center gap-2">
-                      <Clock className="h-4 w-4 text-ash" /> Time estimate
-                    </Label>
-                    <Input id="need-time" placeholder="e.g. 2–4 hours" {...register("timeRange")} />
-                  </div>
+                <h2 className="mb-5 text-base font-medium text-gold">Deadline and skills</h2>
+                <div className="space-y-2">
+                  <Label htmlFor="need-deadline" className="inline-flex items-center gap-2">
+                    <Calendar className="h-4 w-4 text-ash" /> Deadline
+                  </Label>
+                  <Input id="need-deadline" type="date" {...register("deadline")} />
                 </div>
                 <div className="mt-5 space-y-2">
                   <Label>Required skills (optional)</Label>
@@ -633,7 +710,7 @@ export default function CreateNeedPage() {
               </div>
 
               <div className="vessel rounded-lg p-5 sm:p-6">
-                <h2 className="mb-5 text-base font-medium text-gold">Photos and value</h2>
+                <h2 className="mb-5 text-base font-medium text-gold">Photos</h2>
                 <Controller
                   name="images"
                   control={control}
@@ -647,19 +724,6 @@ export default function CreateNeedPage() {
                     />
                   )}
                 />
-                <div className="mt-5 space-y-2">
-                  <Label htmlFor="offer-value">Estimated offer value (optional)</Label>
-                  <Input
-                    id="offer-value"
-                    type="number"
-                    min="0"
-                    placeholder="0.00"
-                    {...register("offerValue", { valueAsNumber: true })}
-                  />
-                  {errors.offerValue && (
-                    <p className="text-sm text-bad">{errors.offerValue.message}</p>
-                  )}
-                </div>
                 <div className="mt-5">
                   <Controller
                     name="offerImages"
@@ -734,7 +798,8 @@ export default function CreateNeedPage() {
             onClick={() => setMode("detailed")}
             className="flex w-full items-center justify-center gap-2 rounded-lg border border-dashed border-linehi px-4 py-3 text-sm text-ash hover:border-mercury/40 hover:text-gold"
           >
-            <SlidersHorizontal className="h-4 w-4" /> Add photos, skills, timing or written terms
+            <SlidersHorizontal className="h-4 w-4" /> Add days, timing, photos, skills or written
+            terms
           </button>
         )}
 

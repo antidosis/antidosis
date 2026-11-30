@@ -65,7 +65,9 @@ export default function EditNeedPage() {
     setError,
     formState: { errors, isSubmitting },
   } = useForm<FormData>({
-    resolver: zodResolver(updateNeedSchema),
+    // raw: availableDays transforms to a JSON string in the schema output —
+    // the form keeps the input shape and the API re-validates server-side.
+    resolver: zodResolver(updateNeedSchema, undefined, { raw: true }),
     defaultValues: {
       offerType: "service",
       requiredSkills: [],

@@ -15,9 +15,10 @@ export function str(value: WizardValue | undefined): string {
 /**
  * Build the create/update need request body from wizard data.
  *
- * The edit wizard never collects images, offerImages, postedAs or postMode —
- * including them in a PATCH would wipe photos and flip a business post back
- * to personal, so they only ship on create.
+ * The edit wizard never collects images, offerImages, needValue,
+ * availableDays, postedAs or postMode — including them in a PATCH would wipe
+ * photos, reset value signals and flip a business post back to personal, so
+ * they only ship when the wizard actually collected them (i.e. on create).
  */
 export function buildNeedSubmitBody(
   type: "post" | "edit_need",
@@ -36,6 +37,11 @@ export function buildNeedSubmitBody(
     requiredSkills: data.requiredSkills || [],
     requiresContract: !!data.requiresContract,
   };
+  // Optional value/availability signals — only when the wizard collected them.
+  if (data.needValue) body.needValue = Number(data.needValue);
+  if (Array.isArray(data.availableDays) && data.availableDays.length > 0) {
+    body.availableDays = data.availableDays;
+  }
   // Rideshare calls carry a destination (required by the schema for that category).
   if (typeof data.destinationName === "string" && data.destinationName.trim()) {
     body.destinationName = data.destinationName;

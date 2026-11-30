@@ -460,6 +460,97 @@ describe("PATCH /api/v1/needs/[id]", () => {
     expect(mockNeedUpdate).toHaveBeenCalled();
   });
 
+  it("persists needValue and availableDays, and clears them on explicit null", async () => {
+    mockGetUser.mockResolvedValue({ data: { user: makeAuthUser() }, error: null });
+    mockProfileFindUnique.mockResolvedValue({
+      id: "profile-1",
+      mobileVerified: true,
+      bannedAt: null,
+    });
+    mockNeedFindUnique.mockResolvedValue({ posterId: "profile-1", status: "open", isLocal: true });
+    mockNeedUpdate.mockResolvedValue({
+      id: "b1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+      poster: { id: "profile-1", fullName: "Test", avatarUrl: null },
+      requiredSkills: [],
+    });
+
+    const res = await PATCH(
+      makeRequest("http://localhost/api/v1/needs/need-1", {
+        method: "PATCH",
+        body: JSON.stringify({ needValue: 150, availableDays: ["tue", "thu"] }),
+      }),
+      { params: { id: "b1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d" } }
+    );
+
+    expect(res.status).toBe(200);
+    const updateData = mockNeedUpdate.mock.calls[0][0].data;
+    expect(updateData.needValue).toBe(150);
+    expect(updateData.availableDays).toBe('["tue","thu"]');
+
+    mockNeedUpdate.mockClear();
+    const clear = await PATCH(
+      makeRequest("http://localhost/api/v1/needs/need-1", {
+        method: "PATCH",
+        body: JSON.stringify({ needValue: null, availableDays: null }),
+      }),
+      { params: { id: "b1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d" } }
+    );
+
+    expect(clear.status).toBe(200);
+    const clearData = mockNeedUpdate.mock.calls[0][0].data;
+    expect(clearData.needValue).toBeNull();
+    expect(clearData.availableDays).toBeNull();
+  });
+
+  it("leaves needValue and availableDays untouched when absent from the PATCH", async () => {
+    mockGetUser.mockResolvedValue({ data: { user: makeAuthUser() }, error: null });
+    mockProfileFindUnique.mockResolvedValue({
+      id: "profile-1",
+      mobileVerified: true,
+      bannedAt: null,
+    });
+    mockNeedFindUnique.mockResolvedValue({ posterId: "profile-1", status: "open", isLocal: true });
+    mockNeedUpdate.mockResolvedValue({
+      id: "b1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+      poster: { id: "profile-1", fullName: "Test", avatarUrl: null },
+      requiredSkills: [],
+    });
+
+    const res = await PATCH(
+      makeRequest("http://localhost/api/v1/needs/need-1", {
+        method: "PATCH",
+        body: JSON.stringify({ title: "Updated Title" }),
+      }),
+      { params: { id: "b1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d" } }
+    );
+
+    expect(res.status).toBe(200);
+    const updateData = mockNeedUpdate.mock.calls[0][0].data;
+    expect(updateData).not.toHaveProperty("needValue");
+    expect(updateData).not.toHaveProperty("availableDays");
+  });
+
+  it("rejects an out-of-range needValue", async () => {
+    mockGetUser.mockResolvedValue({ data: { user: makeAuthUser() }, error: null });
+    mockProfileFindUnique.mockResolvedValue({
+      id: "profile-1",
+      mobileVerified: true,
+      bannedAt: null,
+    });
+    mockNeedFindUnique.mockResolvedValue({ posterId: "profile-1", status: "open", isLocal: true });
+
+    const res = await PATCH(
+      makeRequest("http://localhost/api/v1/needs/need-1", {
+        method: "PATCH",
+        body: JSON.stringify({ needValue: 5_000_000 }),
+      }),
+      { params: { id: "b1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d" } }
+    );
+
+    expect(res.status).toBe(400);
+    expect(mockNeedUpdate).not.toHaveBeenCalled();
+  });
+
   it("updates need successfully with skills", async () => {
     mockGetUser.mockResolvedValue({ data: { user: makeAuthUser() }, error: null });
     mockProfileFindUnique.mockResolvedValue({

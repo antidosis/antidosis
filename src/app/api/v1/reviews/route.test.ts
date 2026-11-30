@@ -60,6 +60,12 @@ vi.mock("@/lib/email", () => ({
   sendReviewReceivedEmail: (...args: unknown[]) => mockSendReviewReceivedEmail(...args),
 }));
 
+// ─── Gamification mock ───
+const mockAwardXp = vi.fn();
+vi.mock("@/lib/gamification", () => ({
+  awardXp: (...args: unknown[]) => mockAwardXp(...args),
+}));
+
 function makeRequest(body: Record<string, unknown>): NextRequest {
   const req = new Request("http://localhost/api/v1/reviews", {
     method: "POST",
@@ -96,6 +102,7 @@ describe("POST /api/v1/reviews", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockRateLimit.mockResolvedValue({ allowed: true, remaining: 10, resetAt: Date.now() + 60_000 });
+    mockAwardXp.mockResolvedValue({ awarded: true, xp: 10 });
   });
 
   it("returns 401 when not authenticated", async () => {
@@ -218,6 +225,26 @@ describe("POST /api/v1/reviews", () => {
       expect(res.status).toBe(400);
       const json = await res.json();
       expect(json.error).toContain("already reviewed");
+      expect(mockAwardXp).not.toHaveBeenCalled();
+    });
+
+    it("awards leave_review XP to the giver on successful creation", async () => {
+      mockContractFindUnique.mockResolvedValue({
+        id: C1,
+        status: "completed",
+        partyAId: PROF1,
+        partyBId: PROF2,
+        reviews: [],
+        need: null,
+      });
+      mockReviewCreate.mockResolvedValue({ id: "rev-1" });
+      mockReviewAggregate
+        .mockResolvedValueOnce({ _avg: { rating: 5 }, _count: { rating: 1 } })
+        .mockResolvedValueOnce({ _avg: { rating: null }, _count: { rating: 0 } });
+      mockProfileUpdate.mockResolvedValue({ id: PROF2 });
+      const res = await POST(makeRequest({ contractId: C1, receiverId: PROF2, rating: 5 }));
+      expect(res.status).toBe(201);
+      expect(mockAwardXp).toHaveBeenCalledWith(PROF1, "leave_review", "rev-1");
     });
 
     it("returns 201 and updates receiver rating", async () => {
@@ -488,6 +515,24 @@ describe("POST /api/v1/reviews", () => {
           },
         })
       );
+    });
+
+    it("awards leave_review XP for an acceptance review", async () => {
+      mockAcceptanceFindUnique.mockResolvedValue({
+        id: A1,
+        need: { requiresContract: false, posterId: PROF2, postedAs: "personal" },
+        userId: PROF1,
+        status: "completed",
+        reviews: [],
+      });
+      mockReviewCreate.mockResolvedValue({ id: "rev-1" });
+      mockReviewAggregate
+        .mockResolvedValueOnce({ _avg: { rating: 4 }, _count: { rating: 2 } })
+        .mockResolvedValueOnce({ _avg: { rating: null }, _count: { rating: 0 } });
+      mockProfileUpdate.mockResolvedValue({ id: PROF2 });
+      const res = await POST(makeRequest({ acceptanceId: A1, receiverId: PROF2, rating: 4 }));
+      expect(res.status).toBe(201);
+      expect(mockAwardXp).toHaveBeenCalledWith(PROF1, "leave_review", "rev-1");
     });
 
     it("attributes acceptance reviews of a business poster to the business bucket", async () => {

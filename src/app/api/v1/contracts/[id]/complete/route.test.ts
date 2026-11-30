@@ -68,6 +68,13 @@ vi.mock("@/lib/notifications", () => ({
   createNotification: (...args: unknown[]) => mockCreateNotification(...args),
 }));
 
+// ─── Gamification mock ───
+const mockAwardXp = vi.fn();
+
+vi.mock("@/lib/gamification", () => ({
+  awardXp: (...args: unknown[]) => mockAwardXp(...args),
+}));
+
 // ─── Audit mocks ───
 const mockAuditLog = vi.fn();
 const mockGetClientInfo = vi.fn();
@@ -133,6 +140,7 @@ describe("POST /api/v1/contracts/[id]/complete", () => {
     mockCreateNotification.mockResolvedValue(undefined);
     mockSendContractCompletedEmail.mockResolvedValue(undefined);
     mockSendContractCompletionMarkedEmail.mockResolvedValue(undefined);
+    mockAwardXp.mockResolvedValue({ awarded: true, xp: 50 });
   });
 
   it("returns 401 when unauthenticated", async () => {
@@ -303,6 +311,61 @@ describe("POST /api/v1/contracts/[id]/complete", () => {
     expect(res.status).toBe(400);
     const body = await res.json();
     expect(body.error).toBe("Already marked complete");
+  });
+
+  it("awards complete_deal XP to the caller on their mark", async () => {
+    mockGetUser.mockResolvedValue({
+      data: { user: makeAuthUser() },
+      error: null,
+    });
+    mockProfileFindUnique.mockResolvedValue({ id: "profile-a" });
+    mockContractFindUnique.mockResolvedValue(makeContract());
+
+    const pendingContract = makeContract({
+      aMarkedComplete: true,
+      status: "pending_completion",
+    });
+    mockTx.contract.update.mockResolvedValue(pendingContract);
+    mockTx.contract.findUnique
+      .mockResolvedValueOnce({
+        aMarkedComplete: true,
+        bMarkedComplete: false,
+        status: "pending_completion",
+        needId: "need-1",
+        partyAId: "profile-a",
+        partyBId: "profile-b",
+      })
+      .mockResolvedValueOnce(pendingContract);
+
+    const res = await POST(
+      makeRequest("http://localhost/api/v1/contracts/contract-1/complete", {
+        method: "POST",
+      }),
+      { params: { id: "contract-1" } }
+    );
+
+    expect(res.status).toBe(200);
+    expect(mockAwardXp).toHaveBeenCalledTimes(1);
+    expect(mockAwardXp).toHaveBeenCalledWith("profile-a", "complete_deal", "contract-1");
+  });
+
+  it("does not award XP when the mark is rejected", async () => {
+    mockGetUser.mockResolvedValue({
+      data: { user: makeAuthUser() },
+      error: null,
+    });
+    mockProfileFindUnique.mockResolvedValue({ id: "profile-a" });
+    mockContractFindUnique.mockResolvedValue(makeContract({ aMarkedComplete: true }));
+
+    const res = await POST(
+      makeRequest("http://localhost/api/v1/contracts/contract-1/complete", {
+        method: "POST",
+      }),
+      { params: { id: "contract-1" } }
+    );
+
+    expect(res.status).toBe(400);
+    expect(mockAwardXp).not.toHaveBeenCalled();
   });
 
   it("marks contract as pending_completion by party A", async () => {

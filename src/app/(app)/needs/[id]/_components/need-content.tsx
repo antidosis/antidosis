@@ -21,6 +21,7 @@ import { CopyLinkButton } from "@/components/ui/copy-link";
 import { getExchangeMode } from "@/lib/categories";
 import { displayLocation } from "@/lib/data/central-coast-suburbs";
 import { detectRegulatedTrade, detectBuildingWork } from "@/lib/regulated-trades";
+import { parseAvailableDays, WEEKDAY_LABELS } from "@/lib/schemas/needs";
 import { getUrgencyLabel } from "@/lib/urgency";
 
 interface NeedContentProps {
@@ -32,6 +33,10 @@ interface NeedContentProps {
     offerType: string;
     offerDescription: string;
     offerValue: number | null;
+    /** Assumed value of the ask (optional fairness signal). */
+    needValue?: number | null;
+    /** JSON weekday-code list, e.g. '["mon","wed"]'. */
+    availableDays?: string | null;
     locationName: string | null;
     destinationName: string | null;
     urgency: number;
@@ -51,6 +56,7 @@ export function NeedContent({ need, descExpanded, onToggleDesc }: NeedContentPro
   const descTooLong = need.description.length > 500;
   const displayDesc =
     descTooLong && !descExpanded ? need.description.slice(0, 500) + "..." : need.description;
+  const availableDays = parseAvailableDays(need.availableDays);
 
   const offerIcon =
     need.offerType === "money" ? (
@@ -158,6 +164,12 @@ export function NeedContent({ need, descExpanded, onToggleDesc }: NeedContentPro
             {need.timeRange}
           </span>
         )}
+        {availableDays.length > 0 && (
+          <span className="px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider border border-line text-ash bg-raise rounded flex items-center gap-1">
+            <Calendar className="h-3 w-3" />
+            {availableDays.map((d) => WEEKDAY_LABELS[d]).join(" · ")}
+          </span>
+        )}
       </div>
 
       {/* ========== LICENSED-WORK NOTICE (NSW) ========== */}
@@ -219,6 +231,15 @@ export function NeedContent({ need, descExpanded, onToggleDesc }: NeedContentPro
             {descExpanded ? "show less" : "show more"}
           </button>
         )}
+        {need.needValue != null && (
+          <div className="mt-3 flex items-center gap-2 text-sm">
+            <CircleDollarSign className="h-4 w-4 text-sun" />
+            <span className="text-ash">
+              Assumed value of this need:{" "}
+              <span className="font-medium text-gold">${need.needValue.toLocaleString()}</span>
+            </span>
+          </div>
+        )}
       </div>
 
       {/* ========== TRIAL NOTICE ========== */}
@@ -259,8 +280,10 @@ export function NeedContent({ need, descExpanded, onToggleDesc }: NeedContentPro
         </div>
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <p className="text-sm font-medium text-gold">{need.offerDescription}</p>
-          {need.offerValue && (
-            <span className="text-xs text-parchment">est. ${need.offerValue.toLocaleString()}</span>
+          {need.offerValue != null && (
+            <span className="text-xs text-parchment">
+              est. value ${need.offerValue.toLocaleString()}
+            </span>
           )}
         </div>
         {need.offerImages.length > 0 && (

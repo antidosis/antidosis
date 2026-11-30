@@ -3,10 +3,9 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import {
   loadSession,
   saveSession,
-  addXp,
   getLevel,
-  checkBadges,
-  refreshBadges,
+  touchDailyStreak,
+  syncGamification,
   resolveAlias,
   resolveMacro,
   type TerminalSession,
@@ -102,7 +101,7 @@ describe("terminal-session", () => {
       expect(localStorage.getItem).toHaveBeenCalledWith(`${SESSION_KEY}_user-1`);
     });
 
-    it("grants daily login XP and advances streak on first load of a new day", () => {
+    it("advances the local streak on first load of a new day without granting XP", () => {
       const yesterday = new Date();
       yesterday.setDate(yesterday.getDate() - 1);
       const stored = makeSession({
@@ -112,17 +111,18 @@ describe("terminal-session", () => {
       });
       vi.mocked(localStorage.getItem).mockReturnValue(JSON.stringify(stored));
       const session = loadSession("user-1");
-      // 10 daily + min(3, 7) * 2 streak bonus = 16
-      expect(session.xp).toBe(116);
+      // XP is server-owned — a new day never changes the mirrored total.
+      expect(session.xp).toBe(100);
       expect(session.streakDays).toBe(3);
       expect(session.lastActiveDate).toBe(new Date().toISOString().split("T")[0]);
     });
 
-    it("does not re-grant daily login XP on repeat loads the same day", () => {
-      const stored = makeSession({ xp: 100 });
+    it("does not move the streak on repeat loads the same day", () => {
+      const stored = makeSession({ xp: 100, streakDays: 4 });
       vi.mocked(localStorage.getItem).mockReturnValue(JSON.stringify(stored));
       const session = loadSession("user-1");
       expect(session.xp).toBe(100);
+      expect(session.streakDays).toBe(4);
     });
   });
 
@@ -145,82 +145,100 @@ describe("terminal-session", () => {
     });
   });
 
-  describe("addXp", () => {
-    it("adds XP for known action", () => {
-      const session = makeSession();
-      const updated = addXp(session, "post_need");
-      expect(updated.xp).toBe(50);
-    });
-
-    it("uses the decided XP table values", () => {
-      expect(addXp(makeSession(), "complete_deal").xp).toBe(50);
-      expect(addXp(makeSession(), "leave_review").xp).toBe(10);
-    });
-
-    it("grants zero for retired actions", () => {
-      const session = makeSession({ xp: 100 });
-      const retired = ["verify_credential", "help_dm"] as unknown as Parameters<typeof addXp>[1][];
-      for (const action of retired) {
-        expect(addXp(session, action).xp).toBe(100);
-      }
-    });
-
-    it("adds zero for unknown action", () => {
-      const session = makeSession({ xp: 100 });
-      const updated = addXp(session, "unknown_action" as unknown as Parameters<typeof addXp>[1]);
-      expect(updated.xp).toBe(100);
-    });
-
-    it("maintains streak on same day", () => {
+  describe("touchDailyStreak", () => {
+    it("is a no-op when already touched today", () => {
       const today = new Date().toISOString().split("T")[0];
-      const session = makeSession({ streakDays: 5, lastActiveDate: today });
-      const updated = addXp(session, "daily_login");
-      expect(updated.streakDays).toBe(5);
+      const session = makeSession({ streakDays: 5, lastActiveDate: today, xp: 100 });
+      const updated = touchDailyStreak(session);
+      expect(updated).toBe(session);
     });
 
-    it("increments streak from yesterday", () => {
+    it("increments the streak from yesterday", () => {
       const yesterday = new Date();
       yesterday.setDate(yesterday.getDate() - 1);
       const session = makeSession({
         streakDays: 3,
         lastActiveDate: yesterday.toISOString().split("T")[0],
       });
-      const updated = addXp(session, "daily_login");
+      const updated = touchDailyStreak(session);
       expect(updated.streakDays).toBe(4);
+      expect(updated.lastActiveDate).toBe(new Date().toISOString().split("T")[0]);
     });
 
-    it("resets streak when gap > 1 day", () => {
+    it("resets the streak after a gap of more than a day", () => {
       const twoDaysAgo = new Date();
       twoDaysAgo.setDate(twoDaysAgo.getDate() - 2);
       const session = makeSession({
         streakDays: 10,
         lastActiveDate: twoDaysAgo.toISOString().split("T")[0],
       });
-      const updated = addXp(session, "daily_login");
+      const updated = touchDailyStreak(session);
       expect(updated.streakDays).toBe(1);
     });
 
-    it("caps streak bonus at 7 days", () => {
+    it("never changes the XP mirror", () => {
       const yesterday = new Date();
       yesterday.setDate(yesterday.getDate() - 1);
       const session = makeSession({
-        streakDays: 10,
-        lastActiveDate: yesterday.toISOString().split("T")[0],
-      });
-      const updated = addXp(session, "daily_login");
-      expect(updated.xp).toBe(24); // 10 + 7*2 = 24
-    });
-
-    it("does not add streak bonus for non-login actions", () => {
-      const yesterday = new Date();
-      yesterday.setDate(yesterday.getDate() - 1);
-      const session = makeSession({
+        xp: 240,
         streakDays: 3,
         lastActiveDate: yesterday.toISOString().split("T")[0],
       });
-      const updated = addXp(session, "post_need");
-      expect(updated.xp).toBe(50);
-      expect(updated.streakDays).toBe(4);
+      expect(touchDailyStreak(session).xp).toBe(240);
+    });
+  });
+
+  describe("syncGamification", () => {
+    it("overwrites the mirror with the server's xp and badges", () => {
+      const session = makeSession({ xp: 10, badges: ["🌱 Seedling"] });
+      const { session: synced } = syncGamification(session, {
+        xp: 150,
+        badges: ["🌱 Seedling", "🛡️ Verified"],
+      });
+      expect(synced.xp).toBe(150);
+      expect(synced.badges).toEqual(["🌱 Seedling", "🛡️ Verified"]);
+    });
+
+    it("reports only badges that are new to the session", () => {
+      const session = makeSession({ badges: ["🌱 Seedling"] });
+      const { newBadges } = syncGamification(session, {
+        xp: 100,
+        badges: ["🌱 Seedling", "🤝 Dealmaker", "🏅 Trusted"],
+      });
+      expect(newBadges).toEqual(["🤝 Dealmaker", "🏅 Trusted"]);
+    });
+
+    it("reports no new badges when the server agrees with the mirror", () => {
+      const session = makeSession({ xp: 100, badges: ["🌱 Seedling"] });
+      const { newBadges, session: synced } = syncGamification(session, {
+        xp: 100,
+        badges: ["🌱 Seedling"],
+      });
+      expect(newBadges).toEqual([]);
+      expect(synced.xp).toBe(100);
+    });
+
+    it("drops badges the server no longer returns (server is the truth)", () => {
+      const session = makeSession({ badges: ["🌱 Seedling", "🔥 Streak Starter"] });
+      const { session: synced, newBadges } = syncGamification(session, {
+        xp: 50,
+        badges: ["🌱 Seedling"],
+      });
+      expect(synced.badges).toEqual(["🌱 Seedling"]);
+      expect(newBadges).toEqual([]);
+    });
+
+    it("does not mutate the input session", () => {
+      const session = makeSession({ xp: 10, badges: [] });
+      syncGamification(session, { xp: 99, badges: ["🛡️ Verified"] });
+      expect(session.xp).toBe(10);
+      expect(session.badges).toEqual([]);
+    });
+
+    it("leaves the local streak untouched", () => {
+      const session = makeSession({ streakDays: 6 });
+      const { session: synced } = syncGamification(session, { xp: 0, badges: [] });
+      expect(synced.streakDays).toBe(6);
     });
   });
 
@@ -265,184 +283,6 @@ describe("terminal-session", () => {
       thresholds.forEach((xp, i) => {
         expect(getLevel(xp).level).toBe(i + 1);
       });
-    });
-  });
-
-  describe("checkBadges", () => {
-    function makeStats(
-      overrides: Partial<Parameters<typeof checkBadges>[1]> = {}
-    ): Parameters<typeof checkBadges>[1] {
-      return {
-        needsPosted: 0,
-        dealsCompleted: 0,
-        reviewsReceived: 0,
-        ratingAvg: null,
-        isVerified: false,
-        ...overrides,
-      };
-    }
-
-    it("awards Seedling for first need", () => {
-      const badges = checkBadges(makeSession(), makeStats({ needsPosted: 1 }));
-      expect(badges).toContain("🌱 Seedling");
-    });
-
-    it("awards Dealmaker for 5 deals", () => {
-      const badges = checkBadges(makeSession(), makeStats({ dealsCompleted: 5 }));
-      expect(badges).toContain("🤝 Dealmaker");
-    });
-
-    it("awards Centurion for 20 deals", () => {
-      const badges = checkBadges(makeSession(), makeStats({ dealsCompleted: 20 }));
-      expect(badges).toContain("🏆 Centurion");
-    });
-
-    it("awards Critic for 5 received reviews", () => {
-      const badges = checkBadges(makeSession(), makeStats({ reviewsReceived: 5 }));
-      expect(badges).toContain("⭐ Critic");
-    });
-
-    it("does not award Critic below 5 received reviews", () => {
-      const badges = checkBadges(makeSession(), makeStats({ reviewsReceived: 4 }));
-      expect(badges).not.toContain("⭐ Critic");
-    });
-
-    it("awards Trusted for high rating and deals", () => {
-      const badges = checkBadges(makeSession(), makeStats({ dealsCompleted: 5, ratingAvg: 9.5 }));
-      expect(badges).toContain("🏅 Trusted");
-    });
-
-    it("does not award Trusted for low rating", () => {
-      const badges = checkBadges(makeSession(), makeStats({ dealsCompleted: 5, ratingAvg: 8 }));
-      expect(badges).not.toContain("🏅 Trusted");
-    });
-
-    it("awards Verified badge", () => {
-      const badges = checkBadges(makeSession(), makeStats({ isVerified: true }));
-      expect(badges).toContain("🛡️ Verified");
-    });
-
-    it("awards Streak Starter for 7 days", () => {
-      const badges = checkBadges(makeSession({ streakDays: 7 }), makeStats());
-      expect(badges).toContain("🔥 Streak Starter");
-    });
-
-    it("awards Streak Master for 30 days", () => {
-      const badges = checkBadges(makeSession({ streakDays: 30 }), makeStats());
-      expect(badges).toContain("⚡ Streak Master");
-    });
-
-    it("does not duplicate existing badges", () => {
-      const badges = checkBadges(
-        makeSession({ badges: ["🌱 Seedling"] }),
-        makeStats({ needsPosted: 1 })
-      );
-      expect(badges).toHaveLength(0);
-    });
-
-    it("returns multiple new badges", () => {
-      const badges = checkBadges(
-        makeSession(),
-        makeStats({
-          needsPosted: 1,
-          dealsCompleted: 5,
-          reviewsReceived: 5,
-          ratingAvg: 9.5,
-          isVerified: true,
-        })
-      );
-      expect(badges).toContain("🌱 Seedling");
-      expect(badges).toContain("🤝 Dealmaker");
-      expect(badges).toContain("⭐ Critic");
-      expect(badges).toContain("🏅 Trusted");
-      expect(badges).toContain("🛡️ Verified");
-    });
-  });
-
-  describe("refreshBadges", () => {
-    beforeEach(() => {
-      vi.restoreAllMocks();
-      global.fetch = vi.fn();
-    });
-
-    it("fetches needs and profile, awards new badges", async () => {
-      vi.mocked(global.fetch)
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => [{ id: "n1" }, { id: "n2" }],
-        } as Response)
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => ({
-            reviewsReceived: [{ id: "r1" }, { id: "r2" }, { id: "r3" }, { id: "r4" }, { id: "r5" }],
-          }),
-        } as Response);
-
-      const session = makeSession({ streakDays: 7 });
-      const profile = {
-        jobsCompleted: 5,
-        ratingAvg: 9.2,
-        isVerified: true,
-      };
-
-      const result = await refreshBadges(session, profile);
-
-      expect(global.fetch).toHaveBeenCalledWith("/api/v1/needs/mine");
-      expect(global.fetch).toHaveBeenCalledWith("/api/v1/profiles/me");
-      expect(result.newBadges).toContain("🌱 Seedling");
-      expect(result.newBadges).toContain("🤝 Dealmaker");
-      expect(result.newBadges).toContain("⭐ Critic");
-      expect(result.newBadges).toContain("🏅 Trusted");
-      expect(result.newBadges).toContain("🛡️ Verified");
-      expect(result.newBadges).toContain("🔥 Streak Starter");
-      expect(result.session.badges).toEqual(expect.arrayContaining(result.newBadges));
-    });
-
-    it("returns unchanged session when no new badges", async () => {
-      vi.mocked(global.fetch)
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => [],
-        } as Response)
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => ({ reviewsReceived: [] }),
-        } as Response);
-
-      const session = makeSession();
-      const result = await refreshBadges(session, null);
-
-      expect(result.newBadges).toHaveLength(0);
-      expect(result.session).toBe(session);
-    });
-
-    it("handles API errors gracefully", async () => {
-      vi.mocked(global.fetch)
-        .mockResolvedValueOnce({ ok: false, json: async () => ({}) } as Response)
-        .mockResolvedValueOnce({ ok: false, json: async () => ({}) } as Response);
-
-      const session = makeSession();
-      const result = await refreshBadges(session, null);
-
-      expect(result.newBadges).toHaveLength(0);
-    });
-
-    it("does not duplicate existing badges", async () => {
-      vi.mocked(global.fetch)
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => [{ id: "n1" }],
-        } as Response)
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => ({ reviewsReceived: [] }),
-        } as Response);
-
-      const session = makeSession({ badges: ["🌱 Seedling"] });
-      const result = await refreshBadges(session, null);
-
-      expect(result.newBadges).toHaveLength(0);
-      expect(result.session.badges).toEqual(["🌱 Seedling"]);
     });
   });
 

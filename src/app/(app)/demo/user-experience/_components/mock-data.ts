@@ -39,6 +39,8 @@ export const DEMO_NEED = {
   needCategory: "skill-swap" as const,
   offerDescription: "Licensed NSW electrical work — up to 2 hours of labour",
   offerValue: 280,
+  assumedValue: 240,
+  availableDays: ["Sat", "Sun"],
   location: "Terrigal, NSW",
   deadline: "Next Saturday",
   timeRange: "1-2 days",

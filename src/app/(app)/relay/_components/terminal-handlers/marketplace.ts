@@ -20,7 +20,6 @@ import {
   getTrophyArt,
   getCelebrationBanner,
 } from "../terminal-render";
-import { addXp, refreshBadges } from "../terminal-session";
 import { createWizard, createEditNeedWizard, createReviewWizard } from "../terminal-wizard";
 import type { HandlerContext, HandlerResult } from "./types";
 import { apiGet, apiPost, apiPatch, apiDelete, friendlyError } from "./utils";
@@ -99,17 +98,13 @@ async function findPosterAcceptance(id: string): Promise<MineAcceptance | undefi
   return undefined;
 }
 
+/**
+ * XP for completions is awarded server-side by the complete routes; the
+ * handler only announces the fixed amount and asks the client to resync
+ * the session mirror (which also surfaces any new badges).
+ */
 async function grantCompletionXp(ctx: HandlerContext): Promise<void> {
-  const xpSession = addXp(ctx.session, "complete_deal");
-  ctx.setSession(xpSession);
-  const { session: updatedSession, newBadges } = await refreshBadges(xpSession, ctx.myProfile);
-  if (newBadges.length > 0) {
-    ctx.setSession(updatedSession);
-    ctx.addSys(
-      `🏅 New badge${newBadges.length > 1 ? "s" : ""} earned: ${newBadges.join(" ")}`,
-      "success"
-    );
-  }
+  await ctx.refreshGamification();
 }
 
 /** Shared completion flow for /mark-complete and /complete — contracts and free-form deals. */
@@ -126,7 +121,7 @@ async function completeDeal(ctx: HandlerContext, id: string): Promise<void> {
       ctx.addSys(
         getTrophyArt() +
           "\n\n" +
-          getCelebrationBanner("Deal Complete!") +
+          getCelebrationBanner("Deal Complete! +50 XP") +
           "\n\n" +
           contractPipeline(
             c.status,
@@ -140,8 +135,8 @@ async function completeDeal(ctx: HandlerContext, id: string): Promise<void> {
       );
       await grantCompletionXp(ctx);
     } else {
-      // Both parties earn XP for their own mark — the API refuses re-marks,
-      // so this can't double-grant.
+      // The API awards each party's +50 on their own mark and refuses
+      // re-marks, so this can't double-grant.
       ctx.addSys("✅ Marked complete — waiting on them. +50 XP", "success");
       await grantCompletionXp(ctx);
     }
@@ -154,11 +149,14 @@ async function completeDeal(ctx: HandlerContext, id: string): Promise<void> {
       `/api/v1/acceptances/${deal.id}/complete`
     );
     if (res.bothComplete) {
-      ctx.addSys(getTrophyArt() + "\n\n" + getCelebrationBanner("Deal Complete!"), "success");
+      ctx.addSys(
+        getTrophyArt() + "\n\n" + getCelebrationBanner("Deal Complete! +50 XP"),
+        "success"
+      );
       await grantCompletionXp(ctx);
     } else {
-      // Both parties earn XP for their own mark — the API refuses re-marks,
-      // so this can't double-grant.
+      // The API awards each party's +50 on their own mark and refuses
+      // re-marks, so this can't double-grant.
       ctx.addSys("✅ Marked complete — waiting on them. +50 XP", "success");
       await grantCompletionXp(ctx);
     }
@@ -923,8 +921,8 @@ export async function handleReview(ctx: HandlerContext): Promise<HandlerResult> 
       const isPartyA = contract.partyAId === ctx.myProfile?.id;
       const receiverId = isPartyA ? contract.partyBId : contract.partyAId;
       await apiPost("/api/v1/reviews", { contractId: contract.id, receiverId, rating, comment });
-      ctx.addSys("✅ Review submitted!", "success");
-      ctx.setSession(addXp(ctx.session, "leave_review"));
+      ctx.addSys("✅ Review submitted! +10 XP", "success");
+      await ctx.refreshGamification();
       return { handled: true };
     }
     const acceptance =
@@ -958,8 +956,8 @@ export async function handleReview(ctx: HandlerContext): Promise<HandlerResult> 
         rating,
         comment,
       });
-      ctx.addSys("✅ Review submitted!", "success");
-      ctx.setSession(addXp(ctx.session, "leave_review"));
+      ctx.addSys("✅ Review submitted! +10 XP", "success");
+      await ctx.refreshGamification();
       return { handled: true };
     }
     ctx.addSys("No completed contract or deal found with that ID.", "error");

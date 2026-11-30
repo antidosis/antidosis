@@ -441,6 +441,35 @@ function ScenePostNeed({
                 <Input value={DEMO_NEED.timeRange} readOnly className="bg-inset border-line" />
               </div>
             </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label>Assumed Value</Label>
+                <Input
+                  value={`$${DEMO_NEED.assumedValue}`}
+                  readOnly
+                  className="bg-inset border-line"
+                />
+                <p className="text-[11px] text-ash">
+                  a fair value on the ask helps both sides judge the exchange
+                </p>
+              </div>
+              <div className="space-y-2">
+                <Label>Available Days</Label>
+                <div className="flex flex-wrap gap-2">
+                  {DEMO_NEED.availableDays.map((d) => (
+                    <span
+                      key={d}
+                      className="px-2.5 py-1 text-[11px] uppercase tracking-wider rounded border border-sun/30 text-sun bg-sun/5"
+                    >
+                      {d}
+                    </span>
+                  ))}
+                </div>
+                <p className="text-[11px] text-ash">
+                  spelling out days and timeframes gets more responses
+                </p>
+              </div>
+            </div>
             <div className="space-y-2">
               <Label>Required Skills</Label>
               <div className="flex flex-wrap gap-2">

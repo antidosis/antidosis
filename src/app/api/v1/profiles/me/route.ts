@@ -9,6 +9,7 @@ import { parseBusinessSocialLinks, serializeBusinessSocialLinks } from "@/lib/bu
 import { assessBusinessPosting } from "@/lib/business-posting";
 import { isValidCentralCoastSuburb } from "@/lib/data/central-coast-suburbs";
 import { parseExchangeModes, serializeExchangeModes } from "@/lib/exchange-modes";
+import { computeBadges } from "@/lib/gamification";
 import { logger } from "@/lib/logger";
 import { allocateMemberCode } from "@/lib/member-code";
 import { normalizeMobile, isValidAustralianMobile } from "@/lib/mobile";
@@ -112,6 +113,21 @@ export const GET = withApiHandler(async () => {
   // assessment the needs API enforces server-side.
   const businessPosting = assessBusinessPosting(profile, specialtyCount);
 
+  // Server-side gamification mirror: badges are computed on read from live
+  // stats (no storage), matching the Relay's checkBadges rules. The login
+  // streak stays Relay-local, so streak badges are never emitted here.
+  const [needsPosted, reviewsReceivedCount] = await Promise.all([
+    prisma.need.count({ where: { posterId: profile.id } }),
+    prisma.review.count({ where: { receiverId: profile.id } }),
+  ]);
+  const badges = computeBadges({
+    needsPosted,
+    dealsCompleted: profile.jobsCompleted,
+    reviewsReceived: reviewsReceivedCount,
+    ratingAvg: profile.ratingAvg,
+    isVerified: profile.isVerified,
+  });
+
   const {
     businessSocialLinks: rawBusinessLinks,
     acceptedExchanges: rawExchanges,
@@ -119,6 +135,8 @@ export const GET = withApiHandler(async () => {
   } = profile;
   return NextResponse.json({
     ...profileRest,
+    xp: profile.xp,
+    badges,
     businessSocialLinks: parseBusinessSocialLinks(rawBusinessLinks),
     acceptedExchanges: parseExchangeModes(rawExchanges),
     businessPostingEligible: businessPosting.eligible,

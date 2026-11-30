@@ -344,6 +344,102 @@ describe("POST /api/v1/needs (participation gate)", () => {
     expect(res.status).toBe(400);
     expect(mockNeedCreate).not.toHaveBeenCalled();
   });
+
+  it("persists needValue and availableDays when provided", async () => {
+    mockRateLimit.mockResolvedValue({ allowed: true });
+    mockProfileFindUnique.mockResolvedValue({
+      id: "profile-1",
+      mobileVerified: true,
+      bannedAt: null,
+      mobile: "+61400000000",
+    });
+    mockNeedCreate.mockImplementation(({ data }) => ({
+      id: "need-1",
+      ...data,
+      requiredSkills: [],
+    }));
+
+    const res = await POST(
+      makePost({
+        title: "Garden refresh before spring",
+        description: "Weeding, mulching and planting out the front beds.",
+        offerType: "money",
+        offerDescription: "$120 cash",
+        isLocal: true,
+        locationName: "terrigal_2260",
+        needValue: 240,
+        availableDays: ["sat", "sun"],
+        requiredSkills: [],
+        images: [],
+        offerImages: [],
+      })
+    );
+
+    expect(res.status).toBe(201);
+    const createData = mockNeedCreate.mock.calls[0][0].data;
+    expect(createData.needValue).toBe(240);
+    expect(createData.availableDays).toBe('["sat","sun"]');
+  });
+
+  it("stores null needValue and availableDays when omitted", async () => {
+    mockRateLimit.mockResolvedValue({ allowed: true });
+    mockProfileFindUnique.mockResolvedValue({
+      id: "profile-1",
+      mobileVerified: true,
+      bannedAt: null,
+      mobile: "+61400000000",
+    });
+    mockNeedCreate.mockImplementation(({ data }) => ({
+      id: "need-1",
+      ...data,
+      requiredSkills: [],
+    }));
+
+    const res = await POST(
+      makePost({
+        title: "Garden refresh before spring",
+        description: "Weeding, mulching and planting out the front beds.",
+        offerType: "money",
+        offerDescription: "$120 cash",
+        isLocal: true,
+        locationName: "terrigal_2260",
+        requiredSkills: [],
+        images: [],
+        offerImages: [],
+      })
+    );
+
+    expect(res.status).toBe(201);
+    const createData = mockNeedCreate.mock.calls[0][0].data;
+    expect(createData.needValue).toBeNull();
+    expect(createData.availableDays).toBeNull();
+  });
+
+  it("rejects an out-of-range needValue and unknown weekday codes", async () => {
+    mockRateLimit.mockResolvedValue({ allowed: true });
+    mockProfileFindUnique.mockResolvedValue({
+      id: "profile-1",
+      mobileVerified: true,
+      bannedAt: null,
+      mobile: "+61400000000",
+    });
+
+    const base = {
+      title: "Garden refresh before spring",
+      description: "Weeding, mulching and planting out the front beds.",
+      offerType: "money",
+      offerDescription: "$120 cash",
+      isLocal: true,
+      locationName: "terrigal_2260",
+    };
+
+    const tooBig = await POST(makePost({ ...base, needValue: 2_000_000 }));
+    expect(tooBig.status).toBe(400);
+
+    const badDay = await POST(makePost({ ...base, availableDays: ["funday"] }));
+    expect(badDay.status).toBe(400);
+    expect(mockNeedCreate).not.toHaveBeenCalled();
+  });
 });
 
 describe("POST /api/v1/needs (business posting)", () => {

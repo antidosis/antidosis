@@ -82,6 +82,7 @@ function makeCtx(overrides: Partial<HandlerContext> = {}): HandlerContext {
       lastViewed: {},
     },
     setSession: vi.fn(),
+    refreshGamification: vi.fn(),
     setMessages: vi.fn(),
     setSysMessages: vi.fn(),
     addSys: vi.fn(),
@@ -555,7 +556,7 @@ describe("marketplace handlers", () => {
         body: undefined,
       });
       expect(ctx.addSys).toHaveBeenCalledWith(expect.stringContaining("Deal Complete"), "success");
-      expect(ctx.setSession).toHaveBeenCalled();
+      expect(ctx.refreshGamification).toHaveBeenCalled();
     });
 
     it("says it is waiting on the other party for a one-sided completion", async () => {
@@ -575,7 +576,7 @@ describe("marketplace handlers", () => {
         "✅ Marked complete — waiting on them. +50 XP",
         "success"
       );
-      expect(ctx.setSession).toHaveBeenCalled(); // first mark earns XP too
+      expect(ctx.refreshGamification).toHaveBeenCalled(); // first mark earns XP too
     });
 
     it("keeps contract ids on the contracts endpoint", async () => {
@@ -904,7 +905,7 @@ describe("marketplace handlers", () => {
       expect(ctx.addSys).toHaveBeenCalledWith("Usage: /complete <contract-or-deal-id>", "error");
     });
 
-    it("completes a contract and grants XP only when both parties are done", async () => {
+    it("completes a contract and asks the client to resync gamification", async () => {
       mockRoutes({
         "/api/v1/contracts/mine": [
           { id: CON_ID, status: "active", partyAId: "profile-1", partyBId: "profile-2" },
@@ -922,19 +923,18 @@ describe("marketplace handlers", () => {
             bMarkedComplete: true,
           },
         },
-        "/api/v1/needs/mine": [],
-        "/api/v1/profiles/me": { reviewsReceived: [] },
       });
       const ctx = makeCtx({ args: [CON_ID] });
       await handleComplete(ctx);
       const post = calls().find((c) => c.method === "POST");
       expect(post?.url).toBe(`/api/v1/contracts/${CON_ID}/complete`);
       expect(ctx.addSys).toHaveBeenCalledWith(expect.stringContaining("Deal Complete"), "success");
-      const xpSession = vi.mocked(ctx.setSession).mock.calls[0][0];
-      expect(xpSession.xp).toBeGreaterThan(100);
+      // XP math is server-side — the handler only triggers the mirror resync.
+      expect(ctx.refreshGamification).toHaveBeenCalled();
+      expect(ctx.setSession).not.toHaveBeenCalled();
     });
 
-    it("grants no XP for a one-sided completion", async () => {
+    it("resyncs gamification for a one-sided completion too", async () => {
       mockRoutes({
         "/api/v1/contracts/mine": [
           { id: CON_ID, status: "active", partyAId: "profile-1", partyBId: "profile-2" },
@@ -958,7 +958,7 @@ describe("marketplace handlers", () => {
         "✅ Marked complete — waiting on them. +50 XP",
         "success"
       );
-      expect(ctx.setSession).toHaveBeenCalled(); // first mark earns XP too
+      expect(ctx.refreshGamification).toHaveBeenCalled(); // first mark earns XP too
     });
 
     it("completes a free-form deal via the acceptances endpoint", async () => {
@@ -971,49 +971,29 @@ describe("marketplace handlers", () => {
           acceptance: { status: "completed" },
           bothComplete: true,
         },
-        "/api/v1/needs/mine": [],
-        "/api/v1/profiles/me": { reviewsReceived: [] },
       });
       const ctx = makeCtx({ args: [ACC_ID] });
       await handleComplete(ctx);
       const post = calls().find((c) => c.method === "POST");
       expect(post?.url).toBe(`/api/v1/acceptances/${ACC_ID}/complete`);
-      expect(ctx.setSession).toHaveBeenCalled();
+      expect(ctx.refreshGamification).toHaveBeenCalled();
     });
 
-    it("awards badges on completion", async () => {
+    it("does not resync gamification when the completion is refused", async () => {
       mockRoutes({
         "/api/v1/contracts/mine": [
-          { id: CON_ID, status: "active", partyAId: "profile-1", partyBId: "profile-2" },
+          { id: CON_ID, status: "completed", partyAId: "profile-1", partyBId: "profile-2" },
         ],
         "/api/v1/acceptances/mine": [],
         [`/api/v1/contracts/${CON_ID}/complete`]: {
-          contract: {
-            id: CON_ID,
-            status: "completed",
-            partyAId: "profile-1",
-            partyBId: "profile-2",
-            partyASignedAt: "2026-01-01T00:00:00.000Z",
-            partyBSignedAt: "2026-01-01T00:00:00.000Z",
-            aMarkedComplete: true,
-            bMarkedComplete: true,
-          },
+          status: 400,
+          body: { error: "Contract is not active" },
         },
-        "/api/v1/needs/mine": [{ id: NEED_ID }],
-        "/api/v1/profiles/me": { reviewsReceived: [] },
       });
-      const ctx = makeCtx({
-        args: [CON_ID],
-        myProfile: {
-          id: "profile-1",
-          fullName: "Test",
-          jobsCompleted: 5,
-          ratingAvg: 9.5,
-          isVerified: true,
-        } as unknown as MyProfile,
-      });
+      const ctx = makeCtx({ args: [CON_ID] });
       await handleComplete(ctx);
-      expect(ctx.addSys).toHaveBeenCalledWith(expect.stringContaining("New badge"), "success");
+      expect(ctx.addSys).toHaveBeenCalledWith("Contract is not active", "error");
+      expect(ctx.refreshGamification).not.toHaveBeenCalled();
     });
 
     it("handles API error", async () => {
@@ -1417,9 +1397,9 @@ describe("marketplace handlers", () => {
         method: "POST",
         body: { contractId: CON_ID, receiverId: "profile-2", rating: 9, comment: "Great work" },
       });
-      expect(ctx.addSys).toHaveBeenCalledWith("✅ Review submitted!", "success");
-      const xpSession = vi.mocked(ctx.setSession).mock.calls[0][0];
-      expect(xpSession.xp).toBeGreaterThan(100);
+      expect(ctx.addSys).toHaveBeenCalledWith("✅ Review submitted! +10 XP", "success");
+      expect(ctx.refreshGamification).toHaveBeenCalled();
+      expect(ctx.setSession).not.toHaveBeenCalled();
     });
 
     it("reviews a free-form deal as the fulfiller, receiver is the poster", async () => {
@@ -1445,7 +1425,8 @@ describe("marketplace handlers", () => {
         rating: 8,
         comment: "Good",
       });
-      expect(ctx.addSys).toHaveBeenCalledWith("✅ Review submitted!", "success");
+      expect(ctx.addSys).toHaveBeenCalledWith("✅ Review submitted! +10 XP", "success");
+      expect(ctx.refreshGamification).toHaveBeenCalled();
     });
 
     it("reviews a poster-side deal, receiver is the fulfiller", async () => {

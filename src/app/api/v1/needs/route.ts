@@ -5,6 +5,7 @@ import { auditLog, getClientInfo } from "@/lib/audit";
 import { getBusinessPostingEligibility } from "@/lib/business-posting";
 import { isValidCentralCoastSuburb } from "@/lib/data/central-coast-suburbs";
 import { sendAdminAlert, sendRegulatedWorkEmail } from "@/lib/email";
+import { awardXp } from "@/lib/gamification";
 import { logger } from "@/lib/logger";
 import { requireVerifiedParticipation } from "@/lib/participation";
 import { prisma } from "@/lib/prisma";
@@ -200,6 +201,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
       offerType: data.offerType,
       offerDescription: sanitizePlainText(data.offerDescription),
       offerValue: data.offerValue,
+      needValue: data.needValue ?? null,
       isLocal: data.isLocal,
       locationName: data.locationName ? sanitizePlainText(data.locationName) : undefined,
       destinationName: data.destinationName ? sanitizePlainText(data.destinationName) : null,
@@ -209,6 +211,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
       allowUrgentContact: data.allowUrgentContact,
       deadline: data.deadline ? new Date(data.deadline) : null,
       timeRange: data.timeRange ? sanitizePlainText(data.timeRange) : null,
+      availableDays: data.availableDays ?? null,
       images: sanitizeUrlArray(data.images),
       offerImages: sanitizeUrlArray(data.offerImages),
       requiresContract: data.requiresContract,
@@ -228,6 +231,8 @@ export const POST = withApiHandler(async (req: NextRequest) => {
       },
     },
   });
+
+  await awardXp(profile.id, "post_need", need.id);
 
   const { ip, userAgent } = getClientInfo(req);
   await auditLog({

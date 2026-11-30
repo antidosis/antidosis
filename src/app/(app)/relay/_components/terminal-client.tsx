@@ -50,8 +50,7 @@ import {
 import {
   loadSession,
   saveSession,
-  addXp,
-  refreshBadges,
+  syncGamification,
   resolveAlias,
   resolveMacro,
   type TerminalSession,
@@ -274,6 +273,7 @@ export default function TerminalClient() {
   const handleSubmitRef = useRef<HandleSubmitFn | null>(null);
   const activeContextRef = useRef<ActiveContext | null>(null);
   const myProfileRef = useRef<MyProfile | null>(null);
+  const sessionRef = useRef<TerminalSession | null>(null);
 
   // Voice message recording
   const [isRecording, setIsRecording] = useState(false);
@@ -1180,7 +1180,6 @@ export default function TerminalClient() {
             if (prev.find((m) => m.id === sent.id)) return prev;
             return [...prev, sent];
           });
-          if (session) setSession(addXp(session, "send_message"));
         } else {
           addSys(d.error || "Failed to send voice message", "error");
         }
@@ -1197,7 +1196,6 @@ export default function TerminalClient() {
             if (prev.find((m) => m.id === sent.id)) return prev;
             return [...prev, sent];
           });
-          if (session) setSession(addXp(session, "send_message"));
           if (d.threadId && d.threadId !== ctx.threadId) {
             setActiveContext({ ...ctx, threadId: d.threadId });
           }
@@ -1221,6 +1219,47 @@ export default function TerminalClient() {
       { id: crypto.randomUUID(), text, type, timestamp: Date.now(), room },
     ]);
   }
+
+  /**
+   * Pull the server-owned gamification state (Profile.xp + computed badges)
+   * into the session mirror and celebrate any badges that are new since the
+   * last sync. Called on load and after every XP-earning action — the fixed
+   * amounts in the banners are guaranteed by the server, this just syncs the
+   * true total.
+   */
+  async function refreshGamification() {
+    try {
+      const res = await fetch("/api/v1/profiles/me");
+      if (!res.ok) return;
+      const profile = await res.json();
+      if (typeof profile?.xp !== "number" || !Array.isArray(profile?.badges)) return;
+      const prev = sessionRef.current;
+      if (!prev) return;
+      const { session: synced, newBadges } = syncGamification(prev, {
+        xp: profile.xp,
+        badges: profile.badges.filter((b: unknown): b is string => typeof b === "string"),
+      });
+      sessionRef.current = synced;
+      setSession(synced);
+      if (newBadges.length > 0) {
+        addSys(
+          `🏅 New badge${newBadges.length > 1 ? "s" : ""} earned: ${newBadges.join(" ")}`,
+          "success"
+        );
+      }
+    } catch {
+      // Offline or server error — the mirror stays as-is until the next sync.
+    }
+  }
+
+  // Sync the gamification mirror once the session is restored.
+  const gamificationSyncedRef = useRef(false);
+  useEffect(() => {
+    if (!authChecked || !session || gamificationSyncedRef.current) return;
+    gamificationSyncedRef.current = true;
+    refreshGamification();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one-time sync per mount; refreshGamification reads refs
+  }, [authChecked, session]);
 
   async function uploadFile(file: File): Promise<Attachment | null> {
     setUploading(true);
@@ -1351,21 +1390,9 @@ export default function TerminalClient() {
         const result = await res.json();
         if (res.ok) {
           addSys("Need posted successfully! +50 XP", "success");
-          if (session) {
-            const xpSession = addXp(session, "post_need");
-            setSession(xpSession);
-            refreshBadges(xpSession, myProfile)
-              .then(({ session: badgeSession, newBadges }) => {
-                if (newBadges.length > 0) {
-                  setSession(badgeSession);
-                  addSys(
-                    `🏅 New badge${newBadges.length > 1 ? "s" : ""} earned: ${newBadges.join(" ")}`,
-                    "success"
-                  );
-                }
-              })
-              .catch(() => {});
-          }
+          // The API awarded the XP — resync the mirror for the true total
+          // and any new badges.
+          void refreshGamification();
           return true;
         }
         addSys(formatApiError(result, "Failed to post need."), "error");
@@ -1449,22 +1476,8 @@ export default function TerminalClient() {
         });
         const result = await res.json();
         if (res.ok) {
-          addSys("Review submitted!", "success");
-          if (session) {
-            const xpSession = addXp(session, "leave_review");
-            setSession(xpSession);
-            refreshBadges(xpSession, myProfile)
-              .then(({ session: badgeSession, newBadges }) => {
-                if (newBadges.length > 0) {
-                  setSession(badgeSession);
-                  addSys(
-                    `🏅 New badge${newBadges.length > 1 ? "s" : ""} earned: ${newBadges.join(" ")}`,
-                    "success"
-                  );
-                }
-              })
-              .catch(() => {});
-          }
+          addSys("Review submitted! +10 XP", "success");
+          void refreshGamification();
           return true;
         }
         addSys(formatApiError(result, "Failed to submit review."), "error");
@@ -1899,7 +1912,6 @@ export default function TerminalClient() {
           setInput("");
           setPendingAttachments([]);
           setReplyingTo(null);
-          if (session) setSession(addXp(session, "send_message"));
           // A broadcast that reads like a call-out gets a private offer to
           // draft it as a need — visible only to the sender, never auto-posted.
           if (sendContext.id && parseCallOut(text, CENTRAL_COAST_SUBURBS)) {
@@ -1932,7 +1944,6 @@ export default function TerminalClient() {
           setInput("");
           setPendingAttachments([]);
           setReplyingTo(null);
-          if (session) setSession(addXp(session, "send_message"));
           if (
             data.threadId &&
             activeContext.type === "dm" &&
@@ -1956,6 +1967,7 @@ export default function TerminalClient() {
     handleSubmitRef.current = handleSubmit;
     activeContextRef.current = activeContext;
     myProfileRef.current = myProfile;
+    sessionRef.current = session;
   });
 
   function buildHandlerContext() {
@@ -1970,6 +1982,7 @@ export default function TerminalClient() {
       activeContext,
       session: session || loadSession(user?.id || ""),
       setSession,
+      refreshGamification,
       setMessages,
       setSysMessages,
       addSys,

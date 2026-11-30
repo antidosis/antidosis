@@ -6,6 +6,7 @@ import { withApiHandler } from "@/lib/api-handler";
 import { reviewReceiverContext } from "@/lib/business-posting";
 import { logContractEvent } from "@/lib/contract-events";
 import { sendReviewReceivedEmail } from "@/lib/email";
+import { awardXp } from "@/lib/gamification";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { rateLimit, getRateLimitIdentifier } from "@/lib/rate-limit";
@@ -198,6 +199,10 @@ export const POST = withApiHandler(async (req: NextRequest) => {
       });
       reviewNeedTitle = acceptance.need.title;
     }
+
+    // Server-side XP for leaving a review — one award per review, idempotent
+    // via the XpEvent unique key (awardXp never throws into the request path).
+    await awardXp(profile.id, "leave_review", review.id);
 
     if (contractId) {
       await logContractEvent({

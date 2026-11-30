@@ -88,6 +88,10 @@ export interface Need {
   offerType: "service" | "item" | "money";
   offerDescription: string;
   offerValue: number | null;
+  /** Assumed dollar value of the ask (optional fairness signal). */
+  needValue?: number | null;
+  /** JSON weekday-code list, e.g. "[\"mon\",\"wed\"]". */
+  availableDays?: string | null;
   isLocal: boolean;
   locationName: string | null;
   destinationName: string | null;
