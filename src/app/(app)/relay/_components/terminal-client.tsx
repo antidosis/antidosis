@@ -72,7 +72,12 @@ import type {
   Reaction,
 } from "./terminal-types";
 import { pushUndo } from "./terminal-undo";
-import { WELCOME_LINE_DELAY_MS, WELCOME_NET_SCRIPT } from "./terminal-welcome";
+import {
+  MAIN_WELCOME_SCRIPT,
+  WELCOME_DEEP_DIVES,
+  WELCOME_LINE_DELAY_MS,
+  type WelcomeScript,
+} from "./terminal-welcome";
 import { advanceWizard, createCallOutWizard, getSteps } from "./terminal-wizard";
 
 // Minimal Web Speech API surface (not in the TS DOM lib).
@@ -208,8 +213,11 @@ export default function TerminalClient() {
   );
   const welcomeTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const welcomeAutoPlayedRef = useRef(false);
-  // How many welcome-net demo lines have played (rendered only in that room).
+  // Welcome-net demo state (rendered only in that room): which script is
+  // loaded, how many lines have played, and whether it's mid-transmission.
+  const [welcomeScript, setWelcomeScript] = useState<WelcomeScript>(MAIN_WELCOME_SCRIPT);
   const [welcomeLineCount, setWelcomeLineCount] = useState(0);
+  const [welcomePlaying, setWelcomePlaying] = useState(false);
 
   // Off-grid state: outbound transmissions queue locally and flush on reconnect.
   const [isOnline, setIsOnline] = useState(() =>
@@ -353,15 +361,14 @@ export default function TerminalClient() {
     welcomeAutoPlayedRef.current = true;
     if (!session.welcomeSeen) {
       setActiveContext({ type: "console", name: "Welcome net" });
-      playWelcomeNet(true);
+      playWelcome(MAIN_WELCOME_SCRIPT);
     }
   }
 
-  // Leaving the welcome net stops playback; unmount clears any stragglers
+  // Leaving the welcome net pauses playback (resumable); unmount clears timers
   useEffect(() => {
     if (activeContext.name !== "Welcome net") {
-      welcomeTimersRef.current.forEach(clearTimeout);
-      welcomeTimersRef.current = [];
+      stopWelcome();
     }
   }, [activeContext]);
   useEffect(() => () => welcomeTimersRef.current.forEach(clearTimeout), []);
@@ -1811,26 +1818,51 @@ export default function TerminalClient() {
     return true;
   }
 
-  /** Play the welcome-net demo exchange, staggered like live traffic. */
-  function playWelcomeNet(force = false) {
-    if (!force && session?.welcomeSeen) return;
+  /**
+   * Play a welcome-net script (main demo or a deep dive), staggered like live
+   * traffic. Re-triggerable any time — `from` resumes an interrupted play.
+   * The demo renders only inside the Welcome net room; it never touches the
+   * room-scoped system stream.
+   */
+  function playWelcome(script: WelcomeScript, from = 0) {
     welcomeTimersRef.current.forEach(clearTimeout);
     welcomeTimersRef.current = [];
-    // The demo renders only inside the Welcome net room — it must never leak
-    // into the global system stream that every channel and station shows.
-    setWelcomeLineCount(0);
-    WELCOME_NET_SCRIPT.forEach((_, i) => {
+    setWelcomeScript(script);
+    setWelcomeLineCount(from);
+    setWelcomePlaying(true);
+    script.lines.slice(from).forEach((_, offset) => {
+      const i = from + offset;
       const timer = setTimeout(
         () => {
           setWelcomeLineCount(i + 1);
-          if (i === WELCOME_NET_SCRIPT.length - 1) {
-            setSession((s) => (s ? { ...s, welcomeSeen: true } : s));
+          if (i === script.lines.length - 1) {
+            setWelcomePlaying(false);
+            if (script.id === "main") {
+              setSession((s) => (s ? { ...s, welcomeSeen: true } : s));
+            }
           }
         },
-        600 + i * WELCOME_LINE_DELAY_MS
+        600 + offset * WELCOME_LINE_DELAY_MS
       );
       welcomeTimersRef.current.push(timer);
     });
+  }
+
+  function stopWelcome() {
+    welcomeTimersRef.current.forEach(clearTimeout);
+    welcomeTimersRef.current = [];
+    setWelcomePlaying(false);
+  }
+
+  /** Menu actions from the welcome room: resume, restart, deep dives, back to main. */
+  function handleWelcomeControl(action: "resume" | "restart" | "deep" | "main", id?: string) {
+    if (action === "resume") playWelcome(welcomeScript, welcomeLineCount);
+    else if (action === "restart") playWelcome(welcomeScript);
+    else if (action === "main") playWelcome(MAIN_WELCOME_SCRIPT);
+    else if (action === "deep") {
+      const dive = WELCOME_DEEP_DIVES.find((d) => d.id === id);
+      if (dive) playWelcome(dive);
+    }
   }
 
   function getArgSuggestions(
@@ -2037,7 +2069,11 @@ export default function TerminalClient() {
         onSelectWelcome={() => {
           setActiveContext({ type: "console", name: "Welcome net" });
           setSidebarOpen(false);
-          playWelcomeNet();
+          // First visit to the room starts the demo; afterwards the room's
+          // menu offers resume / replay / deep dives.
+          if (welcomeLineCount === 0 && !welcomePlaying) {
+            playWelcome(MAIN_WELCOME_SCRIPT);
+          }
         }}
       />
       {/* Main */}
@@ -2117,9 +2153,15 @@ export default function TerminalClient() {
           isAdmin={isAdmin}
           wizard={wizard}
           pendingChoices={pendingChoices}
-          welcomeLines={WELCOME_NET_SCRIPT.slice(0, welcomeLineCount)}
-          welcomeDone={welcomeLineCount >= WELCOME_NET_SCRIPT.length}
-          onReplayWelcome={() => playWelcomeNet(true)}
+          welcomeLines={welcomeScript.lines.slice(0, welcomeLineCount)}
+          welcomePlaying={welcomePlaying}
+          welcomeCanResume={
+            !welcomePlaying && welcomeLineCount > 0 && welcomeLineCount < welcomeScript.lines.length
+          }
+          welcomeDone={!welcomePlaying && welcomeLineCount >= welcomeScript.lines.length}
+          welcomeIsMain={welcomeScript.id === "main"}
+          welcomeDeepDives={WELCOME_DEEP_DIVES.map((d) => ({ id: d.id, title: d.title }))}
+          onWelcomeControl={handleWelcomeControl}
           typingUsers={typingUsers}
           showScrollButton={showScrollButton}
           showEmojiPicker={showEmojiPicker}

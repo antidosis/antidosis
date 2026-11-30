@@ -36,8 +36,12 @@ interface TerminalMessageListProps {
   showEmojiPicker: string | null;
   /** Welcome-net demo lines revealed so far — rendered only in that room. */
   welcomeLines: WelcomeLine[];
+  welcomePlaying: boolean;
+  welcomeCanResume: boolean;
   welcomeDone: boolean;
-  onReplayWelcome: () => void;
+  welcomeIsMain: boolean;
+  welcomeDeepDives: { id: string; title: string }[];
+  onWelcomeControl: (action: "resume" | "restart" | "deep" | "main", id?: string) => void;
   onScroll: () => void;
   onScrollToBottom: () => void;
   onDeleteMessage: (id: string) => void;
@@ -62,8 +66,12 @@ export function TerminalMessageList({
   showScrollButton,
   showEmojiPicker,
   welcomeLines,
+  welcomePlaying,
+  welcomeCanResume,
   welcomeDone,
-  onReplayWelcome,
+  welcomeIsMain,
+  welcomeDeepDives,
+  onWelcomeControl,
   onScroll,
   onScrollToBottom,
   onDeleteMessage,
@@ -186,15 +194,79 @@ export function TerminalMessageList({
                   <span className="whitespace-pre-wrap">{line.text}</span>
                 </div>
               ))}
-              {welcomeDone && (
-                <button
-                  type="button"
-                  onClick={onReplayWelcome}
-                  className="text-[11px] underline"
-                  style={{ color: "var(--term-muted)" }}
-                >
-                  ↻ Replay the demo
-                </button>
+              {welcomePlaying && (
+                <div className="text-[11px] italic" style={{ color: "var(--term-muted)" }}>
+                  … transmitting
+                </div>
+              )}
+              {!welcomePlaying && (
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {welcomeCanResume && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => onWelcomeControl("resume")}
+                        className="rounded border px-2 py-1 text-[11px] transition-opacity hover:opacity-80"
+                        style={{ borderColor: "var(--term-accent)", color: "var(--term-accent)" }}
+                      >
+                        ▶ Resume the demo
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onWelcomeControl("restart")}
+                        className="rounded border px-2 py-1 text-[11px] transition-opacity hover:opacity-80"
+                        style={{ borderColor: "var(--term-border)", color: "var(--term-muted)" }}
+                      >
+                        ↻ Restart
+                      </button>
+                    </>
+                  )}
+                  {welcomeDone && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => onWelcomeControl("restart")}
+                        className="rounded border px-2 py-1 text-[11px] transition-opacity hover:opacity-80"
+                        style={{ borderColor: "var(--term-border)", color: "var(--term-muted)" }}
+                      >
+                        ↻ {welcomeIsMain ? "Replay the welcome demo" : "Replay this deep dive"}
+                      </button>
+                      {!welcomeIsMain && (
+                        <button
+                          type="button"
+                          onClick={() => onWelcomeControl("main")}
+                          className="rounded border px-2 py-1 text-[11px] transition-opacity hover:opacity-80"
+                          style={{ borderColor: "var(--term-accent)", color: "var(--term-accent)" }}
+                        >
+                          « Back to the welcome demo
+                        </button>
+                      )}
+                    </>
+                  )}
+                  {welcomeDone && welcomeIsMain && welcomeDeepDives.length > 0 && (
+                    <div className="mt-1 w-full">
+                      <p className="mb-1.5 text-[11px]" style={{ color: "var(--term-muted)" }}>
+                        Go deeper — pick a demo:
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {welcomeDeepDives.map((dive) => (
+                          <button
+                            key={dive.id}
+                            type="button"
+                            onClick={() => onWelcomeControl("deep", dive.id)}
+                            className="rounded border px-2 py-1 text-left text-[11px] transition-opacity hover:opacity-80"
+                            style={{
+                              borderColor: "var(--term-accent)",
+                              color: "var(--term-accent)",
+                            }}
+                          >
+                            {dive.title}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
               )}
             </div>
           )}
