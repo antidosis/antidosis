@@ -63,7 +63,7 @@ export const MAIN_WELCOME_SCRIPT: WelcomeScript = {
     },
     {
       sender: null,
-      text: "→ Nova proposes terms, then /terms submit c81x. Marco reads them and answers /terms agree c81x. Every proposal, change and agreement is timestamped in the contract log.",
+      text: "→ Nova writes her side's terms — they show on the contract page for both of them — then /terms submit c81x. Marco reads them and answers /terms agree c81x. Every proposal, change and agreement is timestamped in the contract log.",
     },
     {
       sender: "Marco · Woy Woy",
@@ -87,11 +87,11 @@ export const MAIN_WELCOME_SCRIPT: WelcomeScript = {
     },
     {
       sender: null,
-      text: "→ Reviews are 1–10, public on each other's profiles — and the /review wizard adds a private note only the other party ever sees. That's the whole net: call → interest → contract → signed → done → reviews. Reputation compounds with every exchange.",
+      text: "→ Reviews are 1–10, public on each other's profiles, and worth +10 XP each. The /review wizard also asks for a private note — that one is never shown to the other party, only to the Antidosis moderation team. That's the whole net: call → interest → contract → signed → done → reviews. Reputation compounds with every exchange.",
     },
     {
       sender: null,
-      text: "📻 That's the main exchange. Pick a deep dive below to go further, or /exit to the base station and put out your own call.",
+      text: "📻 That's the main exchange. Pick a deep dive below to go further — and when you're ready to put out your own call, key up the base station room in the sidebar. /exit leaves the Relay for your dashboard.",
     },
   ],
 };
@@ -115,7 +115,7 @@ export const WELCOME_DEEP_DIVES: WelcomeScript[] = [
       { sender: "You", text: "I need a plumber in Gosford, offering $80" },
       {
         sender: null,
-        text: "→ The Relay hears the broadcast and drafts the call: title “Plumber needed”, offer $80, location Gosford. You get a review screen — nothing submits until you type /yes.",
+        text: "→ The Relay hears the broadcast and drafts the call from your words — a title, the $80 offer, the Gosford location. You get a review screen — nothing submits until you type /yes.",
       },
       {
         sender: null,
@@ -201,7 +201,7 @@ export const WELCOME_DEEP_DIVES: WelcomeScript[] = [
       },
       {
         sender: null,
-        text: "→ Terms move in three beats: /terms <id> <text> proposes · /terms submit <id> sends them for review · /terms agree <id> accepts. Either side can counter-propose until both agree.",
+        text: "→ Terms are each side's own: /terms <id> <text> writes your party's terms — visible to both of you on the web contract page · /terms submit <id> sends them for review · /terms agree <id> accepts. Either side can re-write and re-submit until both agree.",
       },
       {
         sender: null,
@@ -209,7 +209,7 @@ export const WELCOME_DEEP_DIVES: WelcomeScript[] = [
       },
       {
         sender: null,
-        text: "→ Work done? Both sides run /complete <id> (+50 XP each). Then /review <id> <1-10> <comment> — or bare /review opens the wizard, which also asks for private feedback only the other party sees.",
+        text: "→ Work done? Both sides run /complete <id> (+50 XP each). Then /review <id> <1-10> <comment> (+10 XP) — or bare /review opens the wizard, which also asks for private feedback that only the Antidosis moderation team ever sees — never the other party.",
       },
       {
         sender: null,
@@ -218,6 +218,32 @@ export const WELCOME_DEEP_DIVES: WelcomeScript[] = [
       {
         sender: null,
         text: "→ Reviews feed your reputation: /reputation shows where you stand, and completed exchanges earn XP and badges. That's the flywheel — good work becomes visible proof.",
+      },
+    ],
+  },
+  {
+    id: "getting-around",
+    title: "🧭 Getting around — stations, channels & DMs",
+    lines: [
+      {
+        sender: null,
+        text: "🧭 Deep dive: getting around. The sidebar is your frequency dial — three stations, five shared channels, and your Direct messages.",
+      },
+      {
+        sender: null,
+        text: "→ The three stations are yours alone. The base station is your private drafting line — say what you need in plain words and the drafted call answers there. The trade desk runs the structured, step-by-step flows. The welcome net is this room: demos, read-only.",
+      },
+      {
+        sender: null,
+        text: "→ The five shared channels are the live nets everyone hears — open conversation from #general and #trades through to the Central Coast channel. Tune in from the sidebar and key up like any radio net.",
+      },
+      {
+        sender: null,
+        text: "→ Direct messages are one-to-one: open someone from the Direct list and just type — the thread is created with your first message.",
+      },
+      {
+        sender: null,
+        text: "→ Traffic stays on the net it was sent on. Run a command in the base station and the answer lands in the base station — tune away to a channel and back, and every room's scrollback is exactly where you left it.",
       },
     ],
   },

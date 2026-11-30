@@ -13,6 +13,10 @@ import { createClient } from "@/lib/supabase/server";
 
 const MENTION_REGEX = /@([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})/gi;
 
+// Only admins may speak with an admin-broadcast prefix — strip it from
+// everyone else so members cannot impersonate admin broadcasts.
+const ADMIN_PREFIX_RE = /^\s*\[(?:📢\s*)?admin\]\s*/i;
+
 export const GET = withApiHandler(async (req: NextRequest) => {
   const supabase = await createClient();
   const {
@@ -137,15 +141,24 @@ export const POST = withApiHandler(async (req: NextRequest) => {
     return NextResponse.json({ error: "Channel not found" }, { status: 404 });
   }
 
-  if (channel.type === "staff" && !isAdminEmail(user.email || "")) {
+  const senderIsAdmin = isAdminEmail(user.email || "");
+  if (channel.type === "staff" && !senderIsAdmin) {
     return NextResponse.json({ error: "Forbidden: staff channel is admin-only" }, { status: 403 });
+  }
+
+  const safeContent = senderIsAdmin ? content : content.replace(ADMIN_PREFIX_RE, "");
+  if (!safeContent.trim() && !attachments?.length) {
+    return NextResponse.json(
+      { error: "content is required unless attachments are provided" },
+      { status: 400 }
+    );
   }
 
   const message = await prisma.terminalMessage.create({
     data: {
       channelId,
       senderId: profile.id,
-      content,
+      content: safeContent,
       attachments: attachments as Prisma.InputJsonValue,
     },
     select: {
@@ -171,7 +184,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
   });
 
   // Handle mentions
-  const mentionedIds = Array.from(content.matchAll(MENTION_REGEX)).map((m) => m[1]);
+  const mentionedIds = Array.from(safeContent.matchAll(MENTION_REGEX)).map((m) => m[1]);
   for (const mentionedId of mentionedIds) {
     if (mentionedId !== profile.id) {
       createNotification({

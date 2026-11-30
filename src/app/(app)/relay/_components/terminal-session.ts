@@ -79,8 +79,6 @@ export interface TerminalSession {
     userId?: string;
     channelId?: string;
   };
-  // Unread tracking
-  lastReadAt: Record<string, string>;
 }
 
 /** One selectable option persisted in wizard data (e.g. review deal choices). */
@@ -140,7 +138,6 @@ function defaultSession(userId: string): TerminalSession {
     lastActiveDate: today,
     settings: defaultSettings(),
     lastViewed: {},
-    lastReadAt: {},
   };
 }
 
@@ -152,13 +149,18 @@ export function loadSession(userId: string): TerminalSession {
     if (parsed.version !== 2) return defaultSession(userId);
     // Merge with defaults for any missing fields (backward compat)
     const defaults = defaultSession(userId);
-    return {
+    const merged = {
       ...defaults,
       ...parsed,
       settings: { ...defaults.settings, ...parsed.settings },
       lab: { ...defaults.lab, ...parsed.lab },
       lastViewed: { ...defaults.lastViewed, ...parsed.lastViewed },
     };
+    // First load of a new calendar day grants the daily-login XP and moves
+    // the streak; addXp stamps lastActiveDate so repeat loads don't re-grant.
+    const today = new Date().toISOString().split("T")[0];
+    if (merged.lastActiveDate !== today) return addXp(merged, "daily_login");
+    return merged;
   } catch {
     return defaultSession(userId);
   }
@@ -176,12 +178,10 @@ export function saveSession(session: TerminalSession): void {
 
 const XP_TABLE: Record<string, number> = {
   post_need: 50,
-  complete_deal: 200,
-  leave_review: 30,
+  complete_deal: 50,
+  leave_review: 10,
   send_message: 1,
-  verify_credential: 100,
   daily_login: 10,
-  help_dm: 25,
 };
 
 export function addXp(session: TerminalSession, action: keyof typeof XP_TABLE): TerminalSession {
@@ -246,8 +246,7 @@ export function checkBadges(
   stats: {
     needsPosted: number;
     dealsCompleted: number;
-    messagesSent: number;
-    reviewsGiven: number;
+    reviewsReceived: number;
     ratingAvg: number | null;
     isVerified: boolean;
   }
@@ -261,9 +260,7 @@ export function checkBadges(
   if (stats.needsPosted >= 1) award("🌱 Seedling");
   if (stats.dealsCompleted >= 5) award("🤝 Dealmaker");
   if (stats.dealsCompleted >= 20) award("🏆 Centurion");
-  if (stats.messagesSent >= 100) award("🗣️ Socialite");
-  if (stats.messagesSent >= 500) award("📢 Orator");
-  if (stats.reviewsGiven >= 5) award("⭐ Critic");
+  if (stats.reviewsReceived >= 5) award("⭐ Critic");
   if (stats.ratingAvg && stats.ratingAvg >= 9 && stats.dealsCompleted >= 5) award("🏅 Trusted");
   if (stats.isVerified) award("🛡️ Verified");
   if (session.streakDays >= 7) award("🔥 Streak Starter");
@@ -282,18 +279,20 @@ export async function refreshBadges(
   session: TerminalSession,
   profile: BadgeProfile | null
 ): Promise<{ session: TerminalSession; newBadges: string[] }> {
-  const [needsRes, reviewsRes] = await Promise.all([
-    fetch("/api/v1/needs/mine").then((r) => (r.ok ? r.json() : { needs: [] })),
-    fetch("/api/v1/reviews").then((r) => (r.ok ? r.json() : { reviews: [] })),
+  const [needsRes, meRes] = await Promise.all([
+    fetch("/api/v1/needs/mine").then((r) => (r.ok ? r.json() : [])),
+    fetch("/api/v1/profiles/me").then((r) => (r.ok ? r.json() : null)),
   ]);
-  const needs = Array.isArray(needsRes) ? needsRes : needsRes.needs || [];
-  const reviews = Array.isArray(reviewsRes) ? reviewsRes : reviewsRes.reviews || [];
+  // /api/v1/needs/mine returns a bare array; /api/v1/profiles/me returns the
+  // profile with a reviewsReceived include (capped at 10 — plenty for the
+  // 5-received Critic threshold).
+  const needs = Array.isArray(needsRes) ? needsRes : [];
+  const reviewsReceived = Array.isArray(meRes?.reviewsReceived) ? meRes.reviewsReceived.length : 0;
 
   const stats = {
     needsPosted: needs.length,
     dealsCompleted: profile?.jobsCompleted || 0,
-    messagesSent: 0,
-    reviewsGiven: reviews.length,
+    reviewsReceived,
     ratingAvg: profile?.ratingAvg ?? null,
     isVerified: profile?.isVerified || false,
   };
@@ -317,7 +316,8 @@ export function resolveAlias(session: TerminalSession, input: string, depth = 0)
   if (depth > MAX_ALIAS_DEPTH) return input;
   const text = input.trim();
   if (!text.startsWith("/")) return input;
-  const cmd = text.slice(1).split(" ")[0];
+  // Alias names are stored lowercase — normalize the lookup to match.
+  const cmd = text.slice(1).split(" ")[0].toLowerCase();
   const alias = session.aliases[cmd];
   if (!alias) return input;
   const args = text.slice(1 + cmd.length).trim();
@@ -328,7 +328,8 @@ export function resolveAlias(session: TerminalSession, input: string, depth = 0)
 export function resolveMacro(session: TerminalSession, input: string): string[] | null {
   const text = input.trim();
   if (!text.startsWith("/")) return null;
-  const cmd = text.slice(1).split(" ")[0];
+  // Macro names are stored lowercase — normalize the lookup to match.
+  const cmd = text.slice(1).split(" ")[0].toLowerCase();
   const macro = session.macros[cmd];
   if (!macro) return null;
   return macro;

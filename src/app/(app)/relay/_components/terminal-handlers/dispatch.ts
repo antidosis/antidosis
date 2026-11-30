@@ -280,6 +280,10 @@ export async function dispatchCommand(
     case "need":
     case "viewneed":
     case "showneed":
+      // "/need edit <id>" is the documented form of /need-edit.
+      if (args[0]?.toLowerCase() === "edit") {
+        return handleNeedEdit({ ...fullCtx, args: args.slice(1) });
+      }
       return handleNeed(fullCtx);
     case "post":
     case "newneed":
@@ -393,7 +397,6 @@ export async function dispatchCommand(
     // Discovery
     case "search":
     case "find":
-    case "lookup":
       return handleSearch(fullCtx);
     case "skill":
     case "tag":
@@ -460,7 +463,30 @@ export async function dispatchCommand(
     case "creddel":
       return handleCredentialDelete(fullCtx);
 
-    // Admin
+    // Credentials — "/credential <verb>" is the documented form of the
+    // credential-* commands.
+    case "credential": {
+      const sub = { ...fullCtx, args: args.slice(1) };
+      switch (args[0]?.toLowerCase()) {
+        case "add":
+          return handleCredentialAdd(sub);
+        case "list":
+          return handleCredentialList(sub);
+        case "share":
+          return handleCredentialShare(sub);
+        case "delete":
+          return handleCredentialDelete(sub);
+        default:
+          ctx.addSys(
+            "Usage: /credential <add|list|share|delete> [args]\n\n💡 /credential add to upload one",
+            "error"
+          );
+          return { handled: true };
+      }
+    }
+
+    // Admin — "/admin <verb>" is the documented form of the admin-* commands.
+    // The delegated handlers each enforce the admin gate themselves.
     case "admin-stats":
     case "adminstats":
       return handleAdminStats(fullCtx);
@@ -489,16 +515,73 @@ export async function dispatchCommand(
     case "adminannounce":
       return handleAdminAnnounce(fullCtx);
 
+    case "admin": {
+      const sub = { ...fullCtx, args: args.slice(1) };
+      switch (args[0]?.toLowerCase()) {
+        case "stats":
+          return handleAdminStats(sub);
+        case "users":
+          return handleAdminUsers(sub);
+        case "verifications":
+          return handleAdminVerifications(sub);
+        case "verify":
+          return handleAdminVerify(sub);
+        case "reject":
+          return handleAdminReject(sub);
+        case "force-cancel":
+          return handleAdminForceCancel(sub);
+        case "contracts":
+          return handleAdminContracts(sub);
+        case "msg":
+          return handleAdminMsg(sub);
+        case "announce":
+          return handleAdminAnnounce(sub);
+        default:
+          ctx.addSys(
+            "Usage: /admin <stats|users|verifications|verify|reject|force-cancel|contracts|msg|announce> [args]",
+            "error"
+          );
+          return { handled: true };
+      }
+    }
+
     case "staff":
       return handleStaff(fullCtx);
     case "ban":
       return handleBan(fullCtx);
 
-    // Lab
+    // Lab — "/lab <verb>" is the documented form of the lab-* commands.
     case "lab":
     case "sandbox":
-    case "playground":
-      return handleLab(fullCtx);
+    case "playground": {
+      const sub = { ...fullCtx, args: args.slice(1) };
+      switch (args[0]?.toLowerCase()) {
+        case "draft":
+          return handleLabDraft(sub);
+        case "drafts":
+          return handleLabDrafts(sub);
+        case "post":
+          return handleLabPost(sub);
+        case "note":
+          return handleLabNote(sub);
+        case "notes":
+          return handleLabNotes(sub);
+        case "want":
+          return handleLabWant(sub);
+        case "wants":
+          return handleLabWants(sub);
+        case "script":
+          return handleLabScript(sub);
+        case "scripts":
+          return handleLabScripts(sub);
+        case "run":
+          return handleLabRun(sub);
+        case "clear":
+          return handleLabClear(sub);
+        default:
+          return handleLab(fullCtx);
+      }
+    }
     case "lab-draft":
     case "draft":
       return handleLabDraft(fullCtx);

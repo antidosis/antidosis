@@ -481,31 +481,39 @@ export function updateContract(
 
 // ── Contract Cancellation ────────────────────────────────────────────
 
+// The cancel route reads `cancelReason` (max 500) — sending `reason` is
+// silently discarded. Reasons are capped here because the UI has no maxLength.
 export function cancelContract(id: string, reason?: string) {
   return fetchApi<{ contract: import("@mobile/types/api").ContractDetail }>(
     `/contracts/${id}/cancel`,
-    { method: "POST", body: JSON.stringify({ reason }) }
+    { method: "POST", body: JSON.stringify({ cancelReason: reason?.slice(0, 500) }) }
   );
 }
 
 export function requestContractCancel(id: string, reason: string) {
   return fetchApi<{ contract: import("@mobile/types/api").ContractDetail }>(
     `/contracts/${id}/request-cancel`,
-    { method: "POST", body: JSON.stringify({ reason }) }
+    { method: "POST", body: JSON.stringify({ reason: reason.slice(0, 500) }) }
   );
 }
 
+// The respond-cancel route accepts exactly `{ agree: boolean }`; the web client
+// sends nothing else. `response` is kept for caller compatibility but not sent.
 export function respondContractCancel(id: string, agree: boolean, response?: string) {
+  void response;
   return fetchApi<{ contract: import("@mobile/types/api").ContractDetail }>(
     `/contracts/${id}/respond-cancel`,
-    { method: "POST", body: JSON.stringify({ agree, response }) }
+    { method: "POST", body: JSON.stringify({ agree }) }
   );
 }
 
+// The escalate-cancel route takes no payload — the reason is never recorded
+// server-side. Kept in the signature for caller compatibility.
 export function escalateContractCancel(id: string, reason: string) {
+  void reason;
   return fetchApi<{ contract: import("@mobile/types/api").ContractDetail }>(
     `/contracts/${id}/escalate-cancel`,
-    { method: "POST", body: JSON.stringify({ reason }) }
+    { method: "POST" }
   );
 }
 

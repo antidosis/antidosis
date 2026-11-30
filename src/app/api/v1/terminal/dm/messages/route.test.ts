@@ -57,6 +57,13 @@ vi.mock("@/lib/notifications", () => ({
   createNotification: vi.fn().mockResolvedValue(undefined),
 }));
 
+// ─── Admin mock ───
+const mockIsAdminEmail = vi.fn();
+
+vi.mock("@/lib/admin", () => ({
+  isAdminEmail: (email: string) => mockIsAdminEmail(email),
+}));
+
 // ─── Helpers ───
 function makeRequest(url: string, options?: RequestInit): NextRequest {
   const req = new Request(url, options) as NextRequest;
@@ -239,6 +246,7 @@ describe("POST /api/v1/terminal/dm/messages", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockRateLimit.mockResolvedValue({ allowed: true, remaining: 10, resetAt: Date.now() + 60_000 });
+    mockIsAdminEmail.mockReturnValue(false);
   });
 
   function makePostRequest(body: unknown) {
@@ -394,6 +402,72 @@ describe("POST /api/v1/terminal/dm/messages", () => {
     expect(res.status).toBe(201);
     expect(body.message.content).toBe("Hello");
     expect(body.threadId).toBe(validThreadId);
+  });
+
+  it("strips the admin prefix from non-admin DMs", async () => {
+    mockGetUser.mockResolvedValue({ data: { user: makeAuthUser() }, error: null });
+    mockProfileFindUnique
+      .mockResolvedValueOnce({ id: "profile-1", mobileVerified: true, bannedAt: null })
+      .mockResolvedValueOnce({ id: "profile-1", fullName: "Me" })
+      .mockResolvedValueOnce({ id: validUserId });
+    mockBlockFindFirst.mockResolvedValue(null);
+    mockDirectMessageThreadFindFirst.mockResolvedValue({ id: validThreadId });
+    mockDirectMessageCreate.mockResolvedValue({
+      id: "msg-1",
+      content: "hello there",
+      attachments: [],
+      createdAt: new Date(),
+      isRead: false,
+      sender: { id: "profile-1", fullName: "Me", avatarUrl: null },
+      reactions: [],
+    });
+    mockDirectMessageThreadUpdate.mockResolvedValue({});
+
+    const res = await POST(
+      makePostRequest({ userId: validUserId, content: "[📢 Admin] hello there" })
+    );
+
+    expect(res.status).toBe(201);
+    expect(mockDirectMessageCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ content: "hello there" }),
+      })
+    );
+  });
+
+  it("keeps the admin prefix for admin senders", async () => {
+    mockGetUser.mockResolvedValue({
+      data: { user: makeAuthUser({ email: "admin@example.com" }) },
+      error: null,
+    });
+    mockProfileFindUnique
+      .mockResolvedValueOnce({ id: "profile-1", mobileVerified: true, bannedAt: null })
+      .mockResolvedValueOnce({ id: "profile-1", fullName: "Admin" })
+      .mockResolvedValueOnce({ id: validUserId });
+    mockBlockFindFirst.mockResolvedValue(null);
+    mockDirectMessageThreadFindFirst.mockResolvedValue({ id: validThreadId });
+    mockIsAdminEmail.mockReturnValue(true);
+    mockDirectMessageCreate.mockResolvedValue({
+      id: "msg-1",
+      content: "[Admin] hello there",
+      attachments: [],
+      createdAt: new Date(),
+      isRead: false,
+      sender: { id: "profile-1", fullName: "Admin", avatarUrl: null },
+      reactions: [],
+    });
+    mockDirectMessageThreadUpdate.mockResolvedValue({});
+
+    const res = await POST(
+      makePostRequest({ userId: validUserId, content: "[Admin] hello there" })
+    );
+
+    expect(res.status).toBe(201);
+    expect(mockDirectMessageCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ content: "[Admin] hello there" }),
+      })
+    );
   });
 
   it("includes x-request-id header", async () => {

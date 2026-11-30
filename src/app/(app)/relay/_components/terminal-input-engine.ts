@@ -4,6 +4,8 @@
  * Advanced input processing: pipelines, structured queries, reverse-i-search.
  */
 
+import { resolveCommand } from "./terminal-commands";
+
 export interface PipelineStage {
   cmd: string;
   args: string[];
@@ -99,48 +101,25 @@ export function parseStructuredQuery(input: string): StructuredQuery | null {
 export function buildQueryUrl(basePath: string, query: StructuredQuery): string {
   const params = new URLSearchParams();
 
-  // Map common filter keys to API params
+  // GET /api/v1/needs honors only q, skill, type, location, category, page,
+  // limit — anything else is silently ignored server-side, so never emit it
+  // (status, sortBy, order, fromDate, toDate, mine are all unsupported).
   const keyMap: Record<string, string> = {
-    status: "status",
+    q: "q",
     skill: "skill",
     tag: "skill",
+    category: "category",
     location: "location",
     loc: "location",
-    type: "exchangeMode",
-    mode: "exchangeMode",
-    mine: "mine",
-    me: "mine",
-    pending: "status",
-    active: "status",
-    completed: "status",
-    open: "status",
-    from: "fromDate",
-    to: "toDate",
-    before: "toDate",
-    after: "fromDate",
     near: "location",
+    type: "type",
+    mode: "type",
+    page: "page",
   };
 
   for (const [key, value] of Object.entries(query.filters)) {
-    const apiKey = keyMap[key] || key;
-    params.append(apiKey, value);
-  }
-
-  if (query.sort) {
-    const sortMap: Record<string, string> = {
-      recent: "createdAt",
-      newest: "createdAt",
-      oldest: "createdAt",
-      title: "title",
-      value: "offerValue",
-      rating: "ratingAvg",
-      distance: "distance",
-    };
-    const sortField = sortMap[query.sort] || query.sort;
-    params.append("sortBy", sortField);
-    if (query.order) {
-      params.append("order", query.order);
-    }
+    const apiKey = keyMap[key];
+    if (apiKey) params.append(apiKey, value);
   }
 
   if (query.limit) {
@@ -226,7 +205,12 @@ export function getExpectedArgType(cmd: string, argIndex: number): ArgSource | n
     skill: ["skills"],
     location: ["locations"],
   };
-  const sources = map[cmd];
+  // Resolve aliases (/pm, /whisper, /viewneed, ...) to their canonical command
+  // so they get the same argument suggestions; fall back to the raw token for
+  // unregistered inputs (e.g. the legacy chat/channel keys below).
+  const normalized = cmd.toLowerCase();
+  const canonical = resolveCommand(normalized)?.name ?? normalized;
+  const sources = map[canonical] ?? map[normalized];
   if (!sources) return null;
   return argIndex < sources.length ? sources[argIndex] : null;
 }

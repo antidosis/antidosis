@@ -335,6 +335,31 @@ describe("GET /api/v1/profiles/[id]", () => {
     expect(selected).toContain("publicPhone");
   });
 
+  it("filters reviewsReceived to personal-context reviews only", async () => {
+    mockGetUser.mockResolvedValue({ data: { user: null }, error: null });
+    mockProfileFindUnique.mockResolvedValue({
+      id: "d1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+      fullName: "Test User",
+      skills: [],
+      socialLinks: [],
+      credentials: [],
+      needsPosted: [],
+      reviewsReceived: [],
+    });
+
+    await GET(makeRequest("http://localhost/api/v1/profiles/profile-1"), {
+      params: { id: "d1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d" },
+    });
+
+    const projectionCall = mockProfileFindUnique.mock.calls.find(
+      (call) => call[0]?.select && "reviewsReceived" in call[0].select
+    );
+    expect(projectionCall).toBeDefined();
+    expect(projectionCall![0].select.reviewsReceived.where).toEqual({
+      receiverContext: "personal",
+    });
+  });
+
   it("never serialises the phone value or social URLs — flags only", async () => {
     mockGetUser.mockResolvedValue({ data: { user: null }, error: null });
     mockProfileFindUnique.mockResolvedValue({

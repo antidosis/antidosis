@@ -24,16 +24,26 @@ export const GET = withApiHandler(async (_req: NextRequest) => {
     return NextResponse.json([]);
   }
 
-  const acceptances = await prisma.acceptance.findMany({
-    where: { userId: profile.id },
+  // Caller's own acceptances plus completed acceptances on the caller's own
+  // needs — posters review fulfillers, so they need the fulfiller rows too.
+  const rows = await prisma.acceptance.findMany({
+    where: {
+      OR: [{ userId: profile.id }, { status: "completed", need: { posterId: profile.id } }],
+    },
     orderBy: { createdAt: "desc" },
     select: {
       id: true,
+      userId: true,
       status: true,
       message: true,
-      need: { select: { id: true, title: true } },
+      need: { select: { id: true, title: true, posterId: true } },
     },
   });
+
+  const acceptances = rows.map((row) => ({
+    ...row,
+    asPoster: row.userId !== profile.id,
+  }));
 
   return NextResponse.json(acceptances);
 });

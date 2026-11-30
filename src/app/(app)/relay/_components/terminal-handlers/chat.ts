@@ -1,6 +1,6 @@
 "use client";
 
-import type { ApiUserSummary } from "@/lib/api-types";
+import type { ApiUsersSearchResponse } from "@/lib/api-types";
 
 import type { HandlerContext, HandlerResult } from "./types";
 
@@ -44,8 +44,9 @@ export async function handleDm(ctx: HandlerContext): Promise<HandlerResult> {
   const recipient = ctx.args[0];
   const message = ctx.args.slice(1).join(" ");
 
-  // /dm threads — list all conversations
-  if (recipient?.toLowerCase() === "threads") {
+  // /dm threads — list all conversations. Only the bare word counts: a user
+  // actually named "threads" is still reachable via "/dm threads <message>".
+  if (recipient?.toLowerCase() === "threads" && ctx.args.length === 1) {
     const threads = ctx.dmThreads;
     if (!threads.length) {
       ctx.addSys("No conversations yet. Start one with /dm <name>.", "info");
@@ -96,50 +97,52 @@ export async function handleDm(ctx: HandlerContext): Promise<HandlerResult> {
   }
   const q = recipient.replace(/^@/, "").toLowerCase();
   try {
-    const res = await fetch(`/api/v1/profiles/search?q=${encodeURIComponent(q)}&limit=10`);
-    const data = (await res.json()) as { profiles?: ApiUserSummary[] };
-    if (!res.ok || !data.profiles?.length) {
+    const res = await fetch(`/api/v1/terminal/users/search?q=${encodeURIComponent(q)}`);
+    const data = (await res.json()) as ApiUsersSearchResponse;
+    if (!res.ok || !data.users?.length) {
       ctx.addSys(`No users found matching "${recipient}".`, "error");
       return { handled: true };
     }
-    if (data.profiles.length === 1) {
-      const p = data.profiles[0];
-      const r = await fetch("/api/v1/terminal/dm/threads", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userId: p.id }),
+    if (data.users.length === 1) {
+      const p = data.users[0];
+      // Open the DM context directly — the first message POST to
+      // /api/v1/terminal/dm/messages get-or-creates the thread server-side.
+      const existing = ctx.dmThreads.find((t) => t.otherUser.id === p.id);
+      ctx.setActiveContext({
+        type: "dm",
+        threadId: existing?.id,
+        otherUserId: p.id,
+        otherUserName: p.fullName || "User",
       });
-      const d = await r.json();
-      if (r.ok && d.threadId) {
-        ctx.setActiveContext({
-          type: "dm",
-          threadId: d.threadId,
-          otherUserId: p.id,
-          otherUserName: p.fullName || "User",
+      if (message) {
+        const msgRes = await fetch("/api/v1/terminal/dm/messages", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ userId: p.id, content: message }),
         });
-        if (message) {
-          const msgRes = await fetch("/api/v1/terminal/dm/messages", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ userId: p.id, content: message }),
-          });
-          if (msgRes.ok) {
-            ctx.addSys(`Sent DM to ${p.fullName || p.id}: ${message}`, "success");
-          } else {
-            const err = await msgRes.json().catch(() => ({}));
-            ctx.addSys(err.error || "Message failed to send", "error");
+        if (msgRes.ok) {
+          const d = (await msgRes.json().catch(() => ({}))) as { threadId?: string };
+          if (d.threadId) {
+            ctx.setActiveContext({
+              type: "dm",
+              threadId: d.threadId,
+              otherUserId: p.id,
+              otherUserName: p.fullName || "User",
+            });
           }
+          ctx.addSys(`Sent DM to ${p.fullName || p.id}: ${message}`, "success");
         } else {
-          ctx.addSys(`Started DM with ${p.fullName || p.id}.`, "success");
+          const err = await msgRes.json().catch(() => ({}));
+          ctx.addSys(err.error || "Message failed to send", "error");
         }
       } else {
-        ctx.addSys(d.error || "Failed to start DM", "error");
+        ctx.addSys(`Started DM with ${p.fullName || p.id}.`, "success");
       }
     } else {
-      ctx.setPendingChoices({ type: "dm", options: data.profiles.slice(0, 8) });
+      ctx.setPendingChoices({ type: "dm", options: data.users.slice(0, 8) });
       ctx.addSys(
         `Multiple users found:\n` +
-          data.profiles
+          data.users
             .slice(0, 8)
             .map(
               (p, i) => `${i + 1}. ${p.fullName || "Unknown"} (${p.locationName || "No location"})`

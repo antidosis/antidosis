@@ -1,7 +1,5 @@
 import { type NextRequest, NextResponse } from "next/server";
 
-import { z } from "zod";
-
 import { withApiHandler } from "@/lib/api-handler";
 import { auditLog, getClientInfo } from "@/lib/audit";
 import { logContractEvent } from "@/lib/contract-events";
@@ -10,13 +8,10 @@ import { createNotification } from "@/lib/notifications";
 import { requireActiveAccount } from "@/lib/participation";
 import { prisma } from "@/lib/prisma";
 import { rateLimit, getRateLimitIdentifier } from "@/lib/rate-limit";
+import { respondCancelSchema } from "@/lib/schemas";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
-
-const respondSchema = z.object({
-  agree: z.boolean(),
-});
 
 export const POST = withApiHandler(
   async (req: NextRequest, _ctx, { params }: { params: { id: string } }) => {
@@ -60,7 +55,7 @@ export const POST = withApiHandler(
     }
 
     const body = await req.json();
-    const parsed = respondSchema.safeParse(body);
+    const parsed = respondCancelSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
         { error: "Invalid input", details: parsed.error.flatten() },

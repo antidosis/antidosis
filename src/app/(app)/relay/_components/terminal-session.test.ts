@@ -43,7 +43,6 @@ function makeSession(overrides: Partial<TerminalSession> = {}): TerminalSession 
       commandProgression: false,
     },
     lastViewed: {},
-    lastReadAt: {},
     ...overrides,
   };
 }
@@ -102,6 +101,29 @@ describe("terminal-session", () => {
       loadSession("user-1");
       expect(localStorage.getItem).toHaveBeenCalledWith(`${SESSION_KEY}_user-1`);
     });
+
+    it("grants daily login XP and advances streak on first load of a new day", () => {
+      const yesterday = new Date();
+      yesterday.setDate(yesterday.getDate() - 1);
+      const stored = makeSession({
+        xp: 100,
+        streakDays: 2,
+        lastActiveDate: yesterday.toISOString().split("T")[0],
+      });
+      vi.mocked(localStorage.getItem).mockReturnValue(JSON.stringify(stored));
+      const session = loadSession("user-1");
+      // 10 daily + min(3, 7) * 2 streak bonus = 16
+      expect(session.xp).toBe(116);
+      expect(session.streakDays).toBe(3);
+      expect(session.lastActiveDate).toBe(new Date().toISOString().split("T")[0]);
+    });
+
+    it("does not re-grant daily login XP on repeat loads the same day", () => {
+      const stored = makeSession({ xp: 100 });
+      vi.mocked(localStorage.getItem).mockReturnValue(JSON.stringify(stored));
+      const session = loadSession("user-1");
+      expect(session.xp).toBe(100);
+    });
   });
 
   describe("saveSession", () => {
@@ -128,6 +150,19 @@ describe("terminal-session", () => {
       const session = makeSession();
       const updated = addXp(session, "post_need");
       expect(updated.xp).toBe(50);
+    });
+
+    it("uses the decided XP table values", () => {
+      expect(addXp(makeSession(), "complete_deal").xp).toBe(50);
+      expect(addXp(makeSession(), "leave_review").xp).toBe(10);
+    });
+
+    it("grants zero for retired actions", () => {
+      const session = makeSession({ xp: 100 });
+      const retired = ["verify_credential", "help_dm"] as unknown as Parameters<typeof addXp>[1][];
+      for (const action of retired) {
+        expect(addXp(session, action).xp).toBe(100);
+      }
     });
 
     it("adds zero for unknown action", () => {
@@ -234,175 +269,90 @@ describe("terminal-session", () => {
   });
 
   describe("checkBadges", () => {
-    it("awards Seedling for first need", () => {
-      const session = makeSession();
-      const badges = checkBadges(session, {
-        needsPosted: 1,
+    function makeStats(
+      overrides: Partial<Parameters<typeof checkBadges>[1]> = {}
+    ): Parameters<typeof checkBadges>[1] {
+      return {
+        needsPosted: 0,
         dealsCompleted: 0,
-        messagesSent: 0,
-        reviewsGiven: 0,
+        reviewsReceived: 0,
         ratingAvg: null,
         isVerified: false,
-      });
+        ...overrides,
+      };
+    }
+
+    it("awards Seedling for first need", () => {
+      const badges = checkBadges(makeSession(), makeStats({ needsPosted: 1 }));
       expect(badges).toContain("🌱 Seedling");
     });
 
     it("awards Dealmaker for 5 deals", () => {
-      const session = makeSession();
-      const badges = checkBadges(session, {
-        needsPosted: 0,
-        dealsCompleted: 5,
-        messagesSent: 0,
-        reviewsGiven: 0,
-        ratingAvg: null,
-        isVerified: false,
-      });
+      const badges = checkBadges(makeSession(), makeStats({ dealsCompleted: 5 }));
       expect(badges).toContain("🤝 Dealmaker");
     });
 
     it("awards Centurion for 20 deals", () => {
-      const session = makeSession();
-      const badges = checkBadges(session, {
-        needsPosted: 0,
-        dealsCompleted: 20,
-        messagesSent: 0,
-        reviewsGiven: 0,
-        ratingAvg: null,
-        isVerified: false,
-      });
+      const badges = checkBadges(makeSession(), makeStats({ dealsCompleted: 20 }));
       expect(badges).toContain("🏆 Centurion");
     });
 
-    it("awards Socialite for 100 messages", () => {
-      const session = makeSession();
-      const badges = checkBadges(session, {
-        needsPosted: 0,
-        dealsCompleted: 0,
-        messagesSent: 100,
-        reviewsGiven: 0,
-        ratingAvg: null,
-        isVerified: false,
-      });
-      expect(badges).toContain("🗣️ Socialite");
-    });
-
-    it("awards Orator for 500 messages", () => {
-      const session = makeSession();
-      const badges = checkBadges(session, {
-        needsPosted: 0,
-        dealsCompleted: 0,
-        messagesSent: 500,
-        reviewsGiven: 0,
-        ratingAvg: null,
-        isVerified: false,
-      });
-      expect(badges).toContain("📢 Orator");
-    });
-
-    it("awards Critic for 5 reviews", () => {
-      const session = makeSession();
-      const badges = checkBadges(session, {
-        needsPosted: 0,
-        dealsCompleted: 0,
-        messagesSent: 0,
-        reviewsGiven: 5,
-        ratingAvg: null,
-        isVerified: false,
-      });
+    it("awards Critic for 5 received reviews", () => {
+      const badges = checkBadges(makeSession(), makeStats({ reviewsReceived: 5 }));
       expect(badges).toContain("⭐ Critic");
     });
 
+    it("does not award Critic below 5 received reviews", () => {
+      const badges = checkBadges(makeSession(), makeStats({ reviewsReceived: 4 }));
+      expect(badges).not.toContain("⭐ Critic");
+    });
+
     it("awards Trusted for high rating and deals", () => {
-      const session = makeSession();
-      const badges = checkBadges(session, {
-        needsPosted: 0,
-        dealsCompleted: 5,
-        messagesSent: 0,
-        reviewsGiven: 0,
-        ratingAvg: 9.5,
-        isVerified: false,
-      });
+      const badges = checkBadges(makeSession(), makeStats({ dealsCompleted: 5, ratingAvg: 9.5 }));
       expect(badges).toContain("🏅 Trusted");
     });
 
     it("does not award Trusted for low rating", () => {
-      const session = makeSession();
-      const badges = checkBadges(session, {
-        needsPosted: 0,
-        dealsCompleted: 5,
-        messagesSent: 0,
-        reviewsGiven: 0,
-        ratingAvg: 8,
-        isVerified: false,
-      });
+      const badges = checkBadges(makeSession(), makeStats({ dealsCompleted: 5, ratingAvg: 8 }));
       expect(badges).not.toContain("🏅 Trusted");
     });
 
     it("awards Verified badge", () => {
-      const session = makeSession();
-      const badges = checkBadges(session, {
-        needsPosted: 0,
-        dealsCompleted: 0,
-        messagesSent: 0,
-        reviewsGiven: 0,
-        ratingAvg: null,
-        isVerified: true,
-      });
+      const badges = checkBadges(makeSession(), makeStats({ isVerified: true }));
       expect(badges).toContain("🛡️ Verified");
     });
 
     it("awards Streak Starter for 7 days", () => {
-      const session = makeSession({ streakDays: 7 });
-      const badges = checkBadges(session, {
-        needsPosted: 0,
-        dealsCompleted: 0,
-        messagesSent: 0,
-        reviewsGiven: 0,
-        ratingAvg: null,
-        isVerified: false,
-      });
+      const badges = checkBadges(makeSession({ streakDays: 7 }), makeStats());
       expect(badges).toContain("🔥 Streak Starter");
     });
 
     it("awards Streak Master for 30 days", () => {
-      const session = makeSession({ streakDays: 30 });
-      const badges = checkBadges(session, {
-        needsPosted: 0,
-        dealsCompleted: 0,
-        messagesSent: 0,
-        reviewsGiven: 0,
-        ratingAvg: null,
-        isVerified: false,
-      });
+      const badges = checkBadges(makeSession({ streakDays: 30 }), makeStats());
       expect(badges).toContain("⚡ Streak Master");
     });
 
     it("does not duplicate existing badges", () => {
-      const session = makeSession({ badges: ["🌱 Seedling"] });
-      const badges = checkBadges(session, {
-        needsPosted: 1,
-        dealsCompleted: 0,
-        messagesSent: 0,
-        reviewsGiven: 0,
-        ratingAvg: null,
-        isVerified: false,
-      });
+      const badges = checkBadges(
+        makeSession({ badges: ["🌱 Seedling"] }),
+        makeStats({ needsPosted: 1 })
+      );
       expect(badges).toHaveLength(0);
     });
 
     it("returns multiple new badges", () => {
-      const session = makeSession();
-      const badges = checkBadges(session, {
-        needsPosted: 1,
-        dealsCompleted: 5,
-        messagesSent: 100,
-        reviewsGiven: 5,
-        ratingAvg: 9.5,
-        isVerified: true,
-      });
+      const badges = checkBadges(
+        makeSession(),
+        makeStats({
+          needsPosted: 1,
+          dealsCompleted: 5,
+          reviewsReceived: 5,
+          ratingAvg: 9.5,
+          isVerified: true,
+        })
+      );
       expect(badges).toContain("🌱 Seedling");
       expect(badges).toContain("🤝 Dealmaker");
-      expect(badges).toContain("🗣️ Socialite");
       expect(badges).toContain("⭐ Critic");
       expect(badges).toContain("🏅 Trusted");
       expect(badges).toContain("🛡️ Verified");
@@ -415,16 +365,16 @@ describe("terminal-session", () => {
       global.fetch = vi.fn();
     });
 
-    it("fetches needs and reviews, awards new badges", async () => {
+    it("fetches needs and profile, awards new badges", async () => {
       vi.mocked(global.fetch)
         .mockResolvedValueOnce({
           ok: true,
-          json: async () => ({ needs: [{ id: "n1" }, { id: "n2" }] }),
+          json: async () => [{ id: "n1" }, { id: "n2" }],
         } as Response)
         .mockResolvedValueOnce({
           ok: true,
           json: async () => ({
-            reviews: [{ id: "r1" }, { id: "r2" }, { id: "r3" }, { id: "r4" }, { id: "r5" }],
+            reviewsReceived: [{ id: "r1" }, { id: "r2" }, { id: "r3" }, { id: "r4" }, { id: "r5" }],
           }),
         } as Response);
 
@@ -437,6 +387,8 @@ describe("terminal-session", () => {
 
       const result = await refreshBadges(session, profile);
 
+      expect(global.fetch).toHaveBeenCalledWith("/api/v1/needs/mine");
+      expect(global.fetch).toHaveBeenCalledWith("/api/v1/profiles/me");
       expect(result.newBadges).toContain("🌱 Seedling");
       expect(result.newBadges).toContain("🤝 Dealmaker");
       expect(result.newBadges).toContain("⭐ Critic");
@@ -450,11 +402,11 @@ describe("terminal-session", () => {
       vi.mocked(global.fetch)
         .mockResolvedValueOnce({
           ok: true,
-          json: async () => ({ needs: [] }),
+          json: async () => [],
         } as Response)
         .mockResolvedValueOnce({
           ok: true,
-          json: async () => ({ reviews: [] }),
+          json: async () => ({ reviewsReceived: [] }),
         } as Response);
 
       const session = makeSession();
@@ -479,11 +431,11 @@ describe("terminal-session", () => {
       vi.mocked(global.fetch)
         .mockResolvedValueOnce({
           ok: true,
-          json: async () => ({ needs: [{ id: "n1" }] }),
+          json: async () => [{ id: "n1" }],
         } as Response)
         .mockResolvedValueOnce({
           ok: true,
-          json: async () => ({ reviews: [] }),
+          json: async () => ({ reviewsReceived: [] }),
         } as Response);
 
       const session = makeSession({ badges: ["🌱 Seedling"] });
@@ -503,6 +455,11 @@ describe("terminal-session", () => {
     it("resolves simple alias", () => {
       const session = makeSession({ aliases: { h: "help" } });
       expect(resolveAlias(session, "/h")).toBe("/help");
+    });
+
+    it("resolves alias case-insensitively", () => {
+      const session = makeSession({ aliases: { h: "help" } });
+      expect(resolveAlias(session, "/H")).toBe("/help");
     });
 
     it("resolves alias with args", () => {
@@ -545,6 +502,11 @@ describe("terminal-session", () => {
     it("returns macro commands", () => {
       const session = makeSession({ macros: { daily: ["whoami", "stats"] } });
       expect(resolveMacro(session, "/daily")).toEqual(["whoami", "stats"]);
+    });
+
+    it("resolves macro case-insensitively", () => {
+      const session = makeSession({ macros: { daily: ["whoami", "stats"] } });
+      expect(resolveMacro(session, "/Daily")).toEqual(["whoami", "stats"]);
     });
 
     it("ignores extra args on macro", () => {

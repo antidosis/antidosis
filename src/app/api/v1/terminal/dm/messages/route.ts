@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from "next/server";
 
 import { Prisma } from "@prisma/client";
 
+import { isAdminEmail } from "@/lib/admin";
 import { withApiHandler } from "@/lib/api-handler";
 import { createNotification } from "@/lib/notifications";
 import { requireVerifiedParticipation } from "@/lib/participation";
@@ -11,6 +12,10 @@ import { sendDirectMessageSchema } from "@/lib/schemas";
 import { createClient } from "@/lib/supabase/server";
 
 const MENTION_REGEX = /@([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})/gi;
+
+// Only admins may speak with an admin-broadcast prefix — strip it from
+// everyone else so members cannot impersonate admin broadcasts.
+const ADMIN_PREFIX_RE = /^\s*\[(?:📢\s*)?admin\]\s*/i;
 
 async function getOrCreateThread(myProfileId: string, otherProfileId: string) {
   const existing = await prisma.directMessageThread.findFirst({
@@ -241,13 +246,23 @@ export const POST = withApiHandler(async (req: NextRequest) => {
     return NextResponse.json({ error: "You cannot message this user" }, { status: 403 });
   }
 
+  const safeContent = isAdminEmail(user.email || "")
+    ? content
+    : content.replace(ADMIN_PREFIX_RE, "");
+  if (!safeContent.trim() && !attachments?.length) {
+    return NextResponse.json(
+      { error: "content is required unless attachments are provided" },
+      { status: 400 }
+    );
+  }
+
   const thread = await getOrCreateThread(profile.id, otherUserId);
 
   const message = await prisma.directMessage.create({
     data: {
       threadId: thread.id,
       senderId: profile.id,
-      content,
+      content: safeContent,
       attachments: attachments as Prisma.InputJsonValue,
     },
     select: {
@@ -284,7 +299,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
     userId: otherUserId,
     type: "dm_message",
     title: `New message from ${profile.fullName || "Someone"}`,
-    body: content.length > 120 ? content.slice(0, 120) + "..." : content,
+    body: safeContent.length > 120 ? safeContent.slice(0, 120) + "..." : safeContent,
     data: {
       threadId: thread.id,
       messageId: message.id,
@@ -294,7 +309,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
   }).catch(() => {});
 
   // Handle mentions (separate notification for explicit @mentions)
-  const mentionedIds = Array.from(content.matchAll(MENTION_REGEX)).map((m) => m[1]);
+  const mentionedIds = Array.from(safeContent.matchAll(MENTION_REGEX)).map((m) => m[1]);
   for (const mentionedId of mentionedIds) {
     if (mentionedId !== profile.id && mentionedId === otherUserId) {
       createNotification({

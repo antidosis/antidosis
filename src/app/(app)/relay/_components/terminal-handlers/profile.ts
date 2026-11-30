@@ -20,7 +20,8 @@ export async function handleWhoami(ctx: HandlerContext): Promise<HandlerResult> 
   const skills = p?.skills?.map((s) => s.name).join(", ") || "None";
   ctx.addSys(
     `👤 ${p?.fullName || "You"}\n` +
-      `   ID:        ${shortId(ctx.user.id)}\n` +
+      `   Profile ID: ${shortId(p?.id || "—")}  (used by /profile, reviews)\n` +
+      `   Auth ID:    ${shortId(ctx.user.id)}  (Supabase login)\n` +
       `   Verified:  ${p?.isVerified ? "✅" : "❌"}\n` +
       `   Rating:    ${fmtRating(p?.ratingAvg, p?.ratingCount)}\n` +
       `   Jobs:      ${p?.jobsCompleted ?? 0}\n` +
@@ -33,14 +34,17 @@ export async function handleWhoami(ctx: HandlerContext): Promise<HandlerResult> 
 
 export async function handleStats(ctx: HandlerContext): Promise<HandlerResult> {
   try {
-    const [cData, nData, rData] = await Promise.all([
+    const [cData, nData, pData] = await Promise.all([
       apiGet<ApiContract[]>("/api/v1/contracts/mine"),
       apiGet<ApiNeed[]>("/api/v1/needs/mine"),
-      apiGet<{ reviews: ApiReview[] }>("/api/v1/reviews"),
+      // /api/v1/reviews is POST-only; own-profile carries the review aggregate.
+      apiGet<{ ratingCount?: number | null; reviewsReceived?: ApiReview[] }>("/api/v1/profiles/me"),
     ]);
     const contracts = asKeyedArray<ApiContract>(cData, "contracts");
     const needs = asKeyedArray<ApiNeed>(nData, "needs");
-    const reviews = rData.reviews ?? [];
+    // reviewsReceived is capped (latest 10) — ratingCount is the true total.
+    const reviewsReceived = pData.reviewsReceived ?? [];
+    const reviewsTotal = pData.ratingCount ?? reviewsReceived.length;
     const activeContracts = contracts.filter((c) => c.status === "active");
     const pendingSign = contracts.filter(
       (c) => c.status === "pending_terms" || c.status === "draft"
@@ -55,7 +59,7 @@ export async function handleStats(ctx: HandlerContext): Promise<HandlerResult> {
         `   ${xpBar(ctx.session.xp, nextThreshold, 30)}  ${ctx.session.xp} / ${nextThreshold} XP\n\n` +
         `📋 Needs posted:     ${needs.length}\n` +
         `📜 Contracts:        ${contracts.length} total, ${activeContracts.length} active, ${pendingSign.length} pending signature\n` +
-        `⭐ Reviews:          ${reviews.length} received\n` +
+        `⭐ Reviews received: ${reviewsTotal}\n` +
         `🔥 Streak:           ${ctx.session.streakDays} days\n` +
         `🏅 Badges:           ${ctx.session.badges.length ? ctx.session.badges.join(" ") : "None yet"}\n\n` +
         `💡 /dashboard for detailed view  |  /status for gamification`,
@@ -74,7 +78,7 @@ export async function handleReputation(ctx: HandlerContext): Promise<HandlerResu
       `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
       `   Rating:      ${fmtRating(p?.ratingAvg, p?.ratingCount)}\n` +
       `   Jobs Done:   ${p?.jobsCompleted ?? 0}\n\n` +
-      `💡 /reviews to see your feedback  |  /review <user-id> <rating> <comment> to leave one`,
+      `💡 /reviews to see your feedback  |  /review <contractId> <rating> <comment> to leave one`,
     "info"
   );
   return { handled: true };

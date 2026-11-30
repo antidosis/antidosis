@@ -58,6 +58,7 @@ import {
   type WizardValue,
 } from "./terminal-session";
 import { TerminalSidebar } from "./terminal-sidebar";
+import { buildNeedSubmitBody, formatApiError, str } from "./terminal-submit";
 import { roomKeyOf } from "./terminal-types";
 import type {
   Channel,
@@ -78,7 +79,7 @@ import {
   WELCOME_LINE_DELAY_MS,
   type WelcomeScript,
 } from "./terminal-welcome";
-import { advanceWizard, createCallOutWizard, getSteps } from "./terminal-wizard";
+import { advanceWizard, createCallOutWizard, getPrompt, getSteps } from "./terminal-wizard";
 
 // Minimal Web Speech API surface (not in the TS DOM lib).
 interface SpeechRecognitionResultLike {
@@ -105,37 +106,31 @@ interface SpeechRecognitionLike {
 }
 type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
 
-/** Message row as delivered by Supabase Realtime `postgres_changes` payloads. */
+/** Message row as delivered by Supabase Realtime `postgres_changes` payloads (snake_case columns). */
 interface RealtimeIncomingMessage {
   id: string;
-  senderId: string;
+  sender_id: string;
   content: string;
-  createdAt: string;
-  channelId?: string | null;
-  threadId?: string | null;
+  created_at: string;
+  channel_id?: string | null;
+  thread_id?: string | null;
   attachments?: unknown;
   reactions?: unknown;
 }
 
-/** Broadcast payload for the terminal typing indicator. */
+/** Broadcast payload for the terminal typing indicator (one channel per room). */
 interface TypingBroadcastPayload {
-  threadId?: string;
-  channelId?: string;
   senderName?: string;
 }
 
 type HandleSubmitFn = (e?: React.FormEvent, voiceText?: string) => Promise<void>;
 
-/** Coerce a wizard value to its string form. */
-function str(value: WizardValue | undefined): string {
-  if (typeof value === "string") return value;
-  if (typeof value === "number") return String(value);
-  return "";
-}
-
 // Constants
 
 const COMMON_EMOJIS = ["👍", "❤️", "😂", "😮", "😢", "🔥", "🎉", "🙏", "👏", "🤔"];
+
+/** Hard cap on voice-note length — recording auto-stops (and sends) at this point. */
+const MAX_RECORDING_SECONDS = 120;
 
 // Component
 
@@ -148,7 +143,6 @@ export default function TerminalClient() {
   const inputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const isNearBottomRef = useRef(true);
-  const hasAutoSelectedChannel = useRef(false);
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Auth
@@ -160,6 +154,10 @@ export default function TerminalClient() {
   // Data
   const [channels, setChannels] = useState<Channel[]>([]);
   const [dmThreads, setDmThreads] = useState<Thread[]>([]);
+  // Separate loaded flags — realtime filters and deep links must wait for the
+  // list they depend on, never subscribe/apply against an empty one.
+  const [channelsLoaded, setChannelsLoaded] = useState(false);
+  const [dmThreadsLoaded, setDmThreadsLoaded] = useState(false);
   const [activeContext, setActiveContext] = useState<ActiveContext>({
     type: "console",
     name: "Base station",
@@ -273,6 +271,7 @@ export default function TerminalClient() {
   const voiceManuallyStoppedRef = useRef(false);
   const handleSubmitRef = useRef<HandleSubmitFn | null>(null);
   const activeContextRef = useRef<ActiveContext | null>(null);
+  const myProfileRef = useRef<MyProfile | null>(null);
 
   // Voice message recording
   const [isRecording, setIsRecording] = useState(false);
@@ -285,6 +284,10 @@ export default function TerminalClient() {
   const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isHoldingRef = useRef(false);
   const isRecordingRef = useRef(false);
+  // Set before a cancel/unmount stop so onstop discards instead of sending.
+  const recordingCancelledRef = useRef(false);
+  const recordingMimeTypeRef = useRef<string>("audio/webm");
+  const releaseListenerRef = useRef<(() => void) | null>(null);
 
   // Channel unread tracking (local)
   const [channelUnread, setChannelUnread] = useState<Record<string, number>>({});
@@ -355,15 +358,19 @@ export default function TerminalClient() {
     }
   }, [authChecked, user, myProfile]);
 
-  // Welcome net: auto-play the demo exchange for first-time members
-  // (render-adjust pattern — same sanction as the session load above).
-  if (session && !welcomeAutoPlayedRef.current) {
+  // Welcome net: auto-play the demo exchange for first-time members. Skipped
+  // when a wizard was restored from the session — the desk owns the screen then.
+  useEffect(() => {
+    if (!session || welcomeAutoPlayedRef.current) return;
     welcomeAutoPlayedRef.current = true;
-    if (!session.welcomeSeen) {
-      setActiveContext({ type: "console", name: "Welcome net" });
-      playWelcome(MAIN_WELCOME_SCRIPT);
-    }
-  }
+    if (session.welcomeSeen || session.wizard) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time boot into the demo room from the persisted session
+    setActiveContext({ type: "console", name: "Welcome net" });
+    // Resume mid-demo rather than restarting if lines already played.
+    const from = welcomeLineCount < MAIN_WELCOME_SCRIPT.lines.length ? welcomeLineCount : 0;
+    playWelcome(MAIN_WELCOME_SCRIPT, from);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session]);
 
   // Leaving the welcome net pauses playback (resumable); unmount clears timers
   useEffect(() => {
@@ -407,6 +414,14 @@ export default function TerminalClient() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id]);
 
+  // Flush a queue restored from a previous session on mount — the "online"
+  // event only fires on a reconnect, so a stale queue would otherwise sit.
+  useEffect(() => {
+    if (!user || !navigator.onLine) return;
+    flushOutbox();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
+
   /** Send everything queued while off the grid, in order. */
   async function flushOutbox() {
     const userId = user?.id;
@@ -436,14 +451,17 @@ export default function TerminalClient() {
         if (res.ok) {
           sent += 1;
           setOutbox(removeTransmission(userId, item.id));
-        } else {
-          // Server refused (e.g. channel gone) — drop it rather than retry forever.
+        } else if (res.status === 400 || res.status === 403 || res.status === 404) {
+          // Permanent refusal (channel gone, no access) — drop it rather than retry forever.
           const data = await res.json().catch(() => ({}));
           addSys(
             `⚠️ A queued message to ${item.targetName} was not sent: ${data.error || res.status}`,
             "error"
           );
           setOutbox(removeTransmission(userId, item.id));
+        } else {
+          // Transient (401/408/429/5xx) — keep the rest of the queue for the next flush.
+          break;
         }
       } catch {
         // Still no link — keep the rest of the queue for the next reconnect.
@@ -467,22 +485,23 @@ export default function TerminalClient() {
     fetch("/api/v1/terminal/channels")
       .then((r) => r.json())
       .then((data) => {
-        if (data.channels) {
-          setChannels(data.channels);
-          if (!hasAutoSelectedChannel.current && !activeContext) {
-            hasAutoSelectedChannel.current = true;
-            const first = data.channels.find((c: Channel) => c.type !== "staff");
-            if (first) {
-              setActiveContext({ type: "channel", id: first.id, name: first.name });
-            }
-          }
-        }
+        if (data.channels) setChannels(data.channels);
       })
-      .catch(() => {});
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+      .catch(() => {})
+      .finally(() => setChannelsLoaded(true));
   }, [user]);
 
-  // Fetch DM threads
+  // Fetch DM threads (also refreshes sidebar unread badges — the messages GET
+  // marks a thread read server-side, so refetch after opening one).
+  const refetchDmThreads = useCallback(() => {
+    fetch("/api/v1/terminal/dm/threads")
+      .then((r) => r.json())
+      .then((data) => {
+        if (data.threads) setDmThreads(data.threads);
+      })
+      .catch(() => {});
+  }, []);
+
   useEffect(() => {
     if (!user) return;
     fetch("/api/v1/terminal/dm/threads")
@@ -490,7 +509,8 @@ export default function TerminalClient() {
       .then((data) => {
         if (data.threads) setDmThreads(data.threads);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setDmThreadsLoaded(true));
   }, [user]);
 
   // Deep linking from URL — parsed once, applied via render-adjust once data lands
@@ -504,12 +524,15 @@ export default function TerminalClient() {
     return null;
   });
   const [deepLinkApplied, setDeepLinkApplied] = useState(false);
-  if (deepLink && !deepLinkApplied && channels.length > 0) {
-    setDeepLinkApplied(true);
-    if (deepLink.kind === "channel") {
+  if (deepLink && !deepLinkApplied) {
+    // Gate on the list the link resolves against — applying early against an
+    // empty list would swallow the link.
+    if (deepLink.kind === "channel" && channelsLoaded) {
+      setDeepLinkApplied(true);
       const ch = channels.find((c) => c.slug === deepLink.value || c.name === deepLink.value);
       if (ch) setActiveContext({ type: "channel", id: ch.id, name: ch.name });
-    } else {
+    } else if (deepLink.kind === "dm" && dmThreadsLoaded) {
+      setDeepLinkApplied(true);
       const thread = dmThreads.find((t) => t.otherUser.id === deepLink.value);
       if (thread) {
         setActiveContext({
@@ -527,19 +550,19 @@ export default function TerminalClient() {
   if (messagesLoadedFor !== activeContext) {
     setMessagesLoadedFor(activeContext);
     setMessages([]);
-    setIsLoading(!!activeContext && activeContext.type !== "console");
+    const loadable =
+      activeContext.type === "channel" ||
+      (activeContext.type === "dm" && !!(activeContext.threadId || activeContext.otherUserId));
+    setIsLoading(loadable);
   }
 
-  // Mark-as-read on context change — render-adjust pattern
+  // Mark-as-read on context change — render-adjust pattern. Unread badges are
+  // local state; opening a room clears its badge.
   const [readMarkedFor, setReadMarkedFor] = useState<string | null>(null);
-  if (session && activeContext) {
+  if (activeContext) {
     const readKey = activeContext.type === "channel" ? activeContext.id : activeContext.threadId;
     if (readKey && readMarkedFor !== readKey) {
       setReadMarkedFor(readKey);
-      setSession({
-        ...session,
-        lastReadAt: { ...session.lastReadAt, [readKey]: new Date().toISOString() },
-      });
       if (activeContext.type === "channel") {
         setChannelUnread((prev) => {
           const n = { ...prev };
@@ -550,34 +573,58 @@ export default function TerminalClient() {
     }
   }
 
-  // Load messages when context changes
+  // Load messages when context changes — abort on switch so a slow previous
+  // room can never paint into the current one.
   useEffect(() => {
     if (!activeContext || activeContext.type === "console") return;
+    const ctx = activeContext;
 
     let url: string;
-    if (activeContext.type === "channel") {
-      url = "/api/v1/terminal/messages?channelId=" + activeContext.id + "&limit=100";
+    if (ctx.type === "channel") {
+      url = "/api/v1/terminal/messages?channelId=" + ctx.id + "&limit=100";
+    } else if (ctx.threadId) {
+      url = "/api/v1/terminal/dm/messages?threadId=" + ctx.threadId + "&limit=100";
+    } else if (ctx.otherUserId) {
+      // Fresh DM with no thread yet — the GET resolves (and creates) it server-side.
+      url = "/api/v1/terminal/dm/messages?userId=" + ctx.otherUserId + "&limit=100";
     } else {
-      url = "/api/v1/terminal/dm/messages?threadId=" + activeContext.threadId + "&limit=100";
+      // Nothing to load (the render-adjust above already cleared the spinner).
+      return;
     }
 
-    fetch(url)
+    const controller = new AbortController();
+    fetch(url, { signal: controller.signal })
       .then((r) => r.json())
       .then((data) => {
+        if (controller.signal.aborted) return;
         if (data.messages) {
           setMessages(data.messages);
         }
+        if (ctx.type === "dm") {
+          // Opening a thread marks it read server-side — refresh the badge.
+          refetchDmThreads();
+          if (data.threadId && data.threadId !== ctx.threadId) {
+            setActiveContext((prev) =>
+              prev.type === "dm" && !prev.threadId && prev.otherUserId === ctx.otherUserId
+                ? { ...prev, threadId: data.threadId }
+                : prev
+            );
+          }
+        }
       })
       .catch(() => {})
-      .finally(() => setIsLoading(false));
-  }, [activeContext]);
+      .finally(() => {
+        if (!controller.signal.aborted) setIsLoading(false);
+      });
+    return () => controller.abort();
+  }, [activeContext, refetchDmThreads]);
 
   // Auto-scroll (smart)
   useEffect(() => {
     if (scrollRef.current && isNearBottomRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
-  }, [messages, sysMessages]);
+  }, [messages, sysMessages, welcomeLineCount]);
 
   // Track scroll position
   const onScroll = useCallback(() => {
@@ -625,6 +672,18 @@ export default function TerminalClient() {
     document.addEventListener("visibilitychange", handler);
     return () => document.removeEventListener("visibilitychange", handler);
   }, []);
+
+  // Room switches reset composer-scoped state — a reply draft, staged files or
+  // a pending choice belong to the room they were made in, never the next one
+  // (render-adjust pattern, same sanction as the message reset above).
+  const [composerResetFor, setComposerResetFor] = useState<ActiveContext | null>(null);
+  if (composerResetFor !== activeContext) {
+    setComposerResetFor(activeContext);
+    setReplyingTo(null);
+    setPendingAttachments([]);
+    setPendingChoices(null);
+    setTypingUsers({});
+  }
 
   // Realtime subscriptions
   const senderCacheRef = useRef<
@@ -680,120 +739,142 @@ export default function TerminalClient() {
     [myProfile]
   );
 
+  // Id lists as joined keys: subscriptions rebuild only when the SET of rooms
+  // changes — never on an activeContext switch or a badge-only threads refetch.
+  const channelIdsKey = channels.map((c) => c.id).join(",");
+  const dmThreadIdsKey = dmThreads.map((t) => t.id).join(",");
+  const typingRoomKey = roomKeyOf(activeContext);
+
   useEffect(() => {
-    if (!user || !activeContext || activeContext.type === "console") return;
-
-    const channelIds = channels.map((c) => c.id).join(",");
-    const threadIds = dmThreads.map((t) => t.id).join(",");
-
-    const channelSub = supabase
-      .channel("terminal-messages")
+    // Never subscribe with an empty filter — gate until the channel list lands.
+    if (!user || !channelsLoaded || !channelIdsKey) return;
+    const sub = supabase
+      // Unique name per effect run: re-subscribing a same-named channel throws
+      // (see notification-realtime.tsx).
+      .channel(`terminal-messages:${user.id}:${crypto.randomUUID()}`)
       .on(
         "postgres_changes",
         {
           event: "INSERT",
           schema: "public",
-          table: "TerminalMessage",
-          filter: channelIds ? `channelId=in.(${channelIds})` : undefined,
+          table: "terminal_messages",
+          filter: `channel_id=in.(${channelIdsKey})`,
         },
         (payload) => {
-          const msg = payload.new as RealtimeIncomingMessage;
-          if (activeContext.type === "channel" && msg.channelId === activeContext.id) {
-            appendRealtimeMessage(msg);
-          } else if (activeContext.type !== "channel" || msg.channelId !== activeContext.id) {
-            // Message in another channel - increment unread
-            const chId = msg.channelId;
-            if (chId) {
-              setChannelUnread((prev) => ({
-                ...prev,
-                [chId]: (prev[chId] || 0) + 1,
-              }));
-              if (document.hidden && notifyMentionRef.current) {
-                playNotifySound();
-              }
+          const row = payload.new as RealtimeIncomingMessage;
+          const ctx = activeContextRef.current;
+          if (ctx?.type === "channel" && row.channel_id === ctx.id) {
+            appendRealtimeMessage({
+              id: row.id,
+              senderId: row.sender_id,
+              content: row.content,
+              createdAt: row.created_at,
+              attachments: row.attachments,
+              reactions: row.reactions,
+            });
+          } else if (row.channel_id && row.sender_id !== myProfileRef.current?.id) {
+            // Traffic on another net — badge it, but never for our own sends.
+            const chId = row.channel_id;
+            setChannelUnread((prev) => ({
+              ...prev,
+              [chId]: (prev[chId] || 0) + 1,
+            }));
+            if (document.hidden && notifyMentionRef.current) {
+              playNotifySound();
             }
           }
         }
       )
       .subscribe();
+    return () => {
+      supabase.removeChannel(sub);
+    };
+  }, [user, channelsLoaded, channelIdsKey, supabase, playNotifySound, appendRealtimeMessage]);
 
-    const dmSub = supabase
-      .channel("terminal-dms")
+  useEffect(() => {
+    // Never subscribe with an empty filter — gate until the thread list lands.
+    if (!user || !dmThreadsLoaded || !dmThreadIdsKey) return;
+    const sub = supabase
+      .channel(`terminal-dms:${user.id}:${crypto.randomUUID()}`)
       .on(
         "postgres_changes",
         {
           event: "INSERT",
           schema: "public",
-          table: "DirectMessage",
-          filter: threadIds ? `threadId=in.(${threadIds})` : undefined,
+          table: "direct_messages",
+          filter: `thread_id=in.(${dmThreadIdsKey})`,
         },
         (payload) => {
-          const msg = payload.new as RealtimeIncomingMessage;
-          if (activeContext.type === "dm" && msg.threadId === activeContext.threadId) {
-            appendRealtimeMessage(msg);
+          const row = payload.new as RealtimeIncomingMessage;
+          const ctx = activeContextRef.current;
+          if (ctx?.type === "dm" && row.thread_id && row.thread_id === ctx.threadId) {
+            appendRealtimeMessage({
+              id: row.id,
+              senderId: row.sender_id,
+              content: row.content,
+              createdAt: row.created_at,
+              attachments: row.attachments,
+              reactions: row.reactions,
+            });
             if (document.hidden) {
               playNotifySound();
             }
-          } else {
-            // DM in another thread
-            if (document.hidden && notifyDmRef.current) {
-              playNotifySound();
-            }
+          } else if (document.hidden && notifyDmRef.current) {
+            playNotifySound();
           }
-          // Refresh DM threads list
-          fetch("/api/v1/terminal/dm/threads")
-            .then((r) => r.json())
-            .then((data) => {
-              if (data.threads) setDmThreads(data.threads);
-            })
-            .catch(() => {});
+          // Refresh DM threads list (badges, last-message previews)
+          refetchDmThreads();
         }
       )
       .subscribe();
-
     return () => {
-      channelSub.unsubscribe();
-      dmSub.unsubscribe();
+      supabase.removeChannel(sub);
     };
-  }, [user, activeContext, channels, dmThreads, supabase, playNotifySound, appendRealtimeMessage]);
+  }, [
+    user,
+    dmThreadsLoaded,
+    dmThreadIdsKey,
+    supabase,
+    playNotifySound,
+    appendRealtimeMessage,
+    refetchDmThreads,
+  ]);
 
-  // Typing indicator
+  // Typing indicator — one broadcast channel per room. A single global channel
+  // would leak who is typing into which DM to everyone listening.
   const typingChannelRef = useRef<RealtimeChannel | null>(null);
   useEffect(() => {
-    if (!user) return;
-    const ch = supabase.channel("terminal-typing", { config: { broadcast: { self: false } } });
+    if (!user || typingRoomKey.startsWith("console:")) return;
+    const ch = supabase.channel(`terminal-typing:${typingRoomKey}:${crypto.randomUUID()}`, {
+      config: { broadcast: { self: false } },
+    });
     typingChannelRef.current = ch;
     ch.on("broadcast", { event: "typing" }, (payload) => {
-      const { threadId, channelId, senderName } = payload.payload as TypingBroadcastPayload;
-      if (!activeContext) return;
-      const key = activeContext.type === "channel" ? activeContext.id : activeContext.threadId;
-      const match = activeContext.type === "channel" ? channelId === key : threadId === key;
-      if (match && senderName) {
-        setTypingUsers((prev) => ({ ...prev, [senderName]: Date.now() }));
-        setTimeout(() => {
-          setTypingUsers((prev) => {
-            const n = { ...prev };
-            delete n[senderName];
-            return n;
-          });
-        }, 3000);
-      }
+      const { senderName } = payload.payload as TypingBroadcastPayload;
+      if (!senderName) return;
+      setTypingUsers((prev) => ({ ...prev, [senderName]: Date.now() }));
+      setTimeout(() => {
+        setTypingUsers((prev) => {
+          const n = { ...prev };
+          delete n[senderName];
+          return n;
+        });
+      }, 3000);
     }).subscribe();
     return () => {
-      ch.unsubscribe();
+      typingChannelRef.current = null;
+      supabase.removeChannel(ch);
     };
-  }, [user, activeContext, supabase]);
+  }, [user, typingRoomKey, supabase]);
 
   const sendTyping = useCallback(() => {
-    if (!user || !activeContext || !typingChannelRef.current) return;
+    if (!user || !activeContext || activeContext.type === "console") return;
     const ch = typingChannelRef.current;
-    if (ch.state === "joined") {
+    if (ch && ch.state === "joined") {
       ch.send({
         type: "broadcast",
         event: "typing",
         payload: {
-          channelId: activeContext.type === "channel" ? activeContext.id : undefined,
-          threadId: activeContext.type === "dm" ? activeContext.threadId : undefined,
           senderName: myProfile?.fullName || "Someone",
         },
       });
@@ -933,26 +1014,74 @@ export default function TerminalClient() {
   }, [isListening]);
 
   // Voice message recording
+  function removeReleaseListeners() {
+    if (releaseListenerRef.current) {
+      window.removeEventListener("pointerup", releaseListenerRef.current);
+      window.removeEventListener("mouseup", releaseListenerRef.current);
+      releaseListenerRef.current = null;
+    }
+  }
+
+  // Unmount cleanup: never leave the mic hot or a timer running.
+  useEffect(() => {
+    return () => {
+      recordingCancelledRef.current = true;
+      if (recordingTimerRef.current) clearInterval(recordingTimerRef.current);
+      removeReleaseListeners();
+      if (mediaRecorderRef.current?.state === "recording") mediaRecorderRef.current.stop();
+      recordingStreamRef.current?.getTracks().forEach((t) => t.stop());
+      recognitionRef.current?.abort();
+    };
+  }, []);
+
   function startRecording() {
+    // Voice notes transmit immediately — block before the mic opens when there
+    // is nowhere to send them or no link to send them over.
+    const ctx = activeContextRef.current;
+    if (!ctx || ctx.type === "console") {
+      addSys("Tune into a channel or open a Direct to send voice messages.", "error");
+      return;
+    }
+    if (!navigator.onLine) {
+      addSys("📡 You're off the grid — voice messages can't queue. Send text instead.", "error");
+      return;
+    }
     navigator.mediaDevices
       .getUserMedia({ audio: true })
       .then((stream) => {
         recordingStreamRef.current = stream;
-        const recorder = new MediaRecorder(stream);
+        // Opus/WebM where supported, MP4/AAC (Safari) otherwise.
+        const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+          ? "audio/webm;codecs=opus"
+          : MediaRecorder.isTypeSupported("audio/mp4")
+            ? "audio/mp4"
+            : "";
+        const recorder = mimeType
+          ? new MediaRecorder(stream, { mimeType })
+          : new MediaRecorder(stream);
+        recordingMimeTypeRef.current = recorder.mimeType || "audio/webm";
         mediaRecorderRef.current = recorder;
         recordingChunksRef.current = [];
+        recordingCancelledRef.current = false;
 
         recorder.ondataavailable = (e) => {
           if (e.data.size > 0) recordingChunksRef.current.push(e.data);
         };
 
         recorder.onstop = () => {
-          const blob = new Blob(recordingChunksRef.current, { type: "audio/webm" });
-          sendVoiceMessage(blob);
+          removeReleaseListeners();
           stream.getTracks().forEach((t) => t.stop());
+          recordingStreamRef.current = null;
+          if (recordingCancelledRef.current) {
+            recordingChunksRef.current = [];
+            return;
+          }
+          const blob = new Blob(recordingChunksRef.current, { type: recordingMimeTypeRef.current });
+          sendVoiceMessage(blob);
         };
 
         recorder.onerror = () => {
+          removeReleaseListeners();
           setIsRecording(false);
           isRecordingRef.current = false;
           if (recordingTimerRef.current) clearInterval(recordingTimerRef.current);
@@ -960,13 +1089,24 @@ export default function TerminalClient() {
           addSys("Recording failed.", "error");
         };
 
+        // The mic button unmounts while recording — window-level release
+        // listeners keep release-to-send working on desktop.
+        const onRelease = () => {
+          if (isRecordingRef.current) stopRecording();
+        };
+        releaseListenerRef.current = onRelease;
+        window.addEventListener("pointerup", onRelease);
+        window.addEventListener("mouseup", onRelease);
+
         recorder.start();
         isRecordingRef.current = true;
         setIsRecording(true);
         setRecordingDuration(0);
         recordStartTimeRef.current = Date.now();
         recordingTimerRef.current = setInterval(() => {
-          setRecordingDuration(Math.floor((Date.now() - recordStartTimeRef.current) / 1000));
+          const elapsed = Math.floor((Date.now() - recordStartTimeRef.current) / 1000);
+          setRecordingDuration(elapsed);
+          if (elapsed >= MAX_RECORDING_SECONDS) stopRecording();
         }, 1000);
       })
       .catch((err: unknown) => {
@@ -981,6 +1121,7 @@ export default function TerminalClient() {
     if (recordingTimerRef.current) clearInterval(recordingTimerRef.current);
     isRecordingRef.current = false;
     setIsRecording(false);
+    removeReleaseListeners();
     mediaRecorderRef.current?.stop();
   }
 
@@ -988,6 +1129,9 @@ export default function TerminalClient() {
     if (recordingTimerRef.current) clearInterval(recordingTimerRef.current);
     isRecordingRef.current = false;
     setIsRecording(false);
+    removeReleaseListeners();
+    // Flag before stop so onstop discards the take instead of sending it.
+    recordingCancelledRef.current = true;
     mediaRecorderRef.current?.stop();
     recordingStreamRef.current?.getTracks().forEach((t) => t.stop());
     addSys("Recording cancelled.", "info");
@@ -996,7 +1140,10 @@ export default function TerminalClient() {
   async function sendVoiceMessage(blob: Blob) {
     setUploading(true);
     try {
-      const file = new File([blob], `voice-${Date.now()}.webm`, { type: "audio/webm" });
+      const mime = recordingMimeTypeRef.current;
+      const baseType = mime.split(";")[0];
+      const ext = baseType === "audio/mp4" ? "m4a" : "webm";
+      const file = new File([blob], `voice-${Date.now()}.${ext}`, { type: baseType });
       const formData = new FormData();
       formData.append("file", file);
       formData.append("folder", "terminal");
@@ -1006,7 +1153,7 @@ export default function TerminalClient() {
         addSys(data.error || "Voice upload failed", "error");
         return;
       }
-      const att: Attachment = { url: data.url, type: "audio/webm", name: "Voice message" };
+      const att: Attachment = { url: data.url, type: baseType, name: "Voice message" };
 
       const ctx = activeContextRef.current;
       if (!ctx || ctx.type === "console") {
@@ -1167,25 +1314,15 @@ export default function TerminalClient() {
     }
   }
 
-  async function submitWizard(type: WizardState["type"], data: WizardData) {
+  /**
+   * Submit a finished wizard. Returns true when the flow completed — on any
+   * failure (400/403/429/network) it returns false so the caller can keep the
+   * draft alive at the review step instead of wiping what the member typed.
+   */
+  async function submitWizard(type: WizardState["type"], data: WizardData): Promise<boolean> {
     try {
       if (type === "post" || type === "edit_need") {
-        const body = {
-          title: data.title,
-          description: data.description,
-          needCategory: data.needCategory || null,
-          offerType: data.offerType,
-          offerDescription: data.offerDescription,
-          offerValue: data.offerValue ? Number(data.offerValue) : undefined,
-          locationName: data.locationName,
-          deadline: data.deadline || undefined,
-          timeRange: data.timeRange || undefined,
-          requiredSkills: data.requiredSkills || [],
-          images: data.images || [],
-          offerImages: data.offerImages || [],
-          requiresContract: !!data.requiresContract,
-          postedAs: data.postedAs === "business" ? "business" : "personal",
-        };
+        const body = buildNeedSubmitBody(type, data);
         if (type === "edit_need" && data.needId) {
           const res = await fetch("/api/v1/needs/" + data.needId, {
             method: "PATCH",
@@ -1195,37 +1332,38 @@ export default function TerminalClient() {
           const result = await res.json();
           if (res.ok) {
             addSys("Need updated successfully.", "success");
-          } else {
-            addSys(result.error || "Failed to update need.", "error");
+            return true;
           }
-        } else {
-          const res = await fetch("/api/v1/needs", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(body),
-          });
-          const result = await res.json();
-          if (res.ok) {
-            addSys("Need posted successfully! +50 XP", "success");
-            if (session) {
-              const xpSession = addXp(session, "post_need");
-              setSession(xpSession);
-              refreshBadges(xpSession, myProfile)
-                .then(({ session: badgeSession, newBadges }) => {
-                  if (newBadges.length > 0) {
-                    setSession(badgeSession);
-                    addSys(
-                      `🏅 New badge${newBadges.length > 1 ? "s" : ""} earned: ${newBadges.join(" ")}`,
-                      "success"
-                    );
-                  }
-                })
-                .catch(() => {});
-            }
-          } else {
-            addSys(result.error || "Failed to post need.", "error");
-          }
+          addSys(formatApiError(result, "Failed to update need."), "error");
+          return false;
         }
+        const res = await fetch("/api/v1/needs", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        const result = await res.json();
+        if (res.ok) {
+          addSys("Need posted successfully! +50 XP", "success");
+          if (session) {
+            const xpSession = addXp(session, "post_need");
+            setSession(xpSession);
+            refreshBadges(xpSession, myProfile)
+              .then(({ session: badgeSession, newBadges }) => {
+                if (newBadges.length > 0) {
+                  setSession(badgeSession);
+                  addSys(
+                    `🏅 New badge${newBadges.length > 1 ? "s" : ""} earned: ${newBadges.join(" ")}`,
+                    "success"
+                  );
+                }
+              })
+              .catch(() => {});
+          }
+          return true;
+        }
+        addSys(formatApiError(result, "Failed to post need."), "error");
+        return false;
       } else if (type === "credential") {
         const body = {
           type: data.type,
@@ -1246,9 +1384,10 @@ export default function TerminalClient() {
         const result = await res.json();
         if (res.ok) {
           addSys("Credential saved successfully!", "success");
-        } else {
-          addSys(result.error || "Failed to save credential.", "error");
+          return true;
         }
+        addSys(formatApiError(result, "Failed to save credential."), "error");
+        return false;
       } else if (type === "review") {
         const [contractsData, acceptancesData] = await Promise.all([
           fetch("/api/v1/contracts/mine").then((r) => r.json()),
@@ -1276,7 +1415,7 @@ export default function TerminalClient() {
         };
         if (contracts.find((c) => c.id === targetId || c.id.startsWith(targetId))) {
           const contract = contracts.find((c) => c.id === targetId || c.id.startsWith(targetId));
-          if (!contract) return;
+          if (!contract) return false;
           const isPartyA = contract.partyAId === myProfile?.id;
           receiverId = isPartyA ? contract.partyBId : contract.partyAId;
           payload.contractId = contract.id;
@@ -1294,7 +1433,7 @@ export default function TerminalClient() {
         }
         if (!receiverId) {
           addSys("Could not find the deal to review.", "error");
-          return;
+          return false;
         }
         payload.receiverId = receiverId;
         const res = await fetch("/api/v1/reviews", {
@@ -1304,7 +1443,7 @@ export default function TerminalClient() {
         });
         const result = await res.json();
         if (res.ok) {
-          addSys("Review submitted! +30 XP", "success");
+          addSys("Review submitted!", "success");
           if (session) {
             const xpSession = addXp(session, "leave_review");
             setSession(xpSession);
@@ -1320,16 +1459,27 @@ export default function TerminalClient() {
               })
               .catch(() => {});
           }
-        } else {
-          addSys(result.error || "Failed to submit review.", "error");
+          return true;
         }
+        addSys(formatApiError(result, "Failed to submit review."), "error");
+        return false;
       } else if (type === "tutorial") {
         addSys("Tutorial complete! Welcome to the Relay.", "success");
+        return true;
       }
+      return true;
     } catch {
-      addSys("Wizard submission failed.", "error");
+      addSys("Wizard submission failed — check your connection and try again.", "error");
+      return false;
     }
   }
+
+  // Pending choices only own the composer in the room they were raised in.
+  const currentRoomKey = roomKeyOf(activeContext);
+  const pendingChoicesHere =
+    pendingChoices && (!pendingChoices.room || pendingChoices.room === currentRoomKey)
+      ? pendingChoices
+      : null;
 
   async function handleSubmit(e?: React.FormEvent, voiceText?: string) {
     e?.preventDefault();
@@ -1339,7 +1489,7 @@ export default function TerminalClient() {
     // lives at the trade desk) and pending choices
     const allowEmpty =
       (!!wizard && activeContext.type === "console" && activeContext.name === "Trade desk") ||
-      !!pendingChoices;
+      !!pendingChoicesHere;
     if (!text && pendingAttachments.length === 0 && !allowEmpty) return;
 
     // Wizard mode — the wizard lives at the trade desk (it auto-moved you
@@ -1396,6 +1546,10 @@ export default function TerminalClient() {
           "past",
           "exit",
           "leave",
+          "needs",
+          "who",
+          "notifications",
+          "stats",
         ]);
         const cmd = text.slice(1).split(/\s+/)[0].toLowerCase();
         if (safeCommands.has(cmd)) {
@@ -1403,6 +1557,14 @@ export default function TerminalClient() {
           // the wizard first so it can check and progress; run the command for
           // real only when the answer was correct.
           if (wizard.type === "tutorial") {
+            // Escape hatches always work, even mid-step — they bypass the
+            // tutorial's answer check entirely.
+            if (cmd === "exit" || cmd === "leave") {
+              const ctx = buildHandlerContext();
+              await dispatchCommand(cmd, text.slice(1).split(/\s+/).slice(1), ctx);
+              setInput("");
+              return;
+            }
             const prevStep = wizard.step;
             const result = advanceWizard(wizard, text);
             setWizard(result.state);
@@ -1419,9 +1581,12 @@ export default function TerminalClient() {
           return;
         }
       }
-      // Attachment steps: capture pending uploads
+      // Attachment steps: capture pending uploads. State updates are async, so
+      // thread the urls through a local — advancing the stale wizard state
+      // would drop photos attached at this very step.
       const steps = getSteps(wizard.type, wizard.data);
       const currentStep = steps[wizard.step];
+      let workingWizard = wizard;
       if (currentStep && (currentStep.field === "images" || currentStep.field === "offerImages")) {
         if (uploading) {
           addSys("⏳ Files still uploading. Please wait...", "info");
@@ -1429,10 +1594,10 @@ export default function TerminalClient() {
         }
         if (pendingAttachments.length > 0) {
           const urls = pendingAttachments.map((a) => a.url);
-          setWizard({
+          workingWizard = {
             ...wizard,
             data: { ...wizard.data, [currentStep.field]: urls },
-          });
+          };
           setPendingAttachments([]);
         }
       }
@@ -1440,42 +1605,48 @@ export default function TerminalClient() {
       if (text && !text.startsWith("/")) {
         addSys("> " + text, "command");
       }
-      const result = advanceWizard(wizard, text);
-      setWizard(result.cancelled || result.done ? null : result.state);
+      const result = advanceWizard(workingWizard, text);
       if (result.cancelled) {
+        setWizard(null);
         addSys("Wizard cancelled.", "info");
       } else if (result.done) {
-        await submitWizard(wizard.type, result.state.data);
+        const submitted = await submitWizard(workingWizard.type, result.state.data);
+        if (submitted) {
+          setWizard(null);
+        } else {
+          // Submission failed — keep the draft alive at the review step so a
+          // 400/403/429/network error never wipes what the member typed.
+          const reviewSteps = getSteps(workingWizard.type, result.state.data);
+          const reviewIdx = reviewSteps.findIndex((s) => s.type === "review");
+          const step = reviewIdx >= 0 ? reviewIdx : workingWizard.step;
+          setWizard({
+            ...workingWizard,
+            step,
+            data: result.state.data,
+            prompt: getPrompt(workingWizard.type, step, result.state.data),
+          });
+        }
+      } else {
+        setWizard(result.state);
       }
       setInput("");
       return;
     }
 
     // Pending choices
-    if (pendingChoices) {
+    if (pendingChoicesHere) {
       const num = parseInt(text, 10);
-      if (!isNaN(num) && num >= 1 && num <= pendingChoices.options.length) {
-        const choice = pendingChoices.options[num - 1];
-        if (pendingChoices.type === "dm") {
-          try {
-            const r = await fetch("/api/v1/terminal/dm/threads", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ userId: choice.id }),
-            });
-            const d = (await r.json()) as { threadId?: string };
-            if (r.ok && d.threadId) {
-              setActiveContext({
-                type: "dm",
-                threadId: d.threadId,
-                otherUserId: choice.id,
-                otherUserName: choice.fullName || "User",
-              });
-              addSys("Started DM with " + (choice.fullName || "User") + ".", "success");
-            }
-          } catch {
-            addSys("Failed to start DM", "error");
-          }
+      if (!isNaN(num) && num >= 1 && num <= pendingChoicesHere.options.length) {
+        const choice = pendingChoicesHere.options[num - 1];
+        if (pendingChoicesHere.type === "dm") {
+          // dm/threads is GET-only — open the DM room and let the first
+          // message create the thread server-side.
+          setActiveContext({
+            type: "dm",
+            otherUserId: choice.id,
+            otherUserName: choice.fullName || "User",
+          });
+          addSys("Started DM with " + (choice.fullName || "User") + ".", "success");
         }
       }
       setPendingChoices(null);
@@ -1656,6 +1827,10 @@ export default function TerminalClient() {
         preview +
         "\n" +
         text;
+    } else if (content.startsWith(">reply:")) {
+      // The >reply: prefix encodes real quotes — neutralise typed ones so a
+      // member can't spoof a quoted message.
+      content = "\u200B" + content;
     }
 
     // Off the grid? Queue the transmission instead of failing — it flushes
@@ -1774,6 +1949,7 @@ export default function TerminalClient() {
   useEffect(() => {
     handleSubmitRef.current = handleSubmit;
     activeContextRef.current = activeContext;
+    myProfileRef.current = myProfile;
   });
 
   function buildHandlerContext() {
@@ -1794,7 +1970,24 @@ export default function TerminalClient() {
       onlineUsers,
       dmThreads,
       setWizard,
-      setPendingChoices,
+      // Stamp the room at creation — the choice list only intercepts input in
+      // the room it was raised in (the state setter itself is unscoped).
+      setPendingChoices: (
+        choice: {
+          type: "dm" | "profile";
+          options: { id: string; fullName: string | null; locationName: string | null }[];
+        } | null
+      ) => {
+        if (choice && choice.type === "dm") {
+          setPendingChoices({
+            type: "dm",
+            options: choice.options,
+            room: roomKeyOf(activeContext),
+          });
+        } else {
+          setPendingChoices(null);
+        }
+      },
       cmdHistory,
     };
   }
@@ -2033,10 +2226,20 @@ export default function TerminalClient() {
   const wizardHere =
     !!wizard && activeContext?.type === "console" && activeContext.name === "Trade desk";
   return (
+    // Height accounts for the fixed navbar (5rem, via main's pt-20) and the
+    // launch banner (~2.5rem) so the composer stays above the fold.
     <div
-      className="flex h-[85dvh] font-mono"
+      className="flex h-[calc(100dvh-7.5rem)] font-mono"
       style={{ ...themeVars, background: "var(--term-bg)", color: "var(--term-text)" }}
     >
+      {/* Mobile sidebar backdrop — tap outside the drawer to close it */}
+      {sidebarOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/60 md:hidden"
+          onClick={() => setSidebarOpen(false)}
+          aria-hidden
+        />
+      )}
       <TerminalSidebar
         sidebarOpen={sidebarOpen}
         onCloseSidebar={() => setSidebarOpen(false)}
@@ -2152,7 +2355,7 @@ export default function TerminalClient() {
           myProfileId={myProfile?.id}
           isAdmin={isAdmin}
           wizard={wizard}
-          pendingChoices={pendingChoices}
+          pendingChoices={pendingChoicesHere}
           welcomeLines={welcomeScript.lines.slice(0, welcomeLineCount)}
           welcomePlaying={welcomePlaying}
           welcomeCanResume={
@@ -2282,7 +2485,7 @@ export default function TerminalClient() {
                     ? "Listening... speak now"
                     : wizardHere
                       ? "Type your response..."
-                      : pendingChoices
+                      : pendingChoicesHere
                         ? "Enter a number..."
                         : activeContext?.type === "console"
                           ? activeContext.name === "Trade desk"
@@ -2302,7 +2505,7 @@ export default function TerminalClient() {
               />
               <button
                 type="button"
-                disabled={wizardHere || !!pendingChoices || uploading}
+                disabled={wizardHere || !!pendingChoicesHere || uploading}
                 className={
                   (isListening ? "animate-pulse " : "") + "disabled:opacity-30 select-none"
                 }
@@ -2412,8 +2615,8 @@ export default function TerminalClient() {
                 disabled={
                   (!input.trim() &&
                     pendingAttachments.length === 0 &&
-                    !wizard &&
-                    !pendingChoices) ||
+                    !wizardHere &&
+                    !pendingChoicesHere) ||
                   uploading
                 }
                 style={{ color: "var(--term-accent)" }}
@@ -2495,7 +2698,7 @@ export default function TerminalClient() {
             </div>
           )}
 
-          {/* Off-grid banner — connectivity lost, transmissions queue */}
+          {/* Off-grid banner — connectivity lost, transmissions queue on-device */}
           {!isOnline && (
             <div
               className="mb-1 rounded border px-2 py-1.5 text-[11px]"
@@ -2504,12 +2707,12 @@ export default function TerminalClient() {
               <span>
                 📡 Off the grid
                 {outbox.length > 0 &&
-                  ` — ${outbox.length} transmission${outbox.length > 1 ? "s" : ""} queued`}
-                . Text you send now queues and flushes when you&apos;re back.
+                  ` — ${outbox.length} transmission${outbox.length > 1 ? "s" : ""} queued on this device`}
+                . Queued messages send automatically when you&apos;re back online.
               </span>
               {meshNodeName && (
                 <span className="mt-0.5 block" style={{ color: "var(--term-muted)" }}>
-                  Your node {meshNodeName} keeps you on the mesh while the internet is down.
+                  Node identity: {meshNodeName}
                 </span>
               )}
               {outbox.length > 0 && (
@@ -2560,7 +2763,7 @@ export default function TerminalClient() {
             )}
 
           {/* Net controls — one-tap actions for members who don't know the commands yet */}
-          {!input && !wizardHere && !pendingChoices && (
+          {!input && !wizardHere && !pendingChoicesHere && (
             <div className="mb-1 flex flex-wrap gap-1.5">
               {(activeContext?.type === "console" && activeContext.name === "Trade desk"
                 ? [
@@ -2597,7 +2800,7 @@ export default function TerminalClient() {
             </div>
           )}
 
-          {input.startsWith("/") && input.length > 1 && !wizardHere && !pendingChoices && (
+          {input.startsWith("/") && input.length > 1 && !wizardHere && !pendingChoicesHere && (
             <div className="mt-1 flex flex-wrap gap-1">
               {(tabSuggestions.length > 0
                 ? tabSuggestions.map((s) => ({ name: s.name, description: s.description }))

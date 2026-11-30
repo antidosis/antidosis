@@ -34,6 +34,12 @@ vi.mock("@/lib/rate-limit", () => ({
   getRateLimitIdentifier: () => "test-id",
 }));
 
+// ─── Id resolution mock ───
+const mockResolveEntityId = vi.fn();
+vi.mock("@/lib/resolve-id", () => ({
+  resolveEntityId: (...args: unknown[]) => mockResolveEntityId(...args),
+}));
+
 // ─── Notifications mock ───
 vi.mock("@/lib/notifications", () => ({
   createNotification: vi.fn().mockResolvedValue(undefined),
@@ -78,6 +84,7 @@ describe("POST /api/v1/needs/[id]/repost", () => {
     mockNeedFindUnique.mockReset();
     mockNeedUpdate.mockReset();
     mockRateLimit.mockResolvedValue({ allowed: true, remaining: 10, resetAt: Date.now() + 60_000 });
+    mockResolveEntityId.mockImplementation((_entity: string, id: string) => Promise.resolve(id));
   });
 
   it("returns 401 when unauthenticated", async () => {
@@ -179,6 +186,52 @@ describe("POST /api/v1/needs/[id]/repost", () => {
 
     expect(res.status).toBe(404);
     expect(body.error).toBe("Need not found");
+  });
+
+  it("returns 404 when the id prefix does not resolve", async () => {
+    mockGetUser.mockResolvedValue({ data: { user: makeAuthUser() }, error: null });
+    mockProfileFindUnique.mockResolvedValue({
+      id: "profile-1",
+      mobileVerified: true,
+      bannedAt: null,
+    });
+    mockResolveEntityId.mockResolvedValue(null);
+
+    const res = await POST(
+      makeRequest("http://localhost/api/v1/needs/ab12cd34/repost", { method: "POST" }),
+      { params: { id: "ab12cd34" } }
+    );
+    const body = await res.json();
+
+    expect(res.status).toBe(404);
+    expect(body.error).toBe("Need not found");
+    expect(mockNeedFindUnique).not.toHaveBeenCalled();
+  });
+
+  it("resolves short id prefixes before loading the need", async () => {
+    mockGetUser.mockResolvedValue({ data: { user: makeAuthUser() }, error: null });
+    mockProfileFindUnique.mockResolvedValue({
+      id: "profile-1",
+      mobileVerified: true,
+      bannedAt: null,
+    });
+    mockResolveEntityId.mockResolvedValue("need-full-id");
+    mockNeedFindUnique.mockResolvedValue({ posterId: "profile-1", status: "archived" });
+    mockNeedUpdate.mockResolvedValue({ id: "need-full-id", status: "open" });
+
+    const res = await POST(
+      makeRequest("http://localhost/api/v1/needs/ab12cd34/repost", { method: "POST" }),
+      { params: { id: "ab12cd34" } }
+    );
+
+    expect(res.status).toBe(200);
+    expect(mockResolveEntityId).toHaveBeenCalledWith("need", "ab12cd34");
+    expect(mockNeedFindUnique).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: "need-full-id" } })
+    );
+    expect(mockNeedUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: "need-full-id" } })
+    );
   });
 
   it("returns 403 when not poster", async () => {

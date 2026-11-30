@@ -6,7 +6,6 @@ import {
   type ApiContract,
   type ApiNeed,
   type ApiNotification,
-  type ApiReview,
 } from "@/lib/api-types";
 
 import { parseIntent, type Intent } from "../terminal-agent";
@@ -28,6 +27,14 @@ interface AgentContext {
   pendingReviews: ApiContract[];
 }
 
+// The contracts API sends partyASignedAt/partyBSignedAt timestamps, never
+// partyASigned booleans — signed state derives from the timestamps being set.
+function hasMySignature(contract: ApiContract, myProfileId?: string): boolean {
+  return contract.partyAId === myProfileId
+    ? contract.partyASignedAt != null
+    : contract.partyBSignedAt != null;
+}
+
 export async function handleAsk(ctx: HandlerContext): Promise<HandlerResult> {
   const question = ctx.args.join(" ").trim();
   if (!question) {
@@ -35,29 +42,21 @@ export async function handleAsk(ctx: HandlerContext): Promise<HandlerResult> {
     return { handled: true };
   }
   try {
-    const [cData, nData, aData, notifData, reviewsData] = await Promise.all([
+    const [cData, nData, aData, notifData] = await Promise.all([
       fetch("/api/v1/contracts/mine").then((r) => (r.ok ? r.json() : [])),
       fetch("/api/v1/needs/mine").then((r) => (r.ok ? r.json() : [])),
       fetch("/api/v1/acceptances/mine").then((r) => (r.ok ? r.json() : [])),
       fetch("/api/v1/notifications").then((r) => (r.ok ? r.json() : { notifications: [] })),
-      fetch("/api/v1/reviews").then((r) => (r.ok ? r.json() : [])),
     ]);
     const contracts = asKeyedArray<ApiContract>(cData, "contracts");
     const needs = asKeyedArray<ApiNeed>(nData, "needs");
     const acceptances = asKeyedArray<ApiAcceptance>(aData, "acceptances");
     const notifications = asKeyedArray<ApiNotification>(notifData, "notifications");
-    const reviews = asKeyedArray<ApiReview>(reviewsData, "reviews");
-
-    const myReviewContractIds = new Set(
-      reviews
-        .filter((review) => review.reviewerId === ctx.myProfile?.id)
-        .map((review) => review.contractId)
-    );
 
     const pendingSignatures = contracts.filter(
       (contract) =>
         (contract.status === "pending_terms" || contract.status === "draft") &&
-        !(contract.partyAId === ctx.myProfile?.id ? contract.partyASigned : contract.partyBSigned)
+        !hasMySignature(contract, ctx.myProfile?.id)
     );
     const pendingCompletions = contracts.filter(
       (contract) =>
@@ -66,9 +65,10 @@ export async function handleAsk(ctx: HandlerContext): Promise<HandlerResult> {
           ? contract.aMarkedComplete
           : contract.bMarkedComplete)
     );
-    const pendingReviews = contracts.filter(
-      (contract) => contract.status === "completed" && !myReviewContractIds.has(contract.id)
-    );
+    // GET /api/v1/reviews does not exist (POST-only) and no endpoint lists
+    // reviews the user has given, so every completed contract is offered —
+    // matching the /review wizard.
+    const pendingReviews = contracts.filter((contract) => contract.status === "completed");
 
     const agentContext: AgentContext = {
       myProfile: ctx.myProfile,

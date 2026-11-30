@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseCallOut, parseIntent } from "./terminal-agent";
+import { isSaleListing, parseCallOut, parseIntent } from "./terminal-agent";
 
 describe("parseIntent", () => {
   it("parses explicit /help command", () => {
@@ -90,7 +90,7 @@ describe("parseCallOut", () => {
     expect(draft).not.toBeNull();
     expect(draft!.offerDescription).toBeUndefined();
     expect(draft!.locationName).toBeUndefined();
-    expect(draft!.title).toContain("help moving a couch");
+    expect(draft!.title).toContain("Help moving a couch");
   });
 
   it("detects item offers via swap/trade language", () => {
@@ -196,5 +196,126 @@ describe("parseCallOut — intelligence", () => {
   it("ambiguous offers default to service, not item", () => {
     const draft = parseCallOut("I need a hand with my deck, offering whatever works", suburbs);
     expect(draft!.offerType).toBe("service");
+  });
+});
+
+describe("parseCallOut — regressions", () => {
+  const suburbs = [
+    { name: "Gosford", formatted: "gosford_2250" },
+    { name: "Woy Woy", formatted: "woy_woy_2256" },
+    { name: "Alison", formatted: "alison_2259" },
+  ];
+
+  it("'for 3 kids' is not a price — no fabricated offer", () => {
+    const draft = parseCallOut("I need a babysitter for 3 kids on Friday", suburbs);
+    expect(draft).not.toBeNull();
+    expect(draft!.offerDescription).toBeUndefined();
+    expect(draft!.offerValue).toBeUndefined();
+  });
+
+  it("takes the offer value from the offer half only", () => {
+    const draft = parseCallOut(
+      "I need a $200 lawnmower fixed, offering my whipper snipper",
+      suburbs
+    );
+    expect(draft).not.toBeNull();
+    expect(draft!.offerType).toBe("item");
+    expect(draft!.offerValue).toBeUndefined();
+  });
+
+  it("does not pin a need to a suburb named as a person", () => {
+    const draft = parseCallOut("I need a gift for Alison, offering $30", suburbs);
+    expect(draft).not.toBeNull();
+    expect(draft!.locationName).toBeUndefined();
+  });
+
+  it("matches suburbs on word boundaries, anchored by locative prepositions", () => {
+    expect(parseCallOut("I need a hand near Woy Woy", suburbs)!.locationName).toBe("woy_woy_2256");
+    expect(parseCallOut("I need a hand around Gosford", suburbs)!.locationName).toBe(
+      "gosford_2250"
+    );
+    expect(parseCallOut("I need a hand at Gosford", suburbs)!.locationName).toBe("gosford_2250");
+  });
+
+  it("never matches a suburb inside the offer half, and leaves offer text intact", () => {
+    const draft = parseCallOut("I need a lift, offering to drive you to Gosford", suburbs);
+    expect(draft).not.toBeNull();
+    expect(draft!.locationName).toBeUndefined();
+    expect(draft!.offerDescription).toBe("to drive you to Gosford");
+  });
+
+  it("declines sale and rent-out broadcasts — those are listings, not needs", () => {
+    expect(parseCallOut("I want to sell my kayak for $200", suburbs)).toBeNull();
+    expect(parseCallOut("I want to rent out my trailer for $30 a day", suburbs)).toBeNull();
+    expect(isSaleListing("I want to sell my kayak for $200")).toBe(true);
+    expect(isSaleListing("I want to rent out my trailer for $30 a day")).toBe(true);
+  });
+
+  it("still drafts a genuine need about selling", () => {
+    const draft = parseCallOut("I need help selling my kayak, offering $40", suburbs);
+    expect(draft).not.toBeNull();
+    expect(isSaleListing("I need help selling my kayak, offering $40")).toBe(false);
+  });
+
+  it("drops an inferred category that clashes with the offer type", () => {
+    // borrow-lend is incompatible with a service offer — the wizard must ask.
+    const draft = parseCallOut(
+      "I need to borrow a ladder for the weekend, I can offer guitar lessons",
+      suburbs
+    );
+    expect(draft).not.toBeNull();
+    expect(draft!.offerType).toBe("service");
+    expect(draft!.needCategory).toBeUndefined();
+  });
+
+  it("surfaces a destination hint for rideshare calls to a known suburb", () => {
+    const draft = parseCallOut(
+      "I need a lift to Woy Woy on Tuesday, offering fuel money $20",
+      suburbs
+    );
+    expect(draft!.needCategory).toBe("rideshare");
+    expect(draft!.destinationName).toBe("woy_woy_2256");
+    expect(draft!.locationName).toBeUndefined();
+  });
+
+  it("leaves destinationName unset for destinations outside the Coast", () => {
+    const draft = parseCallOut(
+      "I need a lift to Sydney on Tuesday, offering fuel money $20",
+      suburbs
+    );
+    expect(draft!.needCategory).toBe("rideshare");
+    expect(draft!.destinationName).toBeUndefined();
+  });
+
+  it("does not hijack platform chat that starts with 'I want' or 'I need'", () => {
+    expect(parseCallOut("I want to check my notifications", suburbs)).toBeNull();
+    expect(parseCallOut("I need to sign the contract", suburbs)).toBeNull();
+    expect(parseCallOut("I want to change my password", suburbs)).toBeNull();
+    expect(parseCallOut("I need to update my profile", suburbs)).toBeNull();
+  });
+
+  it("accepts natural call-out openers", () => {
+    expect(parseCallOut("Anyone have a ladder I can borrow?", suburbs)).not.toBeNull();
+    expect(parseCallOut("Does anyone know a good plumber in Gosford?", suburbs)).not.toBeNull();
+    expect(parseCallOut("ISO a kayak trailer", suburbs)).not.toBeNull();
+    expect(parseCallOut("After a lift to Woy Woy on Friday", suburbs)).not.toBeNull();
+    expect(parseCallOut("Who can fix a leaking tap in Gosford?", suburbs)).not.toBeNull();
+  });
+
+  it("titles from the need, stripped of location and leading articles", () => {
+    const draft = parseCallOut("I need a plumber in Gosford, offering $80", suburbs);
+    expect(draft!.title).toBe("Plumber");
+  });
+
+  it("does not infer care-support from a kid's bike repair", () => {
+    const draft = parseCallOut("I need someone to fix my kid's bike, offering $30", suburbs);
+    expect(draft).not.toBeNull();
+    expect(draft!.needCategory).toBeUndefined();
+  });
+
+  it("does not infer rideshare when 'ride' is the thing being fixed", () => {
+    const draft = parseCallOut("I need my ride fixed, offering $50", suburbs);
+    expect(draft).not.toBeNull();
+    expect(draft!.needCategory).toBeUndefined();
   });
 });

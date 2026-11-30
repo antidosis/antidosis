@@ -22,8 +22,8 @@ export interface ApiContract {
     | string;
   partyAId: string;
   partyBId: string;
-  partyASigned: boolean;
-  partyBSigned: boolean;
+  partyASignedAt: string | null;
+  partyBSignedAt: string | null;
   aMarkedComplete: boolean;
   bMarkedComplete: boolean;
   termsLocked: boolean;

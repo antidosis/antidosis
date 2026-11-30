@@ -51,7 +51,6 @@ function makeCtx(overrides: Partial<HandlerContext> = {}): HandlerContext {
         commandProgression: false,
       },
       lastViewed: {},
-      lastReadAt: {},
     },
     setSession: vi.fn(),
     setMessages: vi.fn(),
@@ -97,7 +96,9 @@ describe("intelligence handlers", () => {
       } as Response);
       const ctx = makeCtx({ args: ["how do I post a need?"] });
       await handleAsk(ctx);
-      expect(global.fetch).toHaveBeenCalledTimes(5);
+      expect(global.fetch).toHaveBeenCalledTimes(4);
+      const urls = vi.mocked(global.fetch).mock.calls.map((c) => String(c[0]));
+      expect(urls.some((u) => u.includes("/api/v1/reviews"))).toBe(false);
       expect(ctx.addSys).toHaveBeenCalledWith(expect.stringContaining("Agent"), "info");
     });
 
@@ -135,8 +136,8 @@ describe("intelligence handlers", () => {
               id: "c1",
               status: "pending_terms",
               partyAId: "user-1",
-              partyASigned: false,
-              partyBSigned: true,
+              partyASignedAt: null,
+              partyBSignedAt: "2026-05-01T00:00:00.000Z",
               need: { title: "Garden" },
             },
           ],
@@ -152,6 +153,65 @@ describe("intelligence handlers", () => {
       expect(call).toContain("Here's what needs your attention");
       expect(call).toContain("Garden");
       expect(call).toContain("unread notification");
+    });
+
+    it("does not flag contracts I already signed as awaiting my signature", async () => {
+      vi.mocked(global.fetch).mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          contracts: [
+            {
+              id: "c1",
+              status: "pending_terms",
+              partyAId: "user-1",
+              partyASignedAt: "2026-05-01T00:00:00.000Z",
+              partyBSignedAt: null,
+              need: { title: "Garden" },
+            },
+          ],
+          needs: [],
+          acceptances: [],
+          notifications: [],
+          reviews: [],
+        }),
+      } as Response);
+      const ctx = makeCtx({ args: ["what should i do?"] });
+      await handleAsk(ctx);
+      const call = vi.mocked(ctx.addSys).mock.calls[0][0] as string;
+      expect(call).not.toContain("waiting for your signature");
+    });
+
+    it("treats me as party B via my profile id, not my auth id", async () => {
+      // Contracts key on Profile ids — ctx.user.id must never be compared
+      // against partyAId/partyBId.
+      vi.mocked(global.fetch).mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          contracts: [
+            {
+              id: "c1",
+              status: "pending_terms",
+              partyAId: "someone-else",
+              partyBId: "profile-1",
+              partyASignedAt: "2026-05-01T00:00:00.000Z",
+              partyBSignedAt: null,
+              need: { title: "Fence" },
+            },
+          ],
+          needs: [],
+          acceptances: [],
+          notifications: [],
+          reviews: [],
+        }),
+      } as Response);
+      const ctx = makeCtx({
+        args: ["what should i do?"],
+        myProfile: { id: "profile-1", fullName: "Test" } as unknown as MyProfile,
+      });
+      await handleAsk(ctx);
+      const call = vi.mocked(ctx.addSys).mock.calls[0][0] as string;
+      expect(call).toContain("waiting for your signature");
+      expect(call).toContain("Fence");
     });
 
     it("shows pending reviews when contracts are completed", async () => {
@@ -200,8 +260,8 @@ describe("intelligence handlers", () => {
               id: "c1",
               status: "pending_terms",
               partyAId: "user-1",
-              partyASigned: false,
-              partyBSigned: true,
+              partyASignedAt: null,
+              partyBSignedAt: "2026-05-01T00:00:00.000Z",
               need: { title: "Garden" },
             },
           ],

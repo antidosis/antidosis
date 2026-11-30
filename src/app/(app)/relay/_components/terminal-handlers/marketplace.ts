@@ -20,10 +20,116 @@ import {
   getTrophyArt,
   getCelebrationBanner,
 } from "../terminal-render";
-import { refreshBadges } from "../terminal-session";
+import { addXp, refreshBadges } from "../terminal-session";
 import { createWizard, createEditNeedWizard, createReviewWizard } from "../terminal-wizard";
 import type { HandlerContext, HandlerResult } from "./types";
 import { apiGet, apiPost, apiPatch, apiDelete, friendlyError } from "./utils";
+
+/** Same shape handleNeed accepts: full UUIDs or the short prefixes printed in tables. */
+const ID_PATTERN = /^[a-f0-9-]{4,36}$/i;
+
+function isValidId(id: string): boolean {
+  return ID_PATTERN.test(id);
+}
+
+const INVALID_ID_MSG =
+  "Invalid ID. Use a full ID or the short prefix from the list tables (/needs, /contracts, /interests).";
+
+/** Contract detail as returned by GET /api/v1/contracts/[id] (signed state comes from the *SignedAt timestamps). */
+type ContractDetail = ApiContract & {
+  partyASignedAt?: string | null;
+  partyBSignedAt?: string | null;
+  updatedAt?: string;
+};
+
+/** acceptances/mine rows; poster-side completed deals arrive flagged asPoster. */
+type MineAcceptance = ApiAcceptance & {
+  asPoster?: boolean;
+  need?: { id: string; title: string; posterId?: string } | null;
+};
+
+/** Resolve an id (full or unique prefix) against the caller's contracts and acceptances. */
+async function findDeal(
+  id: string
+): Promise<{ contract?: ApiContract; acceptance?: MineAcceptance }> {
+  const [contracts, acceptances] = await Promise.all([
+    apiGet<unknown>("/api/v1/contracts/mine").then((d) =>
+      asKeyedArray<ApiContract>(d, "contracts")
+    ),
+    apiGet<unknown>("/api/v1/acceptances/mine").then((d) =>
+      asKeyedArray<MineAcceptance>(d, "acceptances")
+    ),
+  ]);
+  const pick = <T extends { id: string }>(list: T[]): T | undefined => {
+    const exact = list.find((x) => x.id === id);
+    if (exact) return exact;
+    const matches = list.filter((x) => x.id.startsWith(id));
+    return matches.length === 1 ? matches[0] : undefined;
+  };
+  return { contract: pick(contracts), acceptance: pick(acceptances) };
+}
+
+async function grantCompletionXp(ctx: HandlerContext): Promise<void> {
+  const xpSession = addXp(ctx.session, "complete_deal");
+  ctx.setSession(xpSession);
+  const { session: updatedSession, newBadges } = await refreshBadges(xpSession, ctx.myProfile);
+  if (newBadges.length > 0) {
+    ctx.setSession(updatedSession);
+    ctx.addSys(
+      `🏅 New badge${newBadges.length > 1 ? "s" : ""} earned: ${newBadges.join(" ")}`,
+      "success"
+    );
+  }
+}
+
+/** Shared completion flow for /mark-complete and /complete — contracts and free-form deals. */
+async function completeDeal(ctx: HandlerContext, id: string): Promise<void> {
+  const { contract, acceptance } = await findDeal(id);
+
+  if (contract) {
+    const res = await apiPost<{ contract?: ContractDetail }>(
+      `/api/v1/contracts/${contract.id}/complete`
+    );
+    const c = res.contract;
+    if (c?.status === "completed") {
+      const isPartyA = c.partyAId === ctx.myProfile?.id;
+      ctx.addSys(
+        getTrophyArt() +
+          "\n\n" +
+          getCelebrationBanner("Deal Complete!") +
+          "\n\n" +
+          contractPipeline(
+            c.status,
+            isPartyA,
+            c.partyASignedAt != null,
+            c.partyBSignedAt != null,
+            c.aMarkedComplete,
+            c.bMarkedComplete
+          ),
+        "success"
+      );
+      await grantCompletionXp(ctx);
+    } else {
+      ctx.addSys("✅ Marked complete — waiting on them.", "success");
+    }
+    return;
+  }
+
+  if (acceptance) {
+    const res = await apiPost<{ acceptance?: { status?: string }; bothComplete?: boolean }>(
+      `/api/v1/acceptances/${acceptance.id}/complete`
+    );
+    if (res.bothComplete) {
+      ctx.addSys(getTrophyArt() + "\n\n" + getCelebrationBanner("Deal Complete!"), "success");
+      await grantCompletionXp(ctx);
+    } else {
+      ctx.addSys("✅ Marked complete — waiting on them.", "success");
+    }
+    return;
+  }
+
+  ctx.addSys("No contract or deal found with that ID.", "error");
+}
 
 export async function handleNeeds(ctx: HandlerContext): Promise<HandlerResult> {
   try {
@@ -40,8 +146,9 @@ export async function handleNeeds(ctx: HandlerContext): Promise<HandlerResult> {
       }
     }
 
-    const data = await apiGet<ApiNeedsResponse>(url);
-    const needs = data.needs ?? [];
+    const data = await apiGet<unknown>(url);
+    // /api/v1/needs/mine returns a bare array; the browse route wraps in { needs }.
+    const needs = asKeyedArray<ApiNeed>(data, "needs");
     if (!needs.length) {
       ctx.addSys(
         queryText
@@ -60,7 +167,7 @@ export async function handleNeeds(ctx: HandlerContext): Promise<HandlerResult> {
             .map((n) => [
               shortId(n.id),
               truncate(n.title, 36),
-              fmtExchangeMode(n.exchangeMode),
+              fmtExchangeMode(n.needCategory),
               fmtStatus(n.status),
             ])
         ) +
@@ -120,7 +227,7 @@ export async function handleRecommended(ctx: HandlerContext): Promise<HandlerRes
           ["ID", "Title", "Type"],
           needs
             .slice(0, 10)
-            .map((n) => [shortId(n.id), truncate(n.title, 36), fmtExchangeMode(n.exchangeMode)])
+            .map((n) => [shortId(n.id), truncate(n.title, 36), fmtExchangeMode(n.needCategory)])
         ) +
         `\n\n💡 /accept <id> to express interest`,
       "info"
@@ -167,8 +274,12 @@ export async function handleAcceptNeed(ctx: HandlerContext): Promise<HandlerResu
     ctx.addSys("Usage: /accept <need-id> [message]", "error");
     return { handled: true };
   }
-  if (message.length > 2000) {
-    ctx.addSys("❌ Message must be under 2000 characters.", "error");
+  if (!isValidId(id)) {
+    ctx.addSys(INVALID_ID_MSG, "error");
+    return { handled: true };
+  }
+  if (message.length > 1000) {
+    ctx.addSys("❌ Message must be under 1000 characters.", "error");
     return { handled: true };
   }
   try {
@@ -182,24 +293,41 @@ export async function handleAcceptNeed(ctx: HandlerContext): Promise<HandlerResu
 
 export async function handleInterests(ctx: HandlerContext): Promise<HandlerResult> {
   try {
-    const data = await apiGet<ApiNeed[]>("/api/v1/needs/mine");
+    const data = await apiGet<unknown>("/api/v1/needs/mine");
     const needs = asKeyedArray<ApiNeed>(data, "needs");
-    const needsWithInterests = needs.filter(
-      (n) => (n._count?.acceptances || 0) > 0 || (n.acceptances?.length || 0) > 0
-    );
-    if (!needsWithInterests.length) {
+    const withInterests = needs.filter((n) => (n._count?.acceptances || 0) > 0).slice(0, 10);
+    if (!withInterests.length) {
       ctx.addSys("No interests on your needs yet.", "info");
       return { handled: true };
     }
+    // needs/mine only carries acceptance ids — fetch each need (poster view)
+    // for statuses and names, like the web Interested panel does.
+    const details = await Promise.all(
+      withInterests.map((n) =>
+        apiGet<{ need?: ApiNeed } & ApiNeed>(`/api/v1/needs/${n.id}`)
+          .then((d) => d.need ?? d)
+          .catch(() => null)
+      )
+    );
     let out = "📋 Interests on Your Needs\n";
-    for (const need of needsWithInterests.slice(0, 10)) {
-      const acceptances = need.acceptances || [];
+    let listed = 0;
+    for (const need of details) {
+      if (!need) continue;
+      const acceptances = (need.acceptances || []).filter(
+        (a) => a.status === "pending" || a.status === "accepted"
+      );
+      if (!acceptances.length) continue;
       out += `\n  #${shortId(need.id)} ${truncate(need.title, 30)}\n`;
       for (const a of acceptances.slice(0, 5)) {
-        out += `    • ${a.user?.fullName || "Someone"} — /select ${shortId(a.id)}\n`;
+        out += `    • ${a.user?.fullName || "Someone"} (${a.status}) — /select ${shortId(a.id)}\n`;
+        listed++;
       }
     }
-    ctx.addSys(out, "info");
+    if (!listed) {
+      ctx.addSys("No pending or accepted interests on your needs right now.", "info");
+      return { handled: true };
+    }
+    ctx.addSys(out + `\n💡 /select <id> to accept  |  /decline <id> to decline`, "info");
   } catch (err) {
     ctx.addSys(friendlyError(err, "Couldn't load interests."), "error");
   }
@@ -212,37 +340,35 @@ export async function handleSelectInterest(ctx: HandlerContext): Promise<Handler
     ctx.addSys("Usage: /select <acceptance-id>", "error");
     return { handled: true };
   }
+  if (!isValidId(id)) {
+    ctx.addSys(INVALID_ID_MSG, "error");
+    return { handled: true };
+  }
   try {
-    const res = await fetch(`/api/v1/acceptances/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status: "selected" }),
-    });
-    if (res.ok) {
-      const data = await res.json();
+    // Mirror the web two-step: accept the interest first, then form the
+    // contract for requiresContract needs. Free-form needs activate on accept
+    // and reject the select step — that rejection is the success path there.
+    await apiPatch(`/api/v1/acceptances/${id}`, { status: "accepted" });
+    try {
+      const data = await apiPatch<{ contract?: { id: string } }>(`/api/v1/acceptances/${id}`, {
+        status: "selected",
+      });
       if (data.contract) {
-        ctx.addSys(`✅ Contract formed! ID: ${shortId(data.contract.id)}`, "success");
+        ctx.addSys(
+          `✅ Contract formed! ID: ${shortId(data.contract.id)}\n💡 /contract ${shortId(data.contract.id)} to view`,
+          "success"
+        );
       } else {
         ctx.addSys("✅ Interest selected.", "success");
       }
-      return { handled: true };
-    }
-    const errData = await res.json().catch(() => ({}));
-    if (errData.error?.includes("does not require a formal contract")) {
-      const acceptRes = await fetch(`/api/v1/acceptances/${id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: "accepted" }),
-      });
-      if (acceptRes.ok) {
+    } catch (selectErr) {
+      const msg = selectErr instanceof Error ? selectErr.message : "";
+      if (msg.includes("does not require a formal contract")) {
         ctx.addSys("✅ Interest accepted. Deal is now active!", "success");
       } else {
-        const acceptErr = await acceptRes.json().catch(() => ({}));
-        ctx.addSys(acceptErr.error || "Failed to select interest.", "error");
+        ctx.addSys(msg || "Failed to select interest.", "error");
       }
-      return { handled: true };
     }
-    ctx.addSys(errData.error || "Failed to select interest.", "error");
   } catch (err) {
     ctx.addSys(friendlyError(err, "Failed to select interest."), "error");
   }
@@ -250,9 +376,15 @@ export async function handleSelectInterest(ctx: HandlerContext): Promise<Handler
 }
 
 export async function handleDeclineInterest(ctx: HandlerContext): Promise<HandlerResult> {
-  const id = ctx.args[0];
+  // Accept both `/decline <id>` and the documented `/decline interest <id>`.
+  const args = ctx.args[0]?.toLowerCase() === "interest" ? ctx.args.slice(1) : ctx.args;
+  const id = args[0];
   if (!id) {
     ctx.addSys("Usage: /decline interest <acceptance-id>", "error");
+    return { handled: true };
+  }
+  if (!isValidId(id)) {
+    ctx.addSys(INVALID_ID_MSG, "error");
     return { handled: true };
   }
   try {
@@ -267,14 +399,15 @@ export async function handleDeclineInterest(ctx: HandlerContext): Promise<Handle
 export async function handleMarkComplete(ctx: HandlerContext): Promise<HandlerResult> {
   const id = ctx.args[0];
   if (!id) {
-    ctx.addSys("Usage: /mark-complete <contract-id>", "error");
+    ctx.addSys("Usage: /mark-complete <contract-or-deal-id>", "error");
+    return { handled: true };
+  }
+  if (!isValidId(id)) {
+    ctx.addSys(INVALID_ID_MSG, "error");
     return { handled: true };
   }
   try {
-    await apiPost(`/api/v1/contracts/${id}/complete`);
-    ctx.addSys(getCelebrationBanner("Contract marked complete! +25 XP"), "success");
-    const newXp = ctx.session.xp + 25;
-    ctx.setSession({ ...ctx.session, xp: newXp, badges: [...ctx.session.badges] });
+    await completeDeal(ctx, id);
   } catch (err) {
     ctx.addSys(friendlyError(err, "Failed to mark complete."), "error");
   }
@@ -287,9 +420,13 @@ export async function handleRepost(ctx: HandlerContext): Promise<HandlerResult> 
     ctx.addSys("Usage: /repost <need-id>", "error");
     return { handled: true };
   }
+  if (!isValidId(id)) {
+    ctx.addSys(INVALID_ID_MSG, "error");
+    return { handled: true };
+  }
   try {
     await apiPost(`/api/v1/needs/${id}/repost`);
-    ctx.addSys("✅ Need reposted! It will appear at the top of the feed.", "success");
+    ctx.addSys("✅ Need reposted!", "success");
   } catch (err) {
     ctx.addSys(friendlyError(err, "Failed to repost."), "error");
   }
@@ -300,6 +437,10 @@ export async function handleNeedClose(ctx: HandlerContext): Promise<HandlerResul
   const id = ctx.args[0];
   if (!id) {
     ctx.addSys("Usage: /need-close <need-id>", "error");
+    return { handled: true };
+  }
+  if (!isValidId(id)) {
+    ctx.addSys(INVALID_ID_MSG, "error");
     return { handled: true };
   }
   // Destructive actions confirm in chat, not a browser popup — the prompt and
@@ -326,6 +467,10 @@ export async function handleNeedDelete(ctx: HandlerContext): Promise<HandlerResu
     ctx.addSys("Usage: /need-delete <need-id>", "error");
     return { handled: true };
   }
+  if (!isValidId(id)) {
+    ctx.addSys(INVALID_ID_MSG, "error");
+    return { handled: true };
+  }
   if (ctx.args[1]?.toLowerCase() !== "confirm") {
     ctx.addSys(
       `⚠️ This permanently deletes need ${id}. Type /need-delete ${id} confirm to go ahead.`,
@@ -343,17 +488,18 @@ export async function handleNeedDelete(ctx: HandlerContext): Promise<HandlerResu
 }
 
 export async function handleContracts(ctx: HandlerContext): Promise<HandlerResult> {
+  const filter = ctx.args[0]?.toLowerCase();
+  if (filter && !["active", "completed", "cancelled"].includes(filter)) {
+    ctx.addSys("Usage: /contracts [active|completed|cancelled]", "error");
+    return { handled: true };
+  }
   try {
-    let url = "/api/v1/contracts/mine";
-    const filter = ctx.args[0]?.toLowerCase();
-
-    // Legacy filter support
-    if (filter && ["pending", "active", "completed", "cancelled"].includes(filter)) {
-      url += `?status=${filter}`;
+    // contracts/mine ignores query params — filter client-side.
+    const data = await apiGet<ApiContract[]>("/api/v1/contracts/mine");
+    let contracts = asKeyedArray<ApiContract>(data, "contracts");
+    if (filter) {
+      contracts = contracts.filter((c) => c.status === filter);
     }
-
-    const data = await apiGet<ApiContract[]>(url);
-    const contracts = asKeyedArray<ApiContract>(data, "contracts");
     if (!contracts.length) {
       ctx.addSys(
         filter ? `No ${filter} contracts found.` : "No contracts yet. Accept a need to start one!",
@@ -414,9 +560,18 @@ export async function handleContract(ctx: HandlerContext): Promise<HandlerResult
 
 export async function handleSign(ctx: HandlerContext): Promise<HandlerResult> {
   const id = ctx.args[0];
-  const signature = ctx.args.slice(1).join(" ") || undefined;
+  // Strip surrounding quotes so /sign <id> "Jane Citizen" signs as Jane Citizen
+  const signature =
+    ctx.args
+      .slice(1)
+      .join(" ")
+      .replace(/^(['"])([\s\S]*)\1$/, "$2") || undefined;
   if (!id) {
     ctx.addSys("Usage: /sign <contract-id> [signature]", "error");
+    return { handled: true };
+  }
+  if (!isValidId(id)) {
+    ctx.addSys(INVALID_ID_MSG, "error");
     return { handled: true };
   }
   if (signature && signature.length > 500) {
@@ -425,19 +580,19 @@ export async function handleSign(ctx: HandlerContext): Promise<HandlerResult> {
   }
   try {
     await apiPost(`/api/v1/contracts/${id}/sign`, signature ? { signature } : undefined);
-    const contract = await apiGet<{ contract?: ApiContract } & ApiContract>(
+    const contract = await apiGet<{ contract?: ContractDetail } & ContractDetail>(
       `/api/v1/contracts/${id}`
     );
     const c = contract.contract ?? contract;
-    const isPartyA = c.partyAId === ctx.user.id;
+    const isPartyA = c.partyAId === ctx.myProfile?.id;
     ctx.addSys(
       getCelebrationBanner("Contract Signed! ✅") +
         "\n\n" +
         contractPipeline(
           c.status,
           isPartyA,
-          c.partyASigned,
-          c.partyBSigned,
+          c.partyASignedAt != null,
+          c.partyBSignedAt != null,
           c.aMarkedComplete,
           c.bMarkedComplete
         ),
@@ -452,44 +607,15 @@ export async function handleSign(ctx: HandlerContext): Promise<HandlerResult> {
 export async function handleComplete(ctx: HandlerContext): Promise<HandlerResult> {
   const id = ctx.args[0];
   if (!id) {
-    ctx.addSys("Usage: /complete <contract-id>", "error");
+    ctx.addSys("Usage: /complete <contract-or-deal-id>", "error");
+    return { handled: true };
+  }
+  if (!isValidId(id)) {
+    ctx.addSys(INVALID_ID_MSG, "error");
     return { handled: true };
   }
   try {
-    await apiPost(`/api/v1/contracts/${id}/complete`);
-    const contract = await apiGet<{ contract?: ApiContract } & ApiContract>(
-      `/api/v1/contracts/${id}`
-    );
-    const c = contract.contract ?? contract;
-    const isPartyA = c.partyAId === ctx.user.id;
-    ctx.addSys(
-      getTrophyArt() +
-        "\n\n" +
-        getCelebrationBanner("Deal Complete! +50 XP") +
-        "\n\n" +
-        contractPipeline(
-          c.status,
-          isPartyA,
-          c.partyASigned,
-          c.partyBSigned,
-          c.aMarkedComplete,
-          c.bMarkedComplete
-        ),
-      "success"
-    );
-    const newXp = ctx.session.xp + 50;
-    const tempSession = { ...ctx.session, xp: newXp };
-    ctx.setSession(tempSession);
-
-    // Check and award badges
-    const { session: updatedSession, newBadges } = await refreshBadges(tempSession, ctx.myProfile);
-    if (newBadges.length > 0) {
-      ctx.setSession(updatedSession);
-      ctx.addSys(
-        `🏅 New badge${newBadges.length > 1 ? "s" : ""} earned: ${newBadges.join(" ")}`,
-        "success"
-      );
-    }
+    await completeDeal(ctx, id);
   } catch (err) {
     ctx.addSys(friendlyError(err, "Failed to complete contract."), "error");
   }
@@ -503,12 +629,16 @@ export async function handleCancel(ctx: HandlerContext): Promise<HandlerResult> 
     ctx.addSys("Usage: /cancel <contract-id> [reason]", "error");
     return { handled: true };
   }
-  if (reason.length > 2000) {
-    ctx.addSys("❌ Reason must be under 2000 characters.", "error");
+  if (!isValidId(id)) {
+    ctx.addSys(INVALID_ID_MSG, "error");
+    return { handled: true };
+  }
+  if (reason.length > 500) {
+    ctx.addSys("❌ Reason must be under 500 characters.", "error");
     return { handled: true };
   }
   try {
-    await apiPost(`/api/v1/contracts/${id}/cancel`, { reason });
+    await apiPost(`/api/v1/contracts/${id}/cancel`, { cancelReason: reason });
     ctx.addSys("✅ Contract cancelled.", "success");
   } catch (err) {
     ctx.addSys(friendlyError(err, "Failed to cancel contract."), "error");
@@ -523,8 +653,12 @@ export async function handleRequestCancel(ctx: HandlerContext): Promise<HandlerR
     ctx.addSys("Usage: /request-cancel <contract-id> [reason]", "error");
     return { handled: true };
   }
-  if (reason.length > 2000) {
-    ctx.addSys("❌ Reason must be under 2000 characters.", "error");
+  if (!isValidId(id)) {
+    ctx.addSys(INVALID_ID_MSG, "error");
+    return { handled: true };
+  }
+  if (reason.length > 500) {
+    ctx.addSys("❌ Reason must be under 500 characters.", "error");
     return { handled: true };
   }
   try {
@@ -539,13 +673,23 @@ export async function handleRequestCancel(ctx: HandlerContext): Promise<HandlerR
 export async function handleRespondCancel(ctx: HandlerContext): Promise<HandlerResult> {
   const id = ctx.args[0];
   const action = ctx.args[1]?.toLowerCase();
-  if (!id || !action || (action !== "approve" && action !== "reject")) {
+  const agree =
+    action === "approve" || action === "agree"
+      ? true
+      : action === "reject" || action === "decline"
+        ? false
+        : null;
+  if (!id || agree === null) {
     ctx.addSys("Usage: /respond-cancel <contract-id> approve|reject", "error");
     return { handled: true };
   }
+  if (!isValidId(id)) {
+    ctx.addSys(INVALID_ID_MSG, "error");
+    return { handled: true };
+  }
   try {
-    await apiPost(`/api/v1/contracts/${id}/respond-cancel`, { action });
-    ctx.addSys(`✅ Cancellation ${action === "approve" ? "approved" : "rejected"}.`, "success");
+    await apiPost(`/api/v1/contracts/${id}/respond-cancel`, { agree });
+    ctx.addSys(`✅ Cancellation ${agree ? "approved" : "rejected"}.`, "success");
   } catch (err) {
     ctx.addSys(friendlyError(err, "Failed to respond."), "error");
   }
@@ -556,6 +700,10 @@ export async function handleRemind(ctx: HandlerContext): Promise<HandlerResult> 
   const id = ctx.args[0];
   if (!id) {
     ctx.addSys("Usage: /remind <contract-id>", "error");
+    return { handled: true };
+  }
+  if (!isValidId(id)) {
+    ctx.addSys(INVALID_ID_MSG, "error");
     return { handled: true };
   }
   try {
@@ -575,6 +723,10 @@ export async function handleTerms(ctx: HandlerContext): Promise<HandlerResult> {
       ctx.addSys("Usage: /terms submit <contract-id>", "error");
       return { handled: true };
     }
+    if (!isValidId(id)) {
+      ctx.addSys(INVALID_ID_MSG, "error");
+      return { handled: true };
+    }
     try {
       await apiPatch(`/api/v1/contracts/${id}`, { submitTerms: true });
       ctx.addSys("✅ Terms submitted.", "success");
@@ -589,8 +741,17 @@ export async function handleTerms(ctx: HandlerContext): Promise<HandlerResult> {
       ctx.addSys("Usage: /terms agree <contract-id>", "error");
       return { handled: true };
     }
+    if (!isValidId(id)) {
+      ctx.addSys(INVALID_ID_MSG, "error");
+      return { handled: true };
+    }
     try {
-      await apiPatch(`/api/v1/contracts/${id}`, { agree: true });
+      // updatedAt drives the server's TERMS_CHANGED race check.
+      const data = await apiGet<{ contract?: ContractDetail } & ContractDetail>(
+        `/api/v1/contracts/${id}`
+      );
+      const c = data.contract ?? data;
+      await apiPatch(`/api/v1/contracts/${c.id}`, { agree: true, updatedAt: c.updatedAt });
       ctx.addSys("✅ Terms agreed.", "success");
     } catch (err) {
       ctx.addSys(friendlyError(err, "Failed to agree to terms."), "error");
@@ -603,12 +764,26 @@ export async function handleTerms(ctx: HandlerContext): Promise<HandlerResult> {
     ctx.addSys("Usage: /terms <contract-id> <terms text> OR /terms submit|agree <id>", "error");
     return { handled: true };
   }
+  if (!isValidId(id)) {
+    ctx.addSys(INVALID_ID_MSG, "error");
+    return { handled: true };
+  }
   if (text.length > 5000) {
     ctx.addSys("❌ Terms text must be under 5000 characters.", "error");
     return { handled: true };
   }
   try {
-    await apiPatch(`/api/v1/contracts/${id}`, { terms: text });
+    // Proposals write the caller's own party field — the shared legacy `terms`
+    // JSON resets every signature and is invisible on the web.
+    const data = await apiGet<{ contract?: ContractDetail } & ContractDetail>(
+      `/api/v1/contracts/${id}`
+    );
+    const c = data.contract ?? data;
+    const isPartyA = c.partyAId === ctx.myProfile?.id;
+    await apiPatch(
+      `/api/v1/contracts/${c.id}`,
+      isPartyA ? { partyATerms: text } : { partyBTerms: text }
+    );
     ctx.addSys("✅ Terms proposed.", "success");
   } catch (err) {
     ctx.addSys(friendlyError(err, "Failed to propose terms."), "error");
@@ -620,6 +795,10 @@ export async function handleEscalate(ctx: HandlerContext): Promise<HandlerResult
   const id = ctx.args[0];
   if (!id) {
     ctx.addSys("Usage: /escalate <contract-id>", "error");
+    return { handled: true };
+  }
+  if (!isValidId(id)) {
+    ctx.addSys(INVALID_ID_MSG, "error");
     return { handled: true };
   }
   try {
@@ -655,13 +834,12 @@ export async function handleReview(ctx: HandlerContext): Promise<HandlerResult> 
         asKeyedArray<ApiContract>(d, "contracts")
       ),
       apiGet<ApiAcceptance[]>("/api/v1/acceptances/mine").then((d) =>
-        asKeyedArray<ApiAcceptance>(d, "acceptances")
+        asKeyedArray<MineAcceptance>(d, "acceptances")
       ),
     ]);
     const completedContracts = contractsData.filter((c) => c.status === "completed");
-    const completedAcceptances = acceptancesData.filter(
-      (a) => a.status === "completed" || a.status === "accepted"
-    );
+    // Only completed deals can be reviewed — the API refuses anything else.
+    const completedAcceptances = acceptancesData.filter((a) => a.status === "completed");
     const choices = [
       ...completedContracts.map((c) => ({
         value: c.id,
@@ -687,7 +865,7 @@ export async function handleReview(ctx: HandlerContext): Promise<HandlerResult> 
         asKeyedArray<ApiContract>(d, "contracts")
       ),
       apiGet<ApiAcceptance[]>("/api/v1/acceptances/mine").then((d) =>
-        asKeyedArray<ApiAcceptance>(d, "acceptances")
+        asKeyedArray<MineAcceptance>(d, "acceptances")
       ),
     ]);
     const contract =
@@ -700,8 +878,8 @@ export async function handleReview(ctx: HandlerContext): Promise<HandlerResult> 
       const isPartyA = contract.partyAId === ctx.myProfile?.id;
       const receiverId = isPartyA ? contract.partyBId : contract.partyAId;
       await apiPost("/api/v1/reviews", { contractId: contract.id, receiverId, rating, comment });
-      ctx.addSys("✅ Review submitted! +10 XP", "success");
-      ctx.setSession({ ...ctx.session, xp: ctx.session.xp + 10 });
+      ctx.addSys("✅ Review submitted!", "success");
+      ctx.setSession(addXp(ctx.session, "leave_review"));
       return { handled: true };
     }
     const acceptance =
@@ -711,20 +889,32 @@ export async function handleReview(ctx: HandlerContext): Promise<HandlerResult> 
         return matches.length === 1 ? matches[0] : undefined;
       })();
     if (acceptance) {
-      const needData = await apiGet<{ need?: ApiNeed } & ApiNeed>(
-        `/api/v1/needs/${acceptance.need?.id || id}`
-      );
-      const need = needData.need ?? needData;
-      const receiverId =
-        acceptance.userId === ctx.myProfile?.id ? need.posterId : acceptance.userId;
+      // Poster-side rows arrive flagged asPoster; older rows only carry the
+      // fulfiller's userId, so fall back to fetching the need for its posterId.
+      let posterId = acceptance.need?.posterId;
+      if (!posterId) {
+        const needData = await apiGet<{ need?: ApiNeed } & ApiNeed>(
+          `/api/v1/needs/${acceptance.need?.id || acceptance.id}`
+        );
+        posterId = (needData.need ?? needData).posterId;
+      }
+      const callerId = ctx.myProfile?.id;
+      const isPosterSide =
+        acceptance.asPoster === true ||
+        (!!posterId && posterId === callerId && acceptance.userId !== callerId);
+      const receiverId = isPosterSide ? acceptance.userId : posterId;
+      if (!receiverId) {
+        ctx.addSys("Could not determine who to review for that deal.", "error");
+        return { handled: true };
+      }
       await apiPost("/api/v1/reviews", {
         acceptanceId: acceptance.id,
         receiverId,
         rating,
         comment,
       });
-      ctx.addSys("✅ Review submitted! +10 XP", "success");
-      ctx.setSession({ ...ctx.session, xp: ctx.session.xp + 10 });
+      ctx.addSys("✅ Review submitted!", "success");
+      ctx.setSession(addXp(ctx.session, "leave_review"));
       return { handled: true };
     }
     ctx.addSys("No completed contract or deal found with that ID.", "error");
@@ -738,6 +928,10 @@ export async function handleNeedEdit(ctx: HandlerContext): Promise<HandlerResult
   const id = ctx.args[0];
   if (!id) {
     ctx.addSys("Usage: /need-edit <need-id>", "error");
+    return { handled: true };
+  }
+  if (!isValidId(id)) {
+    ctx.addSys(INVALID_ID_MSG, "error");
     return { handled: true };
   }
   try {
@@ -757,6 +951,16 @@ export async function handleNeedEdit(ctx: HandlerContext): Promise<HandlerResult
 }
 
 export async function handlePost(ctx: HandlerContext): Promise<HandlerResult> {
+  // Pre-flight: posting requires a verified mobile — say so up front instead
+  // of failing at wizard submit.
+  if (ctx.myProfile && !ctx.myProfile.mobileVerified) {
+    ctx.addSys(
+      "📵 You need a verified mobile number before posting a need.\n" +
+        "Verify it at /verify-mobile (or Dashboard → Settings), then run /post again.",
+      "error"
+    );
+    return { handled: true };
+  }
   const wizard = createWizard("post");
   ctx.setWizard(wizard);
   ctx.addSys(wizard.prompt, "info");

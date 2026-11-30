@@ -43,7 +43,6 @@ function makeCtx(overrides: Partial<HandlerContext> = {}): HandlerContext {
         commandProgression: false,
       },
       lastViewed: {},
-      lastReadAt: {},
     },
     setSession: vi.fn(),
     setMessages: vi.fn(),
@@ -100,15 +99,19 @@ describe("dispatchCommand", () => {
     vi.mocked(global.fetch)
       .mockResolvedValueOnce({
         ok: true,
-        json: async () => ({ profiles: [{ id: "p1", fullName: "Alice" }] }),
+        json: async () => ({ users: [{ id: "p1", fullName: "Alice" }] }),
       } as Response)
       .mockResolvedValueOnce({
         ok: true,
-        json: async () => ({ threadId: "t1" }),
+        status: 201,
+        json: async () => ({ threadId: "t1", message: {} }),
       } as Response);
     const ctx = makeCtx();
     const result = await dispatchCommand("msg", ["Alice", "hello"], ctx);
     expect(result).toEqual({ handled: true });
+    expect(ctx.setActiveContext).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "dm", otherUserId: "p1" })
+    );
   });
 
   it("routes help command", async () => {
@@ -160,7 +163,7 @@ describe("dispatchCommand", () => {
     const ctx = makeCtx();
     const result = await dispatchCommand("exit", [], ctx);
     expect(result).toEqual({ handled: true });
-    expect(ctx.router.push).toHaveBeenCalledWith("/");
+    expect(ctx.router.push).toHaveBeenCalledWith("/dashboard");
   });
 
   it("routes ls command", async () => {
@@ -296,5 +299,96 @@ describe("dispatchCommand", () => {
     const result = await dispatchCommand("history", [], ctx);
     expect(result).toEqual({ handled: true });
     expect(ctx.addSys).toHaveBeenCalledWith(expect.stringContaining("/help"), "info");
+  });
+
+  describe("subcommand routing", () => {
+    it("routes /lab draft <title> to the draft handler", async () => {
+      const ctx = makeCtx();
+      const result = await dispatchCommand("lab", ["draft", "my", "draft"], ctx);
+      expect(result).toEqual({ handled: true });
+      expect(ctx.setSession).toHaveBeenCalledWith(
+        expect.objectContaining({
+          lab: expect.objectContaining({
+            drafts: [expect.objectContaining({ title: "my draft" })],
+          }),
+        })
+      );
+    });
+
+    it("routes /lab drafts and /lab clear", async () => {
+      const ctx = makeCtx();
+      await dispatchCommand("lab", ["drafts"], ctx);
+      expect(ctx.addSys).toHaveBeenCalledWith(expect.stringContaining("No drafts yet"), "info");
+      await dispatchCommand("lab", ["clear"], ctx);
+      expect(ctx.addSys).toHaveBeenCalledWith(expect.stringContaining("Lab cleared"), "success");
+    });
+
+    it("shows the lab menu for bare /lab and unknown verbs", async () => {
+      const ctx = makeCtx();
+      await dispatchCommand("lab", [], ctx);
+      expect(ctx.addSys).toHaveBeenCalledWith(expect.stringContaining("Personal Lab"), "info");
+      await dispatchCommand("lab", ["bogus"], ctx);
+      expect(ctx.addSys).toHaveBeenCalledWith(expect.stringContaining("Personal Lab"), "info");
+    });
+
+    it("routes /admin stats to admin stats (admin gate intact)", async () => {
+      vi.mocked(global.fetch).mockResolvedValue({
+        ok: true,
+        json: async () => ({ totalUsers: 5 }),
+      } as Response);
+      const adminCtx = makeCtx({ isAdmin: true });
+      const result = await dispatchCommand("admin", ["stats"], adminCtx);
+      expect(result).toEqual({ handled: true });
+      expect(adminCtx.addSys).toHaveBeenCalledWith(
+        expect.stringContaining("Admin Dashboard"),
+        "info"
+      );
+
+      const userCtx = makeCtx({ isAdmin: false });
+      await dispatchCommand("admin", ["stats"], userCtx);
+      expect(userCtx.addSys).toHaveBeenCalledWith("Admin only.", "error");
+    });
+
+    it("shows usage for unknown /admin verbs", async () => {
+      const ctx = makeCtx({ isAdmin: true });
+      const result = await dispatchCommand("admin", ["bogus"], ctx);
+      expect(result).toEqual({ handled: true });
+      expect(ctx.addSys).toHaveBeenCalledWith(expect.stringContaining("Usage: /admin <"), "error");
+    });
+
+    it("routes /credential add to the credential wizard", async () => {
+      const ctx = makeCtx();
+      const result = await dispatchCommand("credential", ["add"], ctx);
+      expect(result).toEqual({ handled: true });
+      expect(ctx.setWizard).toHaveBeenCalled();
+    });
+
+    it("shows usage for bare /credential", async () => {
+      const ctx = makeCtx();
+      const result = await dispatchCommand("credential", [], ctx);
+      expect(result).toEqual({ handled: true });
+      expect(ctx.addSys).toHaveBeenCalledWith(
+        expect.stringContaining("Usage: /credential <"),
+        "error"
+      );
+    });
+
+    it("treats /need edit <id> as /need-edit", async () => {
+      vi.mocked(global.fetch).mockResolvedValue({
+        ok: true,
+        json: async () => ({ id: "abc123", title: "Fix fence", status: "open" }),
+      } as Response);
+      const ctx = makeCtx();
+      const result = await dispatchCommand("need", ["edit", "abc123"], ctx);
+      expect(result).toEqual({ handled: true });
+      expect(ctx.setWizard).toHaveBeenCalled();
+    });
+
+    it("still treats a plain /need <id> as a view", async () => {
+      const ctx = makeCtx();
+      const result = await dispatchCommand("need", ["abc123"], ctx);
+      expect(result).toEqual({ handled: true });
+      expect(ctx.router.push).toHaveBeenCalledWith("/needs/abc123");
+    });
   });
 });

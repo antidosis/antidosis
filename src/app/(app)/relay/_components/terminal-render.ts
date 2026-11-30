@@ -146,20 +146,29 @@ export function contractPipeline(
     "\n";
   pipeline += "  └─────────┘     └─────────┘     └─────────┘     └─────────┘\n";
 
+  if (status === "cancelled") {
+    pipeline += "\n  ❌ Contract cancelled — no further action required\n";
+    return pipeline;
+  }
+
   if (currentIndex >= 0) {
     const arrowPos = 10 + currentIndex * 18;
     pipeline += "  " + " ".repeat(arrowPos) + "↑\n";
     pipeline += "  " + " ".repeat(arrowPos - 6) + "You are here\n";
   }
 
+  const youSigned = isPartyA ? partyASigned : partyBSigned;
+  const themSigned = isPartyA ? partyBSigned : partyASigned;
   pipeline += "\n  Signatures:\n";
-  pipeline += `    You:     ${partyASigned === isPartyA ? "✅ Signed" : "❌ Not signed"}\n`;
-  pipeline += `    Them:    ${partyBSigned !== isPartyA ? "✅ Signed" : "❌ Not signed"}\n`;
+  pipeline += `    You:     ${youSigned ? "✅ Signed" : "❌ Not signed"}\n`;
+  pipeline += `    Them:    ${themSigned ? "✅ Signed" : "❌ Not signed"}\n`;
 
   if (status === "active" || status === "pending_completion") {
+    const youMarked = isPartyA ? aMarkedComplete : bMarkedComplete;
+    const themMarked = isPartyA ? bMarkedComplete : aMarkedComplete;
     pipeline += "\n  Completion:\n";
-    pipeline += `    You:     ${aMarkedComplete === isPartyA ? "✅ Marked" : "⏳ Pending"}\n`;
-    pipeline += `    Them:    ${bMarkedComplete !== isPartyA ? "✅ Marked" : "⏳ Pending"}\n`;
+    pipeline += `    You:     ${youMarked ? "✅ Marked" : "⏳ Pending"}\n`;
+    pipeline += `    Them:    ${themMarked ? "✅ Marked" : "⏳ Pending"}\n`;
   }
 
   return pipeline;
@@ -254,7 +263,11 @@ export function fmtRating(
 
 export function truncate(text: string, max: number): string {
   if (text.length <= max) return text;
-  return text.slice(0, max - 1) + "…";
+  let cut = max - 1;
+  const code = text.charCodeAt(cut - 1);
+  // Never split a surrogate pair — a lone half renders as �
+  if (code >= 0xd800 && code <= 0xdbff) cut -= 1;
+  return text.slice(0, cut) + "…";
 }
 
 // ─── Short ID ────────────────────────────────────────────────
@@ -267,12 +280,20 @@ export function shortId(id: string): string {
 
 export function formatTime(iso: string): string {
   const d = new Date(iso);
-  return d.toLocaleTimeString("en-AU", {
+  const time = d.toLocaleTimeString("en-AU", {
     hour12: false,
     hour: "2-digit",
     minute: "2-digit",
     second: "2-digit",
   });
+  const now = new Date();
+  const sameDay =
+    d.getFullYear() === now.getFullYear() &&
+    d.getMonth() === now.getMonth() &&
+    d.getDate() === now.getDate();
+  if (sameDay) return time;
+  const date = d.toLocaleDateString("en-AU", { day: "2-digit", month: "short" });
+  return `${date} ${time}`;
 }
 
 // ─── Image Grid ──────────────────────────────────────────────

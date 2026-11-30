@@ -60,7 +60,6 @@ function makeCtx(overrides: Partial<HandlerContext> = {}): HandlerContext {
         commandProgression: false,
       },
       lastViewed: {},
-      lastReadAt: {},
     },
     setSession: vi.fn(),
     setMessages: vi.fn(),

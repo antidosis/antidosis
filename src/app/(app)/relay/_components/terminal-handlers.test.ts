@@ -54,7 +54,6 @@ describe("terminal-handlers re-export", () => {
           commandProgression: false,
         },
         lastViewed: {},
-        lastReadAt: {},
       },
       setSession: () => {},
       setMessages: () => {},

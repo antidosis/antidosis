@@ -4,6 +4,7 @@ import { withApiHandler } from "@/lib/api-handler";
 import { requireVerifiedParticipation } from "@/lib/participation";
 import { prisma } from "@/lib/prisma";
 import { rateLimit, getRateLimitIdentifier } from "@/lib/rate-limit";
+import { resolveEntityId } from "@/lib/resolve-id";
 import { createClient } from "@/lib/supabase/server";
 
 export const POST = withApiHandler(
@@ -39,8 +40,14 @@ export const POST = withApiHandler(
       return NextResponse.json({ error: "Profile not found" }, { status: 404 });
     }
 
+    // Accept full UUIDs or unique id prefixes (as printed in terminal tables)
+    const needId = await resolveEntityId("need", params.id);
+    if (!needId) {
+      return NextResponse.json({ error: "Need not found" }, { status: 404 });
+    }
+
     const need = await prisma.need.findUnique({
-      where: { id: params.id },
+      where: { id: needId },
       select: { posterId: true, status: true },
     });
     if (!need) {
@@ -54,7 +61,7 @@ export const POST = withApiHandler(
     }
 
     const updated = await prisma.need.update({
-      where: { id: params.id },
+      where: { id: needId },
       data: { status: "open", updatedAt: new Date() },
     });
 

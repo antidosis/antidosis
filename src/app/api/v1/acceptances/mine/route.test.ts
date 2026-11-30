@@ -77,15 +77,56 @@ describe("GET /api/v1/acceptances/mine", () => {
     mockGetUser.mockResolvedValue({ data: { user: makeAuthUser() }, error: null });
     mockProfileFindUnique.mockResolvedValue({ id: "prof-1" });
     mockAcceptanceFindMany.mockResolvedValue([
-      { id: "acc-1", status: "pending", message: "Hello", need: { id: "n1", title: "Need" } },
+      {
+        id: "acc-1",
+        userId: "prof-1",
+        status: "pending",
+        message: "Hello",
+        need: { id: "n1", title: "Need", posterId: "prof-2" },
+      },
     ]);
     const res = await GET(makeRequest("http://localhost/api/v1/acceptances/mine"));
     expect(res.status).toBe(200);
     const json = await res.json();
     expect(json).toHaveLength(1);
     expect(json[0].id).toBe("acc-1");
+    expect(json[0].userId).toBe("prof-1");
+    expect(json[0].asPoster).toBe(false);
     expect(mockAcceptanceFindMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { userId: "prof-1" } })
+      expect.objectContaining({
+        where: {
+          OR: [{ userId: "prof-1" }, { status: "completed", need: { posterId: "prof-1" } }],
+        },
+      })
     );
+  });
+
+  it("includes completed acceptances on the caller's own needs flagged asPoster", async () => {
+    mockGetUser.mockResolvedValue({ data: { user: makeAuthUser() }, error: null });
+    mockProfileFindUnique.mockResolvedValue({ id: "prof-1" });
+    mockAcceptanceFindMany.mockResolvedValue([
+      {
+        id: "acc-1",
+        userId: "prof-1",
+        status: "pending",
+        message: "Hello",
+        need: { id: "n1", title: "Need", posterId: "prof-2" },
+      },
+      {
+        id: "acc-2",
+        userId: "prof-9",
+        status: "completed",
+        message: "Done",
+        need: { id: "n2", title: "My Need", posterId: "prof-1" },
+      },
+    ]);
+    const res = await GET(makeRequest("http://localhost/api/v1/acceptances/mine"));
+    expect(res.status).toBe(200);
+    const json = await res.json();
+    expect(json).toHaveLength(2);
+    const posterRow = json.find((a: { id: string }) => a.id === "acc-2");
+    expect(posterRow.asPoster).toBe(true);
+    expect(posterRow.userId).toBe("prof-9");
+    expect(posterRow.need.posterId).toBe("prof-1");
   });
 });

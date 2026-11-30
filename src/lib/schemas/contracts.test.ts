@@ -49,34 +49,28 @@ describe("requestCancelSchema", () => {
 });
 
 describe("respondCancelSchema", () => {
-  it("requires accept field", () => {
+  it("requires the agree field", () => {
     const result = respondCancelSchema.safeParse({});
     expect(result.success).toBe(false);
   });
 
-  it("accepts accept=true with response", () => {
-    const result = respondCancelSchema.safeParse({
-      accept: true,
-      response: "I agree",
-    });
+  it("accepts agree=true", () => {
+    const result = respondCancelSchema.safeParse({ agree: true });
     expect(result.success).toBe(true);
   });
 
-  it("accepts accept=false without response", () => {
-    const result = respondCancelSchema.safeParse({ accept: false });
+  it("accepts agree=false", () => {
+    const result = respondCancelSchema.safeParse({ agree: false });
     expect(result.success).toBe(true);
   });
 
-  it("rejects response over 500 chars", () => {
-    const result = respondCancelSchema.safeParse({
-      accept: true,
-      response: "a".repeat(501),
-    });
+  it("rejects the legacy accept payload", () => {
+    const result = respondCancelSchema.safeParse({ accept: true });
     expect(result.success).toBe(false);
   });
 
-  it("rejects non-boolean accept", () => {
-    const result = respondCancelSchema.safeParse({ accept: "yes" });
+  it("rejects non-boolean agree", () => {
+    const result = respondCancelSchema.safeParse({ agree: "yes" });
     expect(result.success).toBe(false);
   });
 });

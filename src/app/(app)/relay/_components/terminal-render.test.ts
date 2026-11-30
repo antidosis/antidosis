@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi, afterEach } from "vitest";
 
 import {
   sparkline,
@@ -6,8 +6,14 @@ import {
   progressBar,
   contractPipeline,
   getThemeColors,
+  formatTime,
+  truncate,
   THEMES,
 } from "./terminal-render";
+
+function lineFor(result: string, prefix: string): string {
+  return result.split("\n").find((l) => l.trimStart().startsWith(prefix)) ?? "";
+}
 
 describe("sparkline", () => {
   it("returns sparkline for data", () => {
@@ -76,6 +82,94 @@ describe("contractPipeline", () => {
     expect(result).toContain("DONE");
     // Completed contracts don't show the completion section
     expect(result).not.toContain("Completion:");
+  });
+
+  it("attributes signatures correctly when viewer is Party A and only A signed", () => {
+    const result = contractPipeline("active", true, true, false, false, false);
+    expect(lineFor(result, "You:")).toContain("✅ Signed");
+    expect(lineFor(result, "Them:")).toContain("❌ Not signed");
+  });
+
+  it("attributes signatures correctly when viewer is Party A and only B signed", () => {
+    const result = contractPipeline("active", true, false, true, false, false);
+    expect(lineFor(result, "You:")).toContain("❌ Not signed");
+    expect(lineFor(result, "Them:")).toContain("✅ Signed");
+  });
+
+  it("attributes signatures correctly from Party B's perspective (A signed)", () => {
+    const result = contractPipeline("active", false, true, false, false, false);
+    expect(lineFor(result, "You:")).toContain("❌ Not signed");
+    expect(lineFor(result, "Them:")).toContain("✅ Signed");
+  });
+
+  it("attributes signatures correctly from Party B's perspective (B signed)", () => {
+    const result = contractPipeline("active", false, false, true, false, false);
+    expect(lineFor(result, "You:")).toContain("✅ Signed");
+    expect(lineFor(result, "Them:")).toContain("❌ Not signed");
+  });
+
+  it("attributes completion correctly when viewer is Party A", () => {
+    const result = contractPipeline("pending_completion", true, true, true, true, false);
+    const completionLines = result.split("\n").filter((l) => /Marked|Pending/.test(l));
+    expect(completionLines[0]).toContain("You:");
+    expect(completionLines[0]).toContain("✅ Marked");
+    expect(completionLines[1]).toContain("Them:");
+    expect(completionLines[1]).toContain("⏳ Pending");
+  });
+
+  it("attributes completion correctly from Party B's perspective", () => {
+    const result = contractPipeline("pending_completion", false, true, true, true, false);
+    const completionLines = result.split("\n").filter((l) => /Marked|Pending/.test(l));
+    expect(completionLines[0]).toContain("You:");
+    expect(completionLines[0]).toContain("⏳ Pending");
+    expect(completionLines[1]).toContain("Them:");
+    expect(completionLines[1]).toContain("✅ Marked");
+  });
+
+  it("marks a cancelled contract without a position arrow or signature lines", () => {
+    const result = contractPipeline("cancelled", true, true, false, false, false);
+    expect(result).toContain("cancelled");
+    expect(result).not.toContain("You are here");
+    expect(result).not.toContain("Signatures:");
+  });
+});
+
+describe("formatTime", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("shows only the time for messages from today", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 2, 10, 12, 0, 0));
+    const result = formatTime(new Date(2026, 2, 10, 5, 30, 0).toISOString());
+    expect(result).toMatch(/^\d{2}:\d{2}:\d{2}$/);
+  });
+
+  it("includes the date for messages not from today", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 2, 10, 12, 0, 0));
+    const result = formatTime(new Date(2026, 2, 1, 5, 30, 0).toISOString());
+    expect(result).toContain("Mar");
+    expect(result).toContain("01");
+    expect(result).toMatch(/\d{2}:\d{2}:\d{2}/);
+  });
+});
+
+describe("truncate", () => {
+  it("leaves short text alone", () => {
+    expect(truncate("hello", 10)).toBe("hello");
+  });
+
+  it("truncates with an ellipsis", () => {
+    expect(truncate("hello world", 8)).toBe("hello w…");
+  });
+
+  it("does not split a surrogate pair at the cut point", () => {
+    // "ab😀cd" — the emoji occupies UTF-16 units 2 and 3
+    const result = truncate("ab😀cd", 4);
+    expect(result).toBe("ab…");
+    expect(/[\ud800-\udbff](?![\udc00-\udfff])/.test(result)).toBe(false);
   });
 });
 

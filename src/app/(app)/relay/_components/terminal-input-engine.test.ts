@@ -75,17 +75,44 @@ describe("parseStructuredQuery", () => {
 
 describe("buildQueryUrl", () => {
   it("builds basic url", () => {
-    const query = parseStructuredQuery("status:open")!;
-    expect(buildQueryUrl("/api/v1/needs", query)).toBe("/api/v1/needs?status=open");
+    const query = parseStructuredQuery("skill:gardening")!;
+    expect(buildQueryUrl("/api/v1/needs", query)).toBe("/api/v1/needs?skill=gardening");
   });
 
-  it("builds complex url", () => {
-    const query = parseStructuredQuery("skill:gardening status:open recent limit:5")!;
-    expect(buildQueryUrl("/api/v1/needs", query)).toContain("skill=gardening");
-    expect(buildQueryUrl("/api/v1/needs", query)).toContain("status=open");
-    expect(buildQueryUrl("/api/v1/needs", query)).toContain("sortBy=createdAt");
-    expect(buildQueryUrl("/api/v1/needs", query)).toContain("order=desc");
-    expect(buildQueryUrl("/api/v1/needs", query)).toContain("limit=5");
+  it("maps type filter to the API type param", () => {
+    const query = parseStructuredQuery("type:cash")!;
+    expect(buildQueryUrl("/api/v1/needs", query)).toBe("/api/v1/needs?type=cash");
+  });
+
+  it("maps alias filter keys to API params", () => {
+    const query = parseStructuredQuery('tag:handyman loc:"Woy Woy" mode:cash')!;
+    const url = buildQueryUrl("/api/v1/needs", query);
+    expect(url).toContain("skill=handyman");
+    expect(url).toContain("location=Woy+Woy");
+    expect(url).toContain("type=cash");
+  });
+
+  it("builds complex url with only honored params", () => {
+    const query = parseStructuredQuery('skill:gardening type:cash location:"Woy Woy" limit:5')!;
+    const url = buildQueryUrl("/api/v1/needs", query);
+    expect(url).toContain("skill=gardening");
+    expect(url).toContain("type=cash");
+    expect(url).toContain("location=Woy+Woy");
+    expect(url).toContain("limit=5");
+  });
+
+  it("drops params the needs API does not honor", () => {
+    const query = parseStructuredQuery(
+      "status:open mine from:2026-01-01 to:2026-02-01 recent limit:5"
+    )!;
+    expect(buildQueryUrl("/api/v1/needs", query)).toBe("/api/v1/needs?limit=5");
+  });
+
+  it("never emits sort params", () => {
+    const query = parseStructuredQuery("skill:gardening oldest")!;
+    const url = buildQueryUrl("/api/v1/needs", query);
+    expect(url).not.toContain("sortBy");
+    expect(url).not.toContain("order");
   });
 });
 
@@ -117,6 +144,18 @@ describe("getExpectedArgType", () => {
 
   it("returns channels for chat", () => {
     expect(getExpectedArgType("chat", 0)).toBe("channels");
+  });
+
+  it("resolves command aliases to the canonical arg type", () => {
+    expect(getExpectedArgType("pm", 0)).toBe("users");
+    expect(getExpectedArgType("whisper", 0)).toBe("users");
+    expect(getExpectedArgType("viewneed", 0)).toBe("needs");
+    expect(getExpectedArgType("deal", 0)).toBe("contracts");
+  });
+
+  it("is case-insensitive", () => {
+    expect(getExpectedArgType("PM", 0)).toBe("users");
+    expect(getExpectedArgType("ViewNeed", 0)).toBe("needs");
   });
 
   it("returns null for unknown command", () => {

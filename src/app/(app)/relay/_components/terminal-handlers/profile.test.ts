@@ -63,7 +63,6 @@ function makeCtx(overrides: Partial<HandlerContext> = {}): HandlerContext {
         commandProgression: false,
       },
       lastViewed: {},
-      lastReadAt: {},
     },
     setSession: vi.fn(),
     setMessages: vi.fn(),
@@ -121,27 +120,74 @@ describe("profile handlers", () => {
       await handleWhoami(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(expect.stringContaining("❌"), "info");
     });
+
+    it("labels the profile id and auth id separately", async () => {
+      const ctx = makeCtx({
+        myProfile: { id: "prof-9", fullName: "Alice" } as unknown as MyProfile,
+        user: { id: "auth-1" },
+      });
+      await handleWhoami(ctx);
+      const call = vi.mocked(ctx.addSys).mock.calls[0][0] as string;
+      expect(call).toContain("Profile ID:");
+      expect(call).toContain("prof-9");
+      expect(call).toContain("Auth ID:");
+      expect(call).toContain("auth-1");
+    });
   });
 
   describe("handleStats", () => {
+    // Real shapes: contracts/mine and needs/mine return keyed envelopes (or
+    // bare arrays); /api/v1/profiles/me returns the profile with
+    // ratingCount + reviewsReceived (capped at the latest 10).
+    function stubStatsFetch(profile: { ratingCount?: number | null; reviewsReceived?: unknown[] }) {
+      vi.mocked(global.fetch).mockImplementation(async (input) => {
+        const url = String(input);
+        if (url.includes("/api/v1/contracts/mine")) {
+          return {
+            ok: true,
+            json: async () => ({ contracts: [{ status: "active" }, { status: "pending_terms" }] }),
+          } as Response;
+        }
+        if (url.includes("/api/v1/needs/mine")) {
+          return { ok: true, json: async () => ({ needs: [{}, {}] }) } as Response;
+        }
+        if (url.includes("/api/v1/profiles/me")) {
+          return { ok: true, json: async () => profile } as Response;
+        }
+        return { ok: false, json: async () => ({}) } as Response;
+      });
+    }
+
     it("shows stats", async () => {
-      vi.mocked(global.fetch).mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          contracts: [{ status: "active" }, { status: "pending_terms" }],
-          needs: [{}, {}],
-          reviews: [{}, {}],
-        }),
-      } as Response);
+      stubStatsFetch({ ratingCount: 2, reviewsReceived: [{}, {}] });
       const ctx = makeCtx();
       await handleStats(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(expect.stringContaining("Your Stats"), "info");
+      const call = vi.mocked(ctx.addSys).mock.calls[0][0] as string;
+      expect(call).toContain("Reviews received: 2");
+    });
+
+    it("never calls the POST-only /api/v1/reviews endpoint", async () => {
+      stubStatsFetch({ ratingCount: 0, reviewsReceived: [] });
+      const ctx = makeCtx();
+      await handleStats(ctx);
+      const urls = vi.mocked(global.fetch).mock.calls.map((c) => String(c[0]));
+      expect(urls).toContain("/api/v1/profiles/me");
+      expect(urls.some((u) => u.includes("/api/v1/reviews"))).toBe(false);
+    });
+
+    it("uses ratingCount as the total, not the capped reviewsReceived list", async () => {
+      stubStatsFetch({ ratingCount: 12, reviewsReceived: Array.from({ length: 10 }, () => ({})) });
+      const ctx = makeCtx();
+      await handleStats(ctx);
+      const call = vi.mocked(ctx.addSys).mock.calls[0][0] as string;
+      expect(call).toContain("Reviews received: 12");
     });
 
     it("shows zero counts", async () => {
       vi.mocked(global.fetch).mockResolvedValue({
         ok: true,
-        json: async () => ({ contracts: [], needs: [], reviews: [] }),
+        json: async () => ({ contracts: [], needs: [], ratingCount: 0, reviewsReceived: [] }),
       } as Response);
       const ctx = makeCtx();
       await handleStats(ctx);
@@ -171,6 +217,14 @@ describe("profile handlers", () => {
       });
       await handleReputation(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(expect.stringContaining("Reputation"), "info");
+    });
+
+    it("hints at /review with a contract id, not a user id", async () => {
+      const ctx = makeCtx();
+      await handleReputation(ctx);
+      const call = vi.mocked(ctx.addSys).mock.calls[0][0] as string;
+      expect(call).toContain("/review <contractId>");
+      expect(call).not.toContain("/review <user-id>");
     });
 
     it("handles null rating", async () => {

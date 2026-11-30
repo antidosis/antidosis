@@ -229,7 +229,50 @@ describe("POST /api/v1/upload", () => {
 
     expect(res.status).toBe(200);
     expect(body.url).toBe("https://example.com/general/user-1/test.png");
+    expect(body.contentType).toBe("image/png");
     expect(mockUpload).toHaveBeenCalled();
+  });
+
+  it("accepts M4A audio (Safari voice recordings) via ftyp sniffing", async () => {
+    mockGetUser.mockResolvedValue({ data: { user: makeAuthUser() }, error: null });
+    // ISO BMFF: size + "ftyp" + "M4A " major brand
+    const m4a = new Uint8Array([
+      0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x4d, 0x34, 0x41, 0x20, 0x00, 0x00, 0x00,
+      0x00,
+    ]);
+    const file = makeMockFile(m4a, "recording.m4a", "");
+    mockUpload.mockResolvedValue({ data: { path: "general/user-1/rec.m4a" }, error: null });
+    mockGetPublicUrl.mockReturnValue({
+      data: { publicUrl: "https://example.com/general/user-1/rec.m4a" },
+    });
+
+    const res = await POST(makeFormRequest(file));
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.contentType).toBe("audio/mp4");
+    expect(mockUpload).toHaveBeenCalledWith(
+      expect.stringMatching(/\.m4a$/),
+      expect.anything(),
+      expect.objectContaining({ contentType: "audio/mp4" })
+    );
+  });
+
+  it("rejects HEIC images with a clear message", async () => {
+    mockGetUser.mockResolvedValue({ data: { user: makeAuthUser() }, error: null });
+    // ISO BMFF with a "heic" major brand
+    const heic = new Uint8Array([
+      0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x68, 0x65, 0x69, 0x63, 0x00, 0x00, 0x00,
+      0x00,
+    ]);
+    const file = makeMockFile(heic, "photo.heic", "image/heic");
+
+    const res = await POST(makeFormRequest(file));
+    const body = await res.json();
+
+    expect(res.status).toBe(400);
+    expect(body.error).toContain("HEIC images are not supported");
+    expect(mockUpload).not.toHaveBeenCalled();
   });
 
   it("uploads identity documents to the private bucket", async () => {

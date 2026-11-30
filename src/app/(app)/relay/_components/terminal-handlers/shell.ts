@@ -1,5 +1,6 @@
 "use client";
 
+import { resolveCommand } from "../terminal-commands";
 import { handleNeeds, handleContracts } from "./marketplace";
 import type { HandlerContext, HandlerResult } from "./types";
 
@@ -9,15 +10,18 @@ export async function handleLs(ctx: HandlerContext): Promise<HandlerResult> {
     "/": ["home/", "community/", "discovery/"],
     "/home": ["needs/", "contracts/", "contacts/", "credentials/", "lab/"],
     "/home/needs": ["active/", "archived/"],
-    "/home/contracts": ["pending/", "active/", "completed/", "cancelled/"],
+    "/home/contracts": ["active/", "completed/", "cancelled/"],
     "/community": ["channels/", "messages/"],
     "/discovery": ["pros/", "nearby/"],
   };
   const items = tree[path] || tree[path.replace(/\/$/, "")] || tree[`${path}/`] || [];
   if (!items.length) {
     if (path.includes("needs/active")) return handleNeeds({ ...ctx, args: ["mine"] });
-    if (path.includes("contracts/pending")) return handleContracts({ ...ctx, args: ["pending"] });
     if (path.includes("contracts/active")) return handleContracts({ ...ctx, args: ["active"] });
+    if (path.includes("contracts/completed"))
+      return handleContracts({ ...ctx, args: ["completed"] });
+    if (path.includes("contracts/cancelled"))
+      return handleContracts({ ...ctx, args: ["cancelled"] });
     ctx.addSys(`📁 ${path}\n  (empty)\n\n💡 /cd <path> to navigate`, "info");
     return { handled: true };
   }
@@ -100,9 +104,9 @@ export async function handleEnv(ctx: HandlerContext): Promise<HandlerResult> {
 }
 
 export async function handleAlias(ctx: HandlerContext): Promise<HandlerResult> {
-  const name = ctx.args[0];
+  const rawName = ctx.args[0];
   const command = ctx.args.slice(1).join(" ").trim().replace(/^"|"$/g, "");
-  if (!name || !command) {
+  if (!rawName || !command) {
     const aliases = Object.entries(ctx.session.aliases);
     if (!aliases.length) {
       ctx.addSys("No aliases set.", "info");
@@ -111,13 +115,22 @@ export async function handleAlias(ctx: HandlerContext): Promise<HandlerResult> {
     ctx.addSys(`Aliases:\n${aliases.map(([k, v]) => `  /${k} → ${v}`).join("\n")}`, "info");
     return { handled: true };
   }
+  // Names are stored lowercase so lookups (which normalize to lowercase) hit.
+  const name = rawName.toLowerCase();
+  if (resolveCommand(name)) {
+    ctx.addSys(
+      `❌ "/${name}" is a built-in command — aliases can't shadow it. Pick another name.`,
+      "error"
+    );
+    return { handled: true };
+  }
   ctx.setSession({ ...ctx.session, aliases: { ...ctx.session.aliases, [name]: command } });
   ctx.addSys(`✅ Alias: /${name} → ${command}`, "success");
   return { handled: true };
 }
 
 export async function handleUnalias(ctx: HandlerContext): Promise<HandlerResult> {
-  const name = ctx.args[0];
+  const name = ctx.args[0]?.toLowerCase();
   if (!name) {
     ctx.addSys("Usage: /unalias <name>", "error");
     return { handled: true };
@@ -130,9 +143,9 @@ export async function handleUnalias(ctx: HandlerContext): Promise<HandlerResult>
 }
 
 export async function handleMacro(ctx: HandlerContext): Promise<HandlerResult> {
-  const name = ctx.args[0];
+  const rawName = ctx.args[0];
   const commands = ctx.args.slice(1).join(" ").trim().replace(/^"|"$/g, "");
-  if (!name || !commands) {
+  if (!rawName || !commands) {
     const macros = Object.entries(ctx.session.macros);
     if (!macros.length) {
       ctx.addSys("No macros set.", "info");
@@ -141,6 +154,14 @@ export async function handleMacro(ctx: HandlerContext): Promise<HandlerResult> {
     ctx.addSys(
       `Macros:\n${macros.map(([k, v]) => `  /${k} → ${(v as string[]).join("; ")}`).join("\n")}`,
       "info"
+    );
+    return { handled: true };
+  }
+  const name = rawName.toLowerCase();
+  if (resolveCommand(name)) {
+    ctx.addSys(
+      `❌ "/${name}" is a built-in command — macros can't shadow it. Pick another name.`,
+      "error"
     );
     return { handled: true };
   }

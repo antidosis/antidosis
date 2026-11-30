@@ -88,8 +88,10 @@ export interface OnlineUser {
 }
 
 export interface PendingChoice {
-  type: "dm" | "profile";
+  type: "dm";
   options: { id: string; fullName: string | null; locationName: string | null }[];
+  /** Room the choice list was raised in (see roomKeyOf) — it only intercepts input there. */
+  room?: string;
 }
 
 export interface ReplyTarget {

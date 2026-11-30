@@ -2,12 +2,16 @@
  * Terminal Wizard Engine
  * ======================
  * Multi-step interactive flows that persist across reloads.
- * All wizards mirror web form field order and validation exactly.
+ * Validation tracks the API schemas (src/lib/schemas) the wizards submit to —
+ * e.g. the needs wizard enforces createNeedSchema's limits and stores suburbs
+ * in the `formatted` snake_case form the API accepts — but the flow itself is
+ * terminal-native (quick/detailed modes, /edit jumps), not a copy of the web
+ * forms.
  */
 
 import type { ApiNeed } from "@/lib/api-types";
 import { EXCHANGE_MODES, INCOMPATIBLE_EXCHANGE_MODES, getExchangeMode } from "@/lib/categories";
-import { CENTRAL_COAST_SUBURBS } from "@/lib/data/central-coast-suburbs";
+import { CENTRAL_COAST_SUBURBS, displayLocation } from "@/lib/data/central-coast-suburbs";
 
 import type { CallOutDraft } from "./terminal-agent";
 import type { WizardChoice, WizardData, WizardState, WizardValue } from "./terminal-session";
@@ -43,7 +47,9 @@ function minMaxValidator(min: number, max: number) {
 function numberValidator(min?: number, max?: number) {
   return (value: string) => {
     if (!value.trim()) return null; // optional numbers handled by optional flag
-    const num = parseFloat(value);
+    // Strict: Number() rejects trailing garbage ("80abc") that parseFloat
+    // would silently accept and the API would then 400 on.
+    const num = Number(value.trim());
     if (isNaN(num)) return "Please enter a valid number.";
     if (min !== undefined && num < min) return `Minimum value is ${min}.`;
     if (max !== undefined && num > max) return `Maximum value is ${max}.`;
@@ -56,7 +62,7 @@ function choiceValidator(choices: string[]) {
     const v = value.trim();
     const num = parseInt(v, 10);
     if (!isNaN(num) && num >= 1 && num <= choices.length) return null;
-    if (choices.includes(v)) return null;
+    if (choices.some((c) => c.toLowerCase() === v.toLowerCase())) return null;
     return `Please choose one of: ${choices.join(", ")}`;
   };
 }
@@ -90,7 +96,18 @@ function urlValidator() {
 }
 
 // ─── Post Need Wizard ────────────────────────────────────────
-// Mirrors /needs/new web form EXACTLY
+// Field constraints mirror createNeedSchema (src/lib/schemas/needs.ts);
+// the step flow itself is terminal-native (quick/detailed, /edit jumps).
+
+/** Exact-match a typed suburb (name or formatted form) against the pilot list. */
+function findSuburbMatch(value: string) {
+  const v = value.trim().toLowerCase();
+  return CENTRAL_COAST_SUBURBS.find(
+    (s) => s.name.toLowerCase() === v || s.formatted.toLowerCase() === v
+  );
+}
+
+const SUBURB_ERROR = "Not a valid Central Coast suburb. Try: Woy Woy, Terrigal, Gosford...";
 
 const OFFER_TYPE_CHOICES = [
   { value: "service", label: "A service (I'll do something for you)" },
@@ -170,6 +187,7 @@ const POST_WIZARD_STEPS: WizardStep[] = [
     type: "text",
     prompt: "How long do you think this will take?",
     placeholder: "e.g. 2 hours, 1 weekend (optional — press Enter to skip)",
+    validate: minMaxValidator(0, 100),
     optional: true,
   },
   {
@@ -178,6 +196,8 @@ const POST_WIZARD_STEPS: WizardStep[] = [
     prompt:
       "Got a photo of what you need? Click the 📎 paperclip below to attach up to 5 images, then press Enter.",
     validate: urlValidator(),
+    // The API expects an array — a typed URL becomes a one-item list.
+    transform: (value) => [value.trim()],
     optional: true,
   },
   {
@@ -187,7 +207,7 @@ const POST_WIZARD_STEPS: WizardStep[] = [
     choices: OFFER_TYPE_CHOICES,
     validate: choiceValidator(["1", "2", "3", "service", "item", "money"]),
     transform: (value) => {
-      const v = value.trim();
+      const v = value.trim().toLowerCase();
       const num = parseInt(v, 10);
       if (!isNaN(num) && num >= 1 && num <= OFFER_TYPE_CHOICES.length) {
         return OFFER_TYPE_CHOICES[num - 1].value;
@@ -206,11 +226,11 @@ const POST_WIZARD_STEPS: WizardStep[] = [
       const valid = choices.map((c) => c.value);
       const num = parseInt(value, 10);
       if (!isNaN(num) && num >= 1 && num <= choices.length) return null;
-      if ((valid as string[]).includes(value.trim())) return null;
+      if (valid.some((c) => c.toLowerCase() === value.trim().toLowerCase())) return null;
       return "Please choose a valid category number or value.";
     },
     transform: (value, data) => {
-      const v = value.trim();
+      const v = value.trim().toLowerCase();
       const choices = getNeedCategoryChoices(str(data.offerType) || undefined);
       const num = parseInt(v, 10);
       if (!isNaN(num) && num >= 1 && num <= choices.length) {
@@ -241,6 +261,8 @@ const POST_WIZARD_STEPS: WizardStep[] = [
     prompt:
       "Got a photo of what you're offering? Click the 📎 paperclip below to attach up to 5 images, then press Enter.",
     validate: urlValidator(),
+    // The API expects an array — a typed URL becomes a one-item list.
+    transform: (value) => [value.trim()],
     optional: true,
   },
   {
@@ -280,13 +302,10 @@ const POST_WIZARD_STEPS: WizardStep[] = [
     type: "text",
     prompt: "Where are you based? Central Coast NSW suburbs only during the pilot.",
     placeholder: "e.g. Woy Woy, Terrigal, Gosford",
-    validate: (value) => {
-      const v = value.trim().toLowerCase();
-      const match = CENTRAL_COAST_SUBURBS.find(
-        (s) => s.name.toLowerCase() === v || s.formatted.toLowerCase() === v
-      );
-      return match ? null : "Not a valid Central Coast suburb. Try: Woy Woy, Terrigal, Gosford...";
-    },
+    validate: (value) => (findSuburbMatch(value) ? null : SUBURB_ERROR),
+    // Store the formatted snake_case form (woy_woy_2256) — the API rejects
+    // anything else, same as LocationAutocomplete's onChange.
+    transform: (value) => findSuburbMatch(value)?.formatted ?? value.trim(),
   },
   {
     field: "_review",
@@ -294,6 +313,20 @@ const POST_WIZARD_STEPS: WizardStep[] = [
     prompt: "",
   },
 ];
+
+// Rideshare posts must name a destination (createNeedSchema superRefine).
+// getSteps splices this in only when needCategory === "rideshare".
+const DESTINATION_STEP: WizardStep = {
+  field: "destinationName",
+  type: "text",
+  prompt: "Where is the ride to? Destination suburb, Central Coast NSW only during the pilot.",
+  placeholder: "e.g. Gosford, Terrigal, Woy Woy",
+  validate: (value) => {
+    if (value.trim().length > 120) return "Destination must be under 120 characters.";
+    return findSuburbMatch(value) ? null : SUBURB_ERROR;
+  },
+  transform: (value) => findSuburbMatch(value)?.formatted ?? value.trim(),
+};
 
 // ─── Review Wizard ───────────────────────────────────────────
 
@@ -362,6 +395,7 @@ const CREDENTIAL_WIZARD_STEPS: WizardStep[] = [
     prompt: "Credential type:",
     choices: CREDENTIAL_TYPE_CHOICES,
     validate: choiceValidator(CREDENTIAL_TYPE_CHOICES.map((c) => c.value)),
+    transform: numberedChoiceTransform(CREDENTIAL_TYPE_CHOICES),
   },
   {
     field: "title",
@@ -474,6 +508,11 @@ const TUTORIAL_STEPS: { prompt: string; check?: string; hint?: string }[] = [
 
 // ─── Wizard Engine ───────────────────────────────────────────
 
+/** Friendly /edit names for fields whose step id isn't what users call them. */
+const EDIT_FIELD_ALIASES: Record<string, string> = {
+  category: "needCategory",
+};
+
 export function createWizard(type: WizardState["type"], initData?: WizardData): WizardState {
   return {
     type,
@@ -487,6 +526,9 @@ export function createWizard(type: WizardState["type"], initData?: WizardData): 
  * Build a post wizard from a parsed call-out. A complete draft lands on the
  * review step (one /yes from the board); an incomplete one starts at the
  * first missing required field so the wizard asks only for what's missing.
+ * Pre-filled values must pass the same validators as typed answers — anything
+ * the API would reject is treated as missing — and passing values run through
+ * the step transform so they store in API shape (e.g. formatted suburbs).
  */
 export function createCallOutWizard(draft: CallOutDraft): {
   wizard: WizardState;
@@ -502,8 +544,19 @@ export function createCallOutWizard(draft: CallOutDraft): {
     locationName: draft.locationName,
     needCategory: draft.needCategory,
   };
+  for (const step of POST_WIZARD_STEPS) {
+    const value = data[step.field];
+    if (typeof value !== "string" || !value) continue;
+    if (step.validate && step.validate(value, data)) {
+      data[step.field] = undefined;
+      continue;
+    }
+    if (step.transform) data[step.field] = step.transform(value, data);
+  }
   const steps = getSteps("post", data);
   const requiredFields = ["title", "description", "offerType", "offerDescription", "locationName"];
+  // The API rejects a rideshare post with no destination.
+  if (str(data.needCategory) === "rideshare") requiredFields.push("destinationName");
   const firstMissing = steps.findIndex((s) => requiredFields.includes(s.field) && !data[s.field]);
   const reviewIdx = steps.findIndex((s) => s.type === "review");
   const stepIdx = firstMissing === -1 ? reviewIdx : firstMissing;
@@ -577,14 +630,41 @@ const QUICK_POST_FIELDS = [
   "_review",
 ];
 
+function insertBeforeReview(steps: WizardStep[], step: WizardStep): WizardStep[] {
+  const reviewIdx = steps.findIndex((s) => s.type === "review");
+  const at = reviewIdx === -1 ? steps.length : reviewIdx;
+  return [...steps.slice(0, at), step, ...steps.slice(at)];
+}
+
+/** Rideshare posts gain a destination step, in quick and detailed modes alike. */
+function withDestinationStep(steps: WizardStep[], data: WizardData): WizardStep[] {
+  if (str(data.needCategory) !== "rideshare") return steps;
+  if (steps.some((s) => s.field === "destinationName")) return steps;
+  // Right after the category pick when it's in the flow, so answering
+  // "rideshare" leads straight into the destination question.
+  const catIdx = steps.findIndex((s) => s.field === "needCategory");
+  if (catIdx !== -1) {
+    return [...steps.slice(0, catIdx + 1), DESTINATION_STEP, ...steps.slice(catIdx + 1)];
+  }
+  return insertBeforeReview(steps, DESTINATION_STEP);
+}
+
 export function getSteps(type: WizardState["type"], data: WizardData): WizardStep[] {
   switch (type) {
     case "post": {
       // Quick post asks only the essentials; detailed asks for every option.
-      if (str(data.postMode) === "quick") {
-        return POST_WIZARD_STEPS.filter((s) => QUICK_POST_FIELDS.includes(s.field));
+      let steps =
+        str(data.postMode) === "quick"
+          ? POST_WIZARD_STEPS.filter((s) => QUICK_POST_FIELDS.includes(s.field))
+          : POST_WIZARD_STEPS;
+      // A review-step /edit can target a field the current mode hides (e.g.
+      // category on a quick post) — splice it in ahead of the review.
+      const editField = str(data._editField);
+      if (editField && !steps.some((s) => s.field === editField)) {
+        const hidden = POST_WIZARD_STEPS.find((s) => s.field === editField && s.type !== "review");
+        if (hidden) steps = insertBeforeReview(steps, hidden);
       }
-      return POST_WIZARD_STEPS;
+      return withDestinationStep(steps, data);
     }
     case "review":
       return REVIEW_WIZARD_STEPS;
@@ -593,8 +673,11 @@ export function getSteps(type: WizardState["type"], data: WizardData): WizardSte
     case "edit_need":
       // Edit wizard uses same steps as post but skips attachments and the
       // fields that are fixed at creation (post mode, posted-as identity).
-      return POST_WIZARD_STEPS.filter(
-        (s) => !["postMode", "postedAs", "images", "offerImages"].includes(s.field)
+      return withDestinationStep(
+        POST_WIZARD_STEPS.filter(
+          (s) => !["postMode", "postedAs", "images", "offerImages"].includes(s.field)
+        ),
+        data
       );
     default:
       return [];
@@ -646,7 +729,10 @@ export function advanceWizard(
       }
     }
     const nextStep = state.step + 1;
-    const done = nextStep >= TUTORIAL_STEPS.length;
+    // The last entry is the completion message, not a question — when the
+    // final checked step passes, finish immediately instead of waiting on a
+    // phantom extra Enter.
+    const done = nextStep >= TUTORIAL_STEPS.length || !TUTORIAL_STEPS[nextStep]?.check;
     return {
       state: { ...state, step: nextStep, prompt: getPrompt("tutorial", nextStep, state.data) },
       done,
@@ -672,19 +758,32 @@ export function advanceWizard(
     // /edit <number> or /edit <fieldname>
     const editMatch = text.match(/^\/edit\s+(\d+|\w+)$/i);
     if (editMatch) {
-      const target = editMatch[1];
+      let target = editMatch[1];
       let targetStep = -1;
+      let newData = state.data;
       if (/^\d+$/.test(target)) {
         targetStep = parseInt(target, 10) - 1;
       } else {
+        target = EDIT_FIELD_ALIASES[target.toLowerCase()] ?? target;
         targetStep = steps.findIndex((s) => s.field === target);
+        if (
+          targetStep === -1 &&
+          state.type === "post" &&
+          POST_WIZARD_STEPS.some((s) => s.field === target && s.type !== "review")
+        ) {
+          // The field is hidden by the current post mode (e.g. category on a
+          // quick post) — splice it into the flow so the edit lands somewhere.
+          newData = { ...state.data, _editField: target };
+          targetStep = getSteps("post", newData).findIndex((s) => s.field === target);
+        }
       }
-      if (targetStep >= 0 && targetStep < steps.length) {
+      if (targetStep >= 0 && targetStep < getSteps(state.type, newData).length) {
         return {
           state: {
             ...state,
             step: targetStep,
-            prompt: getPrompt(state.type, targetStep, state.data),
+            data: newData,
+            prompt: getPrompt(state.type, targetStep, newData),
           },
           done: false,
           cancelled: false,
@@ -785,6 +884,11 @@ export function advanceWizard(
   const rawValue = text.trim();
   const value = effectiveStep.transform ? effectiveStep.transform(rawValue, state.data) : rawValue;
   const newData = { ...state.data, [effectiveStep.field]: value };
+  // The destination only applies to rideshare — switching the category away
+  // drops it so a stale value never reaches the API.
+  if (effectiveStep.field === "needCategory" && value !== "rideshare") {
+    delete newData.destinationName;
+  }
 
   const nextStep = state.step + 1;
   return {
@@ -830,6 +934,7 @@ const POST_FIELD_LABELS: Record<string, string> = {
   requiresContract: "Contract",
   postedAs: "Post As",
   locationName: "Location",
+  destinationName: "Destination",
 };
 
 function formatPostField(field: string, data: WizardData): string {
@@ -843,6 +948,12 @@ function formatPostField(field: string, data: WizardData): string {
     }
     case "needCategory":
       return getExchangeMode(str(data.needCategory) || null)?.label || "—";
+    case "locationName":
+    case "destinationName": {
+      // Stored formatted (woy_woy_2256) — render the human suburb + postcode.
+      const v = str(data[field]);
+      return v ? truncate(displayLocation(v), 40) : "—";
+    }
     case "offerValue":
       return str(data.offerValue) ? `$${str(data.offerValue)}` : "—";
     case "requiredSkills": {
@@ -872,7 +983,7 @@ function buildPostReview(data: WizardData): string {
     const mode = getExchangeMode(str(data.needCategory) || null);
     if (mode) {
       lines.push(
-        `  │  ·  ${"Exchange".padEnd(12)} ${mode.label} (inferred — /edit in detailed mode to change)`
+        `  │  ·  ${"Exchange".padEnd(12)} ${mode.label} (inferred — /edit category to change)`
       );
     }
   }
@@ -936,6 +1047,7 @@ export function createEditNeedWizard(
   need: ApiNeed & {
     offerValue?: string | null;
     timeRange?: string | null;
+    destinationName?: string | null;
     requiredSkills?: ({ name: string } | string)[];
     requiresContract?: boolean;
   }
@@ -949,6 +1061,7 @@ export function createEditNeedWizard(
     offerDescription: need.offerDescription ?? "",
     offerValue: need.offerValue ?? "",
     locationName: need.locationName ?? "",
+    destinationName: need.destinationName ?? "",
     deadline: need.deadline ? need.deadline.split("T")[0] : "",
     timeRange: need.timeRange || "",
     requiredSkills: need.requiredSkills?.map((s) => (typeof s === "string" ? s : s.name)) ?? [],

@@ -60,7 +60,6 @@ function makeCtx(overrides: Partial<HandlerContext> = {}): HandlerContext {
         commandProgression: false,
       },
       lastViewed: {},
-      lastReadAt: {},
     },
     setSession: vi.fn(),
     setMessages: vi.fn(),
@@ -106,6 +105,33 @@ describe("system handlers", () => {
       const ctx = makeCtx({ isAdmin: true });
       await handleCommands(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(expect.stringContaining("admin"), "info");
+    });
+
+    it("shows full list for 'advanced'", async () => {
+      const ctx = makeCtx({ args: ["advanced"] });
+      await handleCommands(ctx);
+      expect(ctx.addSys).toHaveBeenCalledWith(
+        expect.stringContaining("Available Commands"),
+        "info"
+      );
+    });
+
+    it("filters to a category", async () => {
+      const ctx = makeCtx({ args: ["contracts"] });
+      await handleCommands(ctx);
+      expect(ctx.addSys).toHaveBeenCalledWith(
+        expect.stringContaining("Contracts Commands"),
+        "info"
+      );
+    });
+
+    it("rejects an unknown category", async () => {
+      const ctx = makeCtx({ args: ["notacategory"] });
+      await handleCommands(ctx);
+      expect(ctx.addSys).toHaveBeenCalledWith(
+        expect.stringContaining('Unknown category "notacategory"'),
+        "error"
+      );
     });
   });
 
@@ -180,15 +206,63 @@ describe("system handlers", () => {
       expect(call).toContain("/cmd10");
       expect(call).not.toContain("/cmd0");
     });
+
+    it("honors the [n] argument", async () => {
+      const history = Array.from({ length: 10 }, (_, i) => `/cmd${i}`);
+      const ctx = makeCtx({ args: ["3"], cmdHistory: history });
+      await handleHistory(ctx);
+      const call = vi.mocked(ctx.addSys).mock.calls[0][0] as string;
+      expect(call).toContain("last 3");
+      expect(call).toContain("/cmd9");
+      expect(call).toContain("/cmd7");
+      expect(call).not.toContain("/cmd6");
+    });
+
+    it("rejects an invalid count", async () => {
+      const ctx = makeCtx({ args: ["abc"], cmdHistory: ["/help"] });
+      await handleHistory(ctx);
+      expect(ctx.addSys).toHaveBeenCalledWith(expect.stringContaining("Usage: /history"), "error");
+    });
   });
 
   describe("handleReplay", () => {
-    it("shows replay message", async () => {
-      const ctx = makeCtx();
+    it("requires a number", async () => {
+      const ctx = makeCtx({ cmdHistory: ["/help"] });
+      await handleReplay(ctx);
+      expect(ctx.addSys).toHaveBeenCalledWith(expect.stringContaining("Usage: /replay"), "error");
+    });
+
+    it("errors when the entry does not exist", async () => {
+      const ctx = makeCtx({ args: ["5"], cmdHistory: ["/help", "/replay 5"] });
       await handleReplay(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(
-        expect.stringContaining("History is for reference"),
-        "info"
+        expect.stringContaining("No history entry #5"),
+        "error"
+      );
+    });
+
+    it("re-dispatches the numbered history entry", async () => {
+      // Window matches /history numbering: entry 1 is "/whoami".
+      const ctx = makeCtx({
+        args: ["1"],
+        cmdHistory: ["/whoami", "/replay 1"],
+        myProfile: { id: "p1", fullName: "Test" } as unknown as MyProfile,
+      });
+      const result = await handleReplay(ctx);
+      expect(result.handled).toBe(true);
+      expect(ctx.addSys).toHaveBeenCalledWith(
+        expect.stringContaining("Replaying: /whoami"),
+        "command"
+      );
+      expect(ctx.addSys).toHaveBeenCalledWith(expect.stringContaining("👤"), "info");
+    });
+
+    it("refuses to replay a replay entry", async () => {
+      const ctx = makeCtx({ args: ["1"], cmdHistory: ["/replay 2", "/replay 1"] });
+      await handleReplay(ctx);
+      expect(ctx.addSys).toHaveBeenCalledWith(
+        expect.stringContaining("Can't replay a /replay"),
+        "error"
       );
     });
   });
@@ -246,10 +320,10 @@ describe("system handlers", () => {
   });
 
   describe("handleExit", () => {
-    it("navigates home", async () => {
+    it("navigates to the dashboard", async () => {
       const ctx = makeCtx();
       await handleExit(ctx);
-      expect(ctx.router.push).toHaveBeenCalledWith("/");
+      expect(ctx.router.push).toHaveBeenCalledWith("/dashboard");
       expect(ctx.addSys).toHaveBeenCalledWith("Goodbye!", "success");
     });
   });

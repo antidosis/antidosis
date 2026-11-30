@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { COMMANDS } from "./terminal-commands";
+import { COMMANDS, generateHelpText, resolveCommand } from "./terminal-commands";
 
 describe("COMMANDS", () => {
   it("has unique command names", () => {
@@ -9,7 +9,7 @@ describe("COMMANDS", () => {
     expect(unique.size).toBe(names.length);
   });
 
-  it("documents alias duplicates if any", () => {
+  it("has no duplicate aliases across commands", () => {
     const aliasMap = new Map<string, string[]>();
     for (const cmd of COMMANDS) {
       for (const alias of cmd.aliases) {
@@ -19,11 +19,31 @@ describe("COMMANDS", () => {
       }
     }
     const duplicates = Array.from(aliasMap.entries()).filter(([, cmds]) => cmds.length > 1);
-    if (duplicates.length > 0) {
-      console.warn("Duplicate aliases found:", duplicates);
+    expect(duplicates).toEqual([]);
+  });
+
+  it("no alias shadows another command's name", () => {
+    const names = new Set(COMMANDS.map((c) => c.name.toLowerCase()));
+    for (const cmd of COMMANDS) {
+      for (const alias of cmd.aliases) {
+        expect(
+          names.has(alias.toLowerCase()),
+          `alias "${alias}" of /${cmd.name} shadows a command name`
+        ).toBe(false);
+      }
     }
-    // Intentionally lenient: aliases may overlap by design (e.g. "msg" for dm and message)
-    expect(duplicates.length).toBeLessThanOrEqual(10);
+  });
+
+  it("every usage string's primary form resolves through resolveCommand", () => {
+    for (const cmd of COMMANDS) {
+      const primary = cmd.usage.split(" or ")[0].trim();
+      expect(primary.startsWith("/"), `usage for /${cmd.name} must start with /`).toBe(true);
+      const token = primary.slice(1).split(" ")[0].toLowerCase();
+      const resolved = resolveCommand(token);
+      expect(resolved?.name, `primary form "${primary}" of /${cmd.name} must resolve`).toBe(
+        cmd.name
+      );
+    }
   });
 
   it("every command has required fields", () => {
@@ -75,5 +95,24 @@ describe("COMMANDS", () => {
     for (const cmd of COMMANDS) {
       expect(validCategories.has(cmd.category)).toBe(true);
     }
+  });
+});
+
+describe("generateHelpText", () => {
+  it("advanced help includes the chat category with /dm and /me", () => {
+    const text = generateHelpText(false, "tester", true);
+    expect(text).toContain("Chat:");
+    expect(text).toContain("/dm");
+    expect(text).toContain("/me");
+  });
+
+  it("tells non-admins that admin help is moderator-only", () => {
+    const text = generateHelpText(false, "tester", false, "admin");
+    expect(text).toContain("moderators");
+  });
+
+  it("shows admins the admin command section", () => {
+    const text = generateHelpText(true, "tester", false, "admin");
+    expect(text).toContain("/admin-stats");
   });
 });

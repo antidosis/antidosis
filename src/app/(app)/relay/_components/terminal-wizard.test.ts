@@ -16,21 +16,40 @@ vi.mock("@/lib/categories", () => ({
     { value: "service", label: "Service" },
     { value: "item", label: "Item" },
     { value: "money", label: "Money" },
+    { value: "rideshare", label: "Rideshare / Lifts" },
   ],
   INCOMPATIBLE_EXCHANGE_MODES: {} as Record<string, string[]>,
   getExchangeMode: ((v: string) =>
-    ({ service: { label: "Service" }, item: { label: "Item" }, money: { label: "Money" } })[
-      v as "service" | "item" | "money"
-    ]) as unknown as (value: string | null | undefined) => { value: string; label: string } | null,
+    (
+      ({
+        service: { label: "Service" },
+        item: { label: "Item" },
+        money: { label: "Money" },
+        rideshare: { label: "Rideshare / Lifts" },
+      }) as Record<string, { label: string }>
+    )[v]) as unknown as (
+    value: string | null | undefined
+  ) => { value: string; label: string } | null,
 }));
 
-vi.mock("@/lib/data/central-coast-suburbs", () => ({
-  CENTRAL_COAST_SUBURBS: [
-    { name: "Woy Woy", formatted: "Woy Woy, NSW 2256" },
-    { name: "Terrigal", formatted: "Terrigal, NSW 2260" },
-    { name: "Gosford", formatted: "Gosford, NSW 2250" },
-  ],
-}));
+// Mirrors the real CENTRAL_COAST_SUBURBS shape: formatted is snake_case with
+// the postcode appended — that is the only location form the API accepts.
+vi.mock("@/lib/data/central-coast-suburbs", () => {
+  const suburbs = [
+    { name: "Woy Woy", postcode: "2256", formatted: "woy_woy_2256" },
+    { name: "Terrigal", postcode: "2260", formatted: "terrigal_2260" },
+    { name: "Gosford", postcode: "2250", formatted: "gosford_2250" },
+  ];
+  return {
+    CENTRAL_COAST_SUBURBS: suburbs,
+    displayLocation: (value: string) => {
+      const suburb = suburbs.find((s) => s.formatted === value);
+      if (suburb) return `${suburb.name.toUpperCase()}, NSW, ${suburb.postcode}`;
+      const cleaned = value.replace(/_/g, " ").trim();
+      return cleaned ? cleaned.toUpperCase() : "";
+    },
+  };
+});
 
 describe("terminal-wizard", () => {
   describe("createWizard", () => {
@@ -155,6 +174,34 @@ describe("terminal-wizard", () => {
       }
     });
 
+    it("appends a destination step for a quick rideshare post", () => {
+      const fields = getSteps("post", { postMode: "quick", needCategory: "rideshare" }).map(
+        (s) => s.field
+      );
+      expect(fields).toEqual([
+        "postMode",
+        "title",
+        "description",
+        "offerType",
+        "offerDescription",
+        "locationName",
+        "destinationName",
+        "_review",
+      ]);
+    });
+
+    it("inserts the destination step right after the category in a detailed post", () => {
+      const fields = getSteps("post", { postMode: "detailed", needCategory: "rideshare" }).map(
+        (s) => s.field
+      );
+      expect(fields[fields.indexOf("needCategory") + 1]).toBe("destinationName");
+    });
+
+    it("includes the destination step when editing a rideshare need", () => {
+      const fields = getSteps("edit_need", { needCategory: "rideshare" }).map((s) => s.field);
+      expect(fields).toContain("destinationName");
+    });
+
     it("returns review steps", () => {
       const steps = getSteps("review", {});
       expect(steps.length).toBeGreaterThan(0);
@@ -216,6 +263,27 @@ describe("terminal-wizard", () => {
       return wizard;
     }
 
+    // Detailed rideshare walkthrough — the destination step appears right
+    // after the category pick, shifting every later step by one.
+    const RIDESHARE_POST_INPUTS = [
+      "detailed", // postMode
+      "Lift to Sydney", // title
+      "Need a lift south on Tuesday", // description
+      "", // deadline (optional)
+      "", // timeRange (optional)
+      "", // images (optional)
+      "service", // offerType
+      "rideshare", // needCategory
+      "Gosford", // destinationName
+      "$20 fuel money", // offerDescription
+      "", // offerValue (optional)
+      "", // offerImages (optional)
+      "", // requiredSkills (optional)
+      "no", // requiresContract
+      "1", // postedAs -> personal
+      "Woy Woy", // locationName
+    ];
+
     it("cancels on /cancel", () => {
       const wizard = createWizard("post");
       const result = advanceWizard(wizard, "/cancel");
@@ -276,7 +344,7 @@ describe("terminal-wizard", () => {
       expect(wizard.step).toBe(6);
       expect(wizard.prompt).toContain("Ready to Post?");
       expect(wizard.data.postMode).toBe("quick");
-      expect(wizard.data.locationName).toBe("Gosford");
+      expect(wizard.data.locationName).toBe("gosford_2250");
       // Untouched detailed-only fields stay unset so the API defaults apply.
       expect(wizard.data.requiresContract).toBeUndefined();
       expect(wizard.data.needCategory).toBeUndefined();
@@ -390,7 +458,185 @@ describe("terminal-wizard", () => {
     it("accepts valid location", () => {
       const wizard = walkPost(DETAILED_POST_INPUTS);
       expect(wizard.step).toBe(15); // Review step
-      expect(wizard.data.locationName).toBe("Woy Woy");
+      expect(wizard.data.locationName).toBe("woy_woy_2256");
+    });
+
+    it("stores a typed suburb name in formatted snake_case form", () => {
+      const wizard = walkPost(["quick", "Fix roof", "It's leaking", "service", "$50", "Woy Woy"]);
+      expect(wizard.data.locationName).toBe("woy_woy_2256");
+    });
+
+    it("accepts an already-formatted suburb value", () => {
+      const wizard = walkPost([
+        "quick",
+        "Fix roof",
+        "It's leaking",
+        "service",
+        "$50",
+        "woy_woy_2256",
+      ]);
+      expect(wizard.data.locationName).toBe("woy_woy_2256");
+    });
+
+    it("asks for the destination straight after picking rideshare", () => {
+      let wizard = createWizard("post");
+      const inputs = [
+        "detailed",
+        "Lift to Sydney",
+        "Need a lift south on Tuesday",
+        "",
+        "",
+        "",
+        "service",
+        "rideshare",
+      ];
+      for (const input of inputs) {
+        wizard = advanceWizard(wizard, input).state;
+      }
+      expect(wizard.prompt).toContain("Where is the ride to?");
+      const invalid = advanceWizard(wizard, "NotAPlace");
+      expect(invalid.state.step).toBe(wizard.step);
+      expect(invalid.state.prompt).toContain("Not a valid Central Coast suburb");
+    });
+
+    it("completes a detailed rideshare post with a formatted destination", () => {
+      const wizard = walkPost(RIDESHARE_POST_INPUTS);
+      expect(wizard.data.destinationName).toBe("gosford_2250");
+      expect(wizard.prompt).toContain("Ready to Post?");
+      expect(wizard.prompt).toContain("Destination");
+      expect(wizard.prompt).toContain("GOSFORD, NSW, 2250");
+    });
+
+    it("drops the destination when the category changes away from rideshare", () => {
+      const wizard = walkPost(RIDESHARE_POST_INPUTS);
+      const edit = advanceWizard(wizard, "/edit category");
+      const changed = advanceWizard(edit.state, "service");
+      expect(changed.state.data.needCategory).toBe("service");
+      expect(changed.state.data.destinationName).toBeUndefined();
+      // /edit continues forward through the remaining steps
+      let walk = changed.state;
+      for (const input of ["$20 fuel money", "", "", "", "no", "1", "Woy Woy"]) {
+        walk = advanceWizard(walk, input).state;
+      }
+      expect(walk.prompt).toContain("Ready to Post?");
+      expect(walk.prompt).not.toContain("Destination");
+    });
+
+    it("wraps a typed image URL into an array", () => {
+      let wizard = createWizard("post");
+      for (const input of ["detailed", "Fix roof", "It's leaking", "", ""]) {
+        wizard = advanceWizard(wizard, input).state;
+      }
+      const result = advanceWizard(wizard, "https://example.com/photo.jpg");
+      expect(result.state.step).toBe(6);
+      expect(result.state.data.images).toEqual(["https://example.com/photo.jpg"]);
+    });
+
+    it("rejects an invalid typed image URL", () => {
+      let wizard = createWizard("post");
+      for (const input of ["detailed", "Fix roof", "It's leaking", "", ""]) {
+        wizard = advanceWizard(wizard, input).state;
+      }
+      const result = advanceWizard(wizard, "notaurl");
+      expect(result.state.step).toBe(5);
+      expect(result.state.prompt).toContain("valid URL");
+    });
+
+    it("rejects a time estimate over 100 characters", () => {
+      let wizard = createWizard("post");
+      for (const input of ["detailed", "Fix roof", "It's leaking", ""]) {
+        wizard = advanceWizard(wizard, input).state;
+      }
+      const result = advanceWizard(wizard, "x".repeat(101));
+      expect(result.state.step).toBe(4);
+      expect(result.state.prompt).toContain("Too long");
+    });
+
+    it("rejects an offer value that is only parseFloat-numeric", () => {
+      let wizard = createWizard("post");
+      for (const input of [
+        "detailed",
+        "Fix roof",
+        "It's leaking",
+        "",
+        "",
+        "",
+        "service",
+        "1",
+        "$100",
+      ]) {
+        wizard = advanceWizard(wizard, input).state;
+      }
+      const result = advanceWizard(wizard, "80abc");
+      expect(result.state.step).toBe(9);
+      expect(result.state.prompt).toContain("valid number");
+    });
+
+    it("accepts a strictly numeric offer value", () => {
+      let wizard = createWizard("post");
+      for (const input of [
+        "detailed",
+        "Fix roof",
+        "It's leaking",
+        "",
+        "",
+        "",
+        "service",
+        "1",
+        "$100",
+      ]) {
+        wizard = advanceWizard(wizard, input).state;
+      }
+      const result = advanceWizard(wizard, "80");
+      expect(result.state.step).toBe(10);
+      expect(result.state.data.offerValue).toBe("80");
+    });
+
+    it("accepts choice input case-insensitively", () => {
+      const wizard = walkPost([
+        "Detailed", // postMode
+        "Fix roof",
+        "It's leaking",
+        "",
+        "",
+        "",
+        "Service", // offerType
+        "1", // needCategory
+        "$100",
+        "",
+        "",
+        "",
+        "YES", // requiresContract
+        "Personal", // postedAs
+        "Woy Woy",
+      ]);
+      expect(wizard.data.postMode).toBe("detailed");
+      expect(wizard.data.offerType).toBe("service");
+      expect(wizard.data.requiresContract).toBe(true);
+      expect(wizard.data.postedAs).toBe("personal");
+      expect(wizard.prompt).toContain("Ready to Post?");
+    });
+
+    it("/edit category works in quick mode by splicing in the category step", () => {
+      const wizard = walkPost(["quick", "Fix roof", "It's leaking", "service", "$50", "Gosford"]);
+      const edit = advanceWizard(wizard, "/edit category");
+      expect(edit.state.prompt).toContain("What kind of exchange");
+      const answered = advanceWizard(edit.state, "1");
+      expect(answered.state.data.needCategory).toBe("service");
+      expect(answered.state.prompt).toContain("Ready to Post?");
+      // The spliced step joins the review numbering
+      expect(answered.state.prompt).toContain("Category");
+    });
+
+    it("/edit category in quick mode can switch to rideshare and asks the destination", () => {
+      const wizard = walkPost(["quick", "Fix roof", "It's leaking", "service", "$50", "Gosford"]);
+      const edit = advanceWizard(wizard, "/edit category");
+      const answered = advanceWizard(edit.state, "rideshare");
+      expect(answered.state.data.needCategory).toBe("rideshare");
+      expect(answered.state.prompt).toContain("Where is the ride to?");
+      const dest = advanceWizard(answered.state, "Gosford");
+      expect(dest.state.data.destinationName).toBe("gosford_2250");
+      expect(dest.state.prompt).toContain("Ready to Post?");
     });
 
     it("completes on /yes at review step", () => {
@@ -476,6 +722,18 @@ describe("terminal-wizard", () => {
       const result = advanceWizard(wizard, "/whoami");
       expect(result.done).toBe(false);
       expect(result.state.step).toBe(1);
+    });
+
+    it("auto-completes when the last checked step passes", () => {
+      let wizard = createWizard("tutorial");
+      const checks = ["/whoami", "/needs", "/who", "/notifications", "/stats"];
+      for (const cmd of checks) {
+        wizard = advanceWizard(wizard, cmd).state;
+      }
+      // /help is the final checked step — no phantom extra Enter required
+      const result = advanceWizard(wizard, "/help");
+      expect(result.done).toBe(true);
+      expect(result.state.prompt).toContain("Tutorial complete");
     });
 
     it("advances without check on final step", () => {
@@ -590,6 +848,18 @@ describe("terminal-wizard", () => {
       expect(result.state.prompt).toContain("Please choose");
     });
 
+    it("maps a numeric credential type pick to its value", () => {
+      const wizard = createWizard("credential");
+      const result = advanceWizard(wizard, "1");
+      expect(result.state.data.type).toBe("license");
+    });
+
+    it("accepts a credential type case-insensitively", () => {
+      const wizard = createWizard("credential");
+      const result = advanceWizard(wizard, "License");
+      expect(result.state.data.type).toBe("license");
+    });
+
     it("transforms isPublic to boolean", () => {
       let wizard = createWizard("credential");
       const inputs = ["license", "Title", "", "", "", "", "", "", "yes"];
@@ -658,6 +928,62 @@ describe("createCallOutWizard", () => {
     const result = advanceWizard(wizard, "NotAPlace");
     expect(result.state.prompt).toContain("Not a valid Central Coast suburb");
     const ok = advanceWizard(wizard, "Gosford");
-    expect(ok.state.data.locationName).toBe("Gosford");
+    expect(ok.state.data.locationName).toBe("gosford_2250");
+  });
+
+  it("treats a too-short description as missing and asks for it", () => {
+    const { wizard, complete } = createCallOutWizard({
+      ...completeDraft,
+      description: "too short",
+    });
+    expect(complete).toBe(false);
+    const steps = getSteps("post", wizard.data);
+    expect(steps[wizard.step].field).toBe("description");
+  });
+
+  it("treats a too-short title as missing and asks for it", () => {
+    const { wizard, complete } = createCallOutWizard({ ...completeDraft, title: "Hi" });
+    expect(complete).toBe(false);
+    const steps = getSteps("post", wizard.data);
+    expect(steps[wizard.step].field).toBe("title");
+  });
+
+  it("treats a too-short offer as missing and asks for it", () => {
+    const { wizard, complete } = createCallOutWizard({ ...completeDraft, offerDescription: "hi" });
+    expect(complete).toBe(false);
+    const steps = getSteps("post", wizard.data);
+    expect(steps[wizard.step].field).toBe("offerDescription");
+  });
+
+  it("drops an invalid pre-filled offer value instead of submitting it", () => {
+    const { wizard, complete } = createCallOutWizard({ ...completeDraft, offerValue: "80abc" });
+    // offerValue is optional — the draft still completes, minus the bad value
+    expect(complete).toBe(true);
+    expect(wizard.data.offerValue).toBeUndefined();
+  });
+
+  it("normalizes a pre-filled suburb name to its formatted form", () => {
+    const { wizard, complete } = createCallOutWizard({ ...completeDraft, locationName: "Gosford" });
+    expect(complete).toBe(true);
+    expect(wizard.data.locationName).toBe("gosford_2250");
+  });
+
+  it("asks for a destination when the draft is a rideshare", () => {
+    const { wizard, complete } = createCallOutWizard({
+      ...completeDraft,
+      needCategory: "rideshare",
+    });
+    expect(complete).toBe(false);
+    const steps = getSteps("post", wizard.data);
+    expect(steps[wizard.step].field).toBe("destinationName");
+  });
+
+  it("shows the destination in the review once answered", () => {
+    const { wizard } = createCallOutWizard({ ...completeDraft, needCategory: "rideshare" });
+    const answered = advanceWizard(wizard, "Gosford");
+    expect(answered.state.data.destinationName).toBe("gosford_2250");
+    expect(answered.state.prompt).toContain("Ready to Post?");
+    expect(answered.state.prompt).toContain("Destination");
+    expect(answered.state.prompt).toContain("GOSFORD, NSW, 2250");
   });
 });

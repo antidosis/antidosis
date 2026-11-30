@@ -54,7 +54,6 @@ function makeCtx(overrides: Partial<HandlerContext> = {}): HandlerContext {
         commandProgression: false,
       },
       lastViewed: {},
-      lastReadAt: {},
     },
     setSession: vi.fn(),
     setMessages: vi.fn(),
@@ -110,12 +109,12 @@ describe("shell handlers", () => {
       expect(global.fetch).toHaveBeenCalled();
     });
 
-    it("routes contracts/pending to handleContracts", async () => {
+    it("routes contracts/active to handleContracts", async () => {
       vi.mocked(global.fetch).mockResolvedValue({
         ok: true,
         json: async () => ({ contracts: [] }),
       } as Response);
-      const ctx = makeCtx({ args: ["/home/contracts/pending"] });
+      const ctx = makeCtx({ args: ["/home/contracts/active"] });
       await handleLs(ctx);
       expect(global.fetch).toHaveBeenCalled();
     });
@@ -275,22 +274,47 @@ describe("shell handlers", () => {
     });
 
     it("creates alias", async () => {
-      const ctx = makeCtx({ args: ["h", "help"] });
+      const ctx = makeCtx({ args: ["mydeals", "contracts active"] });
       await handleAlias(ctx);
       expect(ctx.setSession).toHaveBeenCalledWith(
-        expect.objectContaining({ aliases: { h: "help" } })
+        expect.objectContaining({ aliases: { mydeals: "contracts active" } })
       );
       expect(ctx.addSys).toHaveBeenCalledWith(
-        expect.stringContaining("Alias: /h → help"),
+        expect.stringContaining("Alias: /mydeals → contracts active"),
         "success"
       );
     });
 
-    it("strips surrounding quotes", async () => {
-      const ctx = makeCtx({ args: ["h", '"help"'] });
+    it("lowercases the alias name at creation", async () => {
+      const ctx = makeCtx({ args: ["MyDeals", "contracts active"] });
       await handleAlias(ctx);
       expect(ctx.setSession).toHaveBeenCalledWith(
-        expect.objectContaining({ aliases: { h: "help" } })
+        expect.objectContaining({ aliases: { mydeals: "contracts active" } })
+      );
+    });
+
+    it("rejects names that shadow built-in commands", async () => {
+      const ctx = makeCtx({ args: ["help", "whoami"] });
+      await handleAlias(ctx);
+      expect(ctx.setSession).not.toHaveBeenCalled();
+      expect(ctx.addSys).toHaveBeenCalledWith(expect.stringContaining("built-in command"), "error");
+    });
+
+    it("rejects shadowing via built-in aliases too, case-insensitively", async () => {
+      const ctx = makeCtx({ args: ["H", "whoami"] });
+      await handleAlias(ctx);
+      expect(ctx.setSession).not.toHaveBeenCalled();
+      expect(ctx.addSys).toHaveBeenCalledWith(
+        expect.stringContaining('"/h" is a built-in command'),
+        "error"
+      );
+    });
+
+    it("strips surrounding quotes", async () => {
+      const ctx = makeCtx({ args: ["mydeals", '"contracts active"'] });
+      await handleAlias(ctx);
+      expect(ctx.setSession).toHaveBeenCalledWith(
+        expect.objectContaining({ aliases: { mydeals: "contracts active" } })
       );
     });
   });
@@ -304,12 +328,21 @@ describe("shell handlers", () => {
 
     it("removes alias", async () => {
       const ctx = makeCtx({
-        args: ["h"],
-        session: { ...makeCtx().session, aliases: { h: "help" } },
+        args: ["mydeals"],
+        session: { ...makeCtx().session, aliases: { mydeals: "contracts active" } },
       });
       await handleUnalias(ctx);
       expect(ctx.setSession).toHaveBeenCalledWith(expect.objectContaining({ aliases: {} }));
-      expect(ctx.addSys).toHaveBeenCalledWith("✅ Alias /h removed.", "success");
+      expect(ctx.addSys).toHaveBeenCalledWith("✅ Alias /mydeals removed.", "success");
+    });
+
+    it("looks the name up case-insensitively", async () => {
+      const ctx = makeCtx({
+        args: ["MyDeals"],
+        session: { ...makeCtx().session, aliases: { mydeals: "contracts active" } },
+      });
+      await handleUnalias(ctx);
+      expect(ctx.setSession).toHaveBeenCalledWith(expect.objectContaining({ aliases: {} }));
     });
 
     it("handles missing alias gracefully", async () => {
@@ -346,6 +379,24 @@ describe("shell handlers", () => {
       expect(ctx.addSys).toHaveBeenCalledWith(
         expect.stringContaining("Macro: /daily → whoami; stats"),
         "success"
+      );
+    });
+
+    it("lowercases the macro name at creation", async () => {
+      const ctx = makeCtx({ args: ["Daily", "whoami; stats"] });
+      await handleMacro(ctx);
+      expect(ctx.setSession).toHaveBeenCalledWith(
+        expect.objectContaining({ macros: { daily: ["whoami", "stats"] } })
+      );
+    });
+
+    it("rejects names that shadow built-in commands", async () => {
+      const ctx = makeCtx({ args: ["Needs", "whoami; stats"] });
+      await handleMacro(ctx);
+      expect(ctx.setSession).not.toHaveBeenCalled();
+      expect(ctx.addSys).toHaveBeenCalledWith(
+        expect.stringContaining('"/needs" is a built-in command'),
+        "error"
       );
     });
 

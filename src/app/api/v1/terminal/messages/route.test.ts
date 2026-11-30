@@ -495,6 +495,143 @@ describe("POST /api/v1/terminal/messages", () => {
     );
   });
 
+  it("strips the admin prefix from non-admin content", async () => {
+    mockGetUser.mockResolvedValue({
+      data: { user: makeAuthUser() },
+      error: null,
+    });
+    mockProfileFindUnique.mockResolvedValue({
+      id: "profile-1",
+      fullName: "Alice",
+      mobileVerified: true,
+      bannedAt: null,
+    });
+    mockTerminalChannelFindUnique.mockResolvedValue({
+      id: validChannelId,
+      name: "general",
+      type: "public",
+    });
+    mockTerminalMessageCreate.mockResolvedValue({
+      id: validMessageId,
+      content: "hello everyone",
+      attachments: [],
+      createdAt: new Date("2024-01-01T00:00:00Z"),
+      sender: { id: "profile-1", fullName: "Alice", avatarUrl: null },
+      reactions: [],
+    });
+
+    const res = await POST(
+      makePostRequest({ channelId: validChannelId, content: "[Admin] hello everyone" })
+    );
+
+    expect(res.status).toBe(201);
+    expect(mockTerminalMessageCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ content: "hello everyone" }),
+      })
+    );
+  });
+
+  it("strips the megaphone admin prefix case-insensitively", async () => {
+    mockGetUser.mockResolvedValue({
+      data: { user: makeAuthUser() },
+      error: null,
+    });
+    mockProfileFindUnique.mockResolvedValue({
+      id: "profile-1",
+      fullName: "Alice",
+      mobileVerified: true,
+      bannedAt: null,
+    });
+    mockTerminalChannelFindUnique.mockResolvedValue({
+      id: validChannelId,
+      name: "general",
+      type: "public",
+    });
+    mockTerminalMessageCreate.mockResolvedValue({
+      id: validMessageId,
+      content: "notice",
+      attachments: [],
+      createdAt: new Date("2024-01-01T00:00:00Z"),
+      sender: { id: "profile-1", fullName: "Alice", avatarUrl: null },
+      reactions: [],
+    });
+
+    const res = await POST(
+      makePostRequest({ channelId: validChannelId, content: "[📢 ADMIN] notice" })
+    );
+
+    expect(res.status).toBe(201);
+    expect(mockTerminalMessageCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ content: "notice" }),
+      })
+    );
+  });
+
+  it("keeps the admin prefix for admin senders", async () => {
+    mockGetUser.mockResolvedValue({
+      data: { user: makeAuthUser({ email: "admin@example.com" }) },
+      error: null,
+    });
+    mockProfileFindUnique.mockResolvedValue({
+      id: "profile-1",
+      fullName: "Admin",
+      mobileVerified: true,
+      bannedAt: null,
+    });
+    mockTerminalChannelFindUnique.mockResolvedValue({
+      id: validChannelId,
+      name: "general",
+      type: "public",
+    });
+    mockIsAdminEmail.mockReturnValue(true);
+    mockTerminalMessageCreate.mockResolvedValue({
+      id: validMessageId,
+      content: "[Admin] hello everyone",
+      attachments: [],
+      createdAt: new Date("2024-01-01T00:00:00Z"),
+      sender: { id: "profile-1", fullName: "Admin", avatarUrl: null },
+      reactions: [],
+    });
+
+    const res = await POST(
+      makePostRequest({ channelId: validChannelId, content: "[Admin] hello everyone" })
+    );
+
+    expect(res.status).toBe(201);
+    expect(mockTerminalMessageCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ content: "[Admin] hello everyone" }),
+      })
+    );
+  });
+
+  it("returns 400 when only an admin prefix remains after stripping", async () => {
+    mockGetUser.mockResolvedValue({
+      data: { user: makeAuthUser() },
+      error: null,
+    });
+    mockProfileFindUnique.mockResolvedValue({
+      id: "profile-1",
+      fullName: "Alice",
+      mobileVerified: true,
+      bannedAt: null,
+    });
+    mockTerminalChannelFindUnique.mockResolvedValue({
+      id: validChannelId,
+      name: "general",
+      type: "public",
+    });
+
+    const res = await POST(makePostRequest({ channelId: validChannelId, content: "[Admin]" }));
+    const body = await res.json();
+
+    expect(res.status).toBe(400);
+    expect(body.error).toContain("content is required");
+    expect(mockTerminalMessageCreate).not.toHaveBeenCalled();
+  });
+
   it("allows admin to post to staff channel", async () => {
     mockGetUser.mockResolvedValue({
       data: { user: makeAuthUser({ email: "admin@example.com" }) },

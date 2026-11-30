@@ -93,6 +93,47 @@ describe("welcome net deep dives", () => {
     const contractText = contracts!.lines.map((l) => l.text).join("\n");
     expect(contractText).toContain("1-10"); // real rating range
     expect(contractText).toContain("+50 XP"); // real completion reward
+    expect(contractText).toContain("+10 XP"); // real review reward
+  });
+
+  it("teaches the real /exit semantics: leave the Relay for the dashboard", () => {
+    const closing = MAIN_WELCOME_SCRIPT.lines[MAIN_WELCOME_SCRIPT.lines.length - 1].text;
+    expect(closing).toContain("/exit");
+    expect(closing).toContain("dashboard");
+    expect(closing).toContain("base station"); // own calls go through the sidebar room
+    expect(closing).not.toContain("/exit to the base station"); // the old, wrong teaching
+  });
+
+  it("tells the truth about private feedback: moderators only, never the other party", () => {
+    const main = MAIN_WELCOME_SCRIPT.lines.map((l) => l.text).join("\n");
+    expect(main).toContain("moderation team");
+    expect(main).not.toMatch(/only the other party/i);
+    const contracts = WELCOME_DEEP_DIVES.find((d) => d.id === "contracts-reviews");
+    const contractText = contracts!.lines.map((l) => l.text).join("\n");
+    expect(contractText).toContain("moderation team");
+    expect(contractText).not.toMatch(/only the other party/i);
+  });
+
+  it("does not quote fabricated parser output in the call-out deep dive", () => {
+    const callOut = WELCOME_DEEP_DIVES.find((d) => d.id === "put-out-a-call");
+    const text = callOut!.lines.map((l) => l.text).join("\n");
+    expect(text).not.toContain("Plumber needed"); // never quote exact drafted output
+    expect(text).toMatch(/title/i);
+    expect(text).toMatch(/offer/i);
+    expect(text).toMatch(/location/i);
+  });
+
+  it("explains the lay of the land: stations, shared channels, DMs", () => {
+    const nav = WELCOME_DEEP_DIVES.find((d) => d.id === "getting-around");
+    expect(nav).toBeDefined();
+    const text = nav!.lines.map((l) => l.text).join("\n");
+    expect(text).toMatch(/base station/i);
+    expect(text).toMatch(/trade desk/i);
+    expect(text).toMatch(/welcome net/i);
+    expect(text).toMatch(/five shared channels/i);
+    expect(text).toMatch(/Direct/);
+    expect(text).toMatch(/first message/); // DM thread is created on first send
+    expect(text).toMatch(/stays on the net it was sent on/i);
   });
 
   it("every deep-dive line has content", () => {

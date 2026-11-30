@@ -79,10 +79,8 @@ export const POST = withApiHandler(async (req: NextRequest) => {
   const body = await req.json();
   const parsed = createNeedSchema.safeParse(body);
   if (!parsed.success) {
-    return NextResponse.json(
-      { error: "Invalid request", details: parsed.error.flatten() },
-      { status: 400 }
-    );
+    const messages = parsed.error.issues.map((e) => `${e.path.join(".")}: ${e.message}`);
+    return NextResponse.json({ error: messages.join("; ") }, { status: 400 });
   }
   const data = parsed.data;
 

@@ -6,6 +6,7 @@
  */
 
 import type { ApiAcceptance, ApiContract, ApiNeed, ApiNotification } from "@/lib/api-types";
+import { INCOMPATIBLE_EXCHANGE_MODES } from "@/lib/categories";
 
 // ─── Intent Classification ───────────────────────────────────
 
@@ -256,20 +257,113 @@ export interface CallOutDraft {
   locationName?: string;
   /** Inferred exchange mode (valid EXCHANGE_MODES value), when recognisable. */
   needCategory?: string;
+  /** Destination suburb for rideshare calls (formatted), when recognisable. */
+  destinationName?: string;
 }
 
-const CALL_OUT_TRIGGER = /^(?:i need|i want|looking for|help me find|can someone|need)\b/i;
+const CALL_OUT_TRIGGER =
+  /^(?:i need|i want|looking for|help me find|can someone|need|anyone have|does anyone|iso|after\s+(?:a|an|the|some)|who can)\b/i;
+
+// Chat that merely starts like a call-out ("I want to check my notifications")
+// is not a need. Checked against the opening words only, so a real broadcast
+// that mentions a platform noun later on still drafts.
+const CHAT_VERB_AFTER_TRIGGER =
+  /^(?:i (?:need|want)|need)\s+to\s+(?:check|see|view|read|log|sign|mark|clear)\b/i;
+const PLATFORM_CHAT =
+  /^(?:i (?:need|want)|need)\b.{0,40}\b(?:notifications?|settings?|password|profile|account|dashboard|inbox)\b/i;
+
+// Sale/hire-out broadcasts ("I want to sell my kayak for $200") are listings,
+// not needs — the poster receives money, so drafting a need would invert the
+// exchange. Matched against the trigger-stripped need text only, so "I need
+// help selling my kayak" still drafts.
+const SALE_LISTING =
+  /^(?:to\s+)?(?:sell(?:ing)?|rent(?:ing)?\s+out|hir(?:e|ing)\s+out|lease\s+out|flog|offload)\b/i;
 
 /** Markers that split "what I need" from "what I offer". */
 const OFFER_MARKER =
   /\b(?:in return|in exchange|i can offer|i'll offer|i can pay|i'll pay|willing to pay|offering|to swap|to trade|for trade)\b/i;
 
-/** "for $80" / "for 80 bucks" also introduces an offer. */
-const FOR_PRICE_MARKER = /\bfor\s+(?=\$?\d)/i;
+/** "for $80" / "for 80 bucks" also introduces an offer — but "for 3 kids" doesn't. */
+const FOR_PRICE_MARKER = /\bfor\s+(?=\$\d|\d+(?:\.\d{1,2})?\s*(?:dollars|bucks|aud)\b)/i;
 
-function titleFrom(needPart: string): string {
-  const words = needPart.trim().split(/\s+/).slice(0, 10);
-  const title = words.join(" ").replace(/[,.!?]+$/, "");
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function splitHalves(text: string): { needPart: string; offerPart: string } {
+  const markerMatch = text.match(OFFER_MARKER) ?? text.match(FOR_PRICE_MARKER);
+  return {
+    needPart: markerMatch ? text.slice(0, markerMatch.index).trim() : text,
+    offerPart: markerMatch
+      ? text.slice((markerMatch.index ?? 0) + markerMatch[0].length).trim()
+      : "",
+  };
+}
+
+/**
+ * True when a broadcast is someone selling or renting out their own stuff
+ * rather than posting a need. The Relay can use this to nudge the sender
+ * toward a sale post instead of silently drafting nothing.
+ */
+export function isSaleListing(text: string): boolean {
+  const trimmed = text.trim();
+  if (!CALL_OUT_TRIGGER.test(trimmed)) return false;
+  const { needPart } = splitHalves(trimmed);
+  return SALE_LISTING.test(needPart.replace(CALL_OUT_TRIGGER, "").trim());
+}
+
+/**
+ * A suburb only counts when anchored by a locative preposition (in/at/near/
+ * around) with word boundaries — "a gift for Alison" must not pin the need to
+ * Alison, NSW, and "Gosfordia" must not match Gosford.
+ */
+function findLocation(
+  needPart: string,
+  suburbs: { name: string; formatted: string }[]
+): { name: string; formatted: string } | undefined {
+  let best: { name: string; formatted: string } | undefined;
+  for (const s of suburbs) {
+    const re = new RegExp(`\\b${escapeRegExp(s.name)}\\b`, "ig");
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(needPart))) {
+      if (!/\b(?:in|at|near|around)\s+$/i.test(needPart.slice(0, m.index))) continue;
+      if (!best || s.name.length > best.name.length) best = s;
+    }
+  }
+  return best;
+}
+
+/** "lift to Woy Woy" — the place after "to" is where they're headed. */
+function findDestination(
+  needPart: string,
+  suburbs: { name: string; formatted: string }[]
+): { name: string; formatted: string } | undefined {
+  let best: { name: string; formatted: string } | undefined;
+  for (const s of suburbs) {
+    if (!new RegExp(`\\bto\\s+${escapeRegExp(s.name)}\\b`, "i").test(needPart)) continue;
+    if (!best || s.name.length > best.name.length) best = s;
+  }
+  return best;
+}
+
+function titleFrom(needCore: string, locationName?: string): string {
+  let text = needCore;
+  if (locationName) {
+    text = text
+      .replace(
+        new RegExp(`\\s*\\b(?:in|at|near|around)\\s+${escapeRegExp(locationName)}\\b`, "i"),
+        ""
+      )
+      .trim();
+    if (!text) text = needCore;
+  }
+  const stripped = text.replace(/^(?:a|an|the|some)\s+/i, "") || text;
+  const words = stripped
+    .split(/\s+/)
+    .slice(0, 10)
+    .join(" ")
+    .replace(/[,.!?]+$/, "");
+  const title = words.charAt(0).toUpperCase() + words.slice(1);
   return title.length > 60 ? title.slice(0, 57).trimEnd() + "…" : title;
 }
 
@@ -304,11 +398,16 @@ const CATEGORY_RULES: [RegExp, string][] = [
     /\b(shout ?outs?|shoutouts?|promos?|promote|promotion|exposure|followers?|audience|sponsored|influencer)\b/i,
     "promotion",
   ],
+  // Care requires care-context words — "fix my kid's bike" is not care-support.
   [
-    /\b(babysit(?:ting)?|child ?care|kids?|children|elderly|aged care|disability|carer|care for|social visit)\b/i,
+    /\b(babysit(?:ters?|ting)?|child ?care|nann(?:y|ies)|elderly|aged care|disability|carer|care for|social visit|after.?school care|mind(?:ing)? (?:my|the|your) (?:kids?|children))\b/i,
     "care-support",
   ],
-  [/\b(lift|ride|drive me|pick me up|drop me|car ?pool)\b/i, "rideshare"],
+  // Rideshare requires transport-request phrasing — "my ride needs fixing" is not a lift request.
+  [
+    /\b(?:lift|ride)\s+(?:to|into|home)\b|\ba (?:lift|ride)(?![-\w])|\bdrive me\b|\bpick me up\b|\bdrop(?:ping)? (?:me|us)\b|\bcar ?pool/i,
+    "rideshare",
+  ],
   [
     /\b(errands?|deliver(?:y)?|pick (?:up|something)|drop off|collect|grab (?:me|a))\b/i,
     "errands-delivery",
@@ -340,56 +439,52 @@ export function parseCallOut(
 ): CallOutDraft | null {
   const trimmed = text.trim();
   if (!CALL_OUT_TRIGGER.test(trimmed)) return null;
+  // Platform chat that merely opens like a call-out stays chat.
+  if (CHAT_VERB_AFTER_TRIGGER.test(trimmed) || PLATFORM_CHAT.test(trimmed)) return null;
+  // Selling or renting out your own stuff is a listing, not a need — drafting
+  // it as a need would invert the exchange.
+  if (isSaleListing(trimmed)) return null;
 
-  // Split the broadcast into need / offer halves at the first offer marker.
-  const markerMatch = trimmed.match(OFFER_MARKER) ?? trimmed.match(FOR_PRICE_MARKER);
-  const needPart = markerMatch ? trimmed.slice(0, markerMatch.index).trim() : trimmed;
-  let offerPart = markerMatch
-    ? trimmed.slice((markerMatch.index ?? 0) + markerMatch[0].length).trim()
-    : "";
+  const { needPart, offerPart } = splitHalves(trimmed);
 
-  // Location: longest suburb name mentioned anywhere in the broadcast wins.
-  const lower = trimmed.toLowerCase();
-  const location = [...suburbs]
-    .sort((a, b) => b.name.length - a.name.length)
-    .find((s) => lower.includes(s.name.toLowerCase()));
+  // Location comes from the need half only — the offer half is never scanned,
+  // so "offering to drive you to Gosford" stays intact as offer text.
+  const location = findLocation(needPart, suburbs);
 
-  // Strip the location out of the offer text so "offering $80 in Gosford"
-  // doesn't read as part of the offer description.
-  if (location && offerPart) {
-    offerPart = offerPart
-      .replace(
-        new RegExp(
-          `\\b(?:in|at|near|around)?\\s*${location.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`,
-          "ig"
-        ),
-        ""
-      )
-      .replace(/\s{2,}/g, " ")
-      .trim();
-  }
-
-  // The need text with the trigger phrase and location stripped.
+  // The need text with the trigger phrase stripped.
   const needCore = needPart
     .replace(CALL_OUT_TRIGGER, "")
     .replace(/\s{2,}/g, " ")
     .trim();
   if (needCore.length < 4) return null;
 
-  // A dollar value only counts with explicit money context — "5k followers"
-  // is an audience size, not a price.
+  const offerType = offerPart ? inferOfferType(offerPart) : "money";
+
+  let needCategory = inferNeedCategory(needCore);
+  // An inferred mode that clashes with the offer type would pre-fill an
+  // invalid combination — drop it and leave the category for the wizard.
+  if (needCategory && (INCOMPATIBLE_EXCHANGE_MODES[offerType] || []).includes(needCategory)) {
+    needCategory = undefined;
+  }
+
+  const destination = needCategory === "rideshare" ? findDestination(needPart, suburbs) : undefined;
+
+  // A dollar value only counts with explicit money context, and only from the
+  // offer half — "a $200 lawnmower fixed, offering my whipper snipper" must
+  // not price the offer at $200.
   const valueMatch =
-    trimmed.match(/\$(\d+(?:\.\d{1,2})?)/) ??
-    trimmed.match(/\b(\d+(?:\.\d{1,2})?)\s*(?:dollars|bucks|aud)\b/i);
+    offerPart.match(/\$(\d+(?:\.\d{1,2})?)/) ??
+    offerPart.match(/\b(\d+(?:\.\d{1,2})?)\s*(?:dollars|bucks|aud)\b/i);
 
   return {
-    title: titleFrom(needCore),
+    title: titleFrom(needCore, location?.name),
     description: trimmed,
-    offerType: offerPart ? inferOfferType(offerPart) : "money",
+    offerType,
     offerDescription: offerPart || undefined,
     offerValue: offerPart ? valueMatch?.[1] : undefined,
     locationName: location?.formatted ?? location?.name,
-    needCategory: inferNeedCategory(needCore),
+    needCategory,
+    destinationName: destination?.formatted ?? destination?.name,
   };
 }
 

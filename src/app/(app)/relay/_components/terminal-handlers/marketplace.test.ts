@@ -34,19 +34,28 @@ import type { HandlerContext } from "./types";
 import type { MyProfile } from "./types";
 import type { ActiveContext } from "../terminal-types";
 
+const NEED_ID = "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d";
+const ACC_ID = "b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e";
+const ACC2_ID = "d4e5f6a7-b8c9-4d0e-8f1a-2b3c4d5e6f7a";
+const CON_ID = "c3d4e5f6-a7b8-4c9d-8e1f-2a3b4c5d6e7f";
+
 function makeCtx(overrides: Partial<HandlerContext> = {}): HandlerContext {
   return {
     args: [],
     router: { push: vi.fn() } as unknown as AppRouterInstance,
-    myProfile: { id: "user-1", fullName: "Test" } as unknown as MyProfile,
-    user: { id: "user-1" },
+    myProfile: {
+      id: "profile-1",
+      fullName: "Test User",
+      mobileVerified: true,
+    } as unknown as MyProfile,
+    user: { id: "auth-user-1" },
     isAdmin: false,
     channels: [],
     setActiveContext: vi.fn(),
     activeContext: { type: "none", id: "" } as unknown as ActiveContext,
     session: {
       version: 2,
-      userId: "user-1",
+      userId: "auth-user-1",
       cwd: "/",
       wizard: null,
       env: {},
@@ -71,7 +80,6 @@ function makeCtx(overrides: Partial<HandlerContext> = {}): HandlerContext {
         commandProgression: false,
       },
       lastViewed: {},
-      lastReadAt: {},
     },
     setSession: vi.fn(),
     setMessages: vi.fn(),
@@ -86,6 +94,39 @@ function makeCtx(overrides: Partial<HandlerContext> = {}): HandlerContext {
   };
 }
 
+/** Parsed view of every fetch call: method, URL, and JSON body. */
+function calls(): { url: string; method: string; body?: unknown }[] {
+  return vi.mocked(global.fetch).mock.calls.map(([input, init]) => {
+    const i = init as RequestInit | undefined;
+    return {
+      url: String(input),
+      method: i?.method ?? "GET",
+      body: i?.body ? JSON.parse(String(i.body)) : undefined,
+    };
+  });
+}
+
+/** Route fetch mocks by URL substring; values are response bodies or { status, body }. */
+function mockRoutes(routes: Record<string, unknown>) {
+  vi.mocked(global.fetch).mockImplementation(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    for (const [key, val] of Object.entries(routes)) {
+      if (url.includes(key)) {
+        const wrapped = val as { status?: number; body?: unknown };
+        const hasStatus = typeof wrapped === "object" && wrapped !== null && "status" in wrapped;
+        const status = hasStatus ? (wrapped.status ?? 200) : 200;
+        const body = hasStatus ? wrapped.body : val;
+        return { ok: status >= 200 && status < 300, status, json: async () => body } as Response;
+      }
+    }
+    return { ok: true, status: 200, json: async () => ({}) } as Response;
+  });
+}
+
+function mockFailure() {
+  vi.mocked(global.fetch).mockRejectedValue(new Error(""));
+}
+
 describe("marketplace handlers", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
@@ -98,28 +139,55 @@ describe("marketplace handlers", () => {
 
   describe("handleNeeds", () => {
     it("shows empty state", async () => {
-      vi.mocked(global.fetch).mockResolvedValue({
-        ok: true,
-        json: async () => ({ needs: [] }),
-      } as Response);
+      mockRoutes({ "/api/v1/needs": { needs: [] } });
       await handleNeeds(makeCtx());
-      expect(global.fetch).toHaveBeenCalledWith("/api/v1/needs");
+      expect(calls()[0]).toEqual({ url: "/api/v1/needs", method: "GET", body: undefined });
     });
 
-    it("lists needs", async () => {
-      vi.mocked(global.fetch).mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          needs: [{ id: "n1", title: "Fix tap", exchangeMode: "service", status: "active" }],
-        }),
-      } as Response);
+    it("lists needs with the type column read from needCategory", async () => {
+      mockRoutes({
+        "/api/v1/needs": {
+          needs: [
+            {
+              id: NEED_ID,
+              title: "Fix tap",
+              exchangeMode: "service",
+              needCategory: "goods-swap",
+              status: "open",
+            },
+          ],
+        },
+      });
       const ctx = makeCtx();
       await handleNeeds(ctx);
+      expect(ctx.addSys).toHaveBeenCalledWith(expect.stringContaining("Fix tap"), "info");
+      expect(ctx.addSys).toHaveBeenCalledWith(expect.stringContaining("Goods ↔ Goods"), "info");
+    });
+
+    it("lists my needs from the bare array returned by /needs/mine", async () => {
+      mockRoutes({
+        "/api/v1/needs/mine": [
+          {
+            id: NEED_ID,
+            title: "Fix tap",
+            status: "open",
+            _count: { acceptances: 0 },
+            acceptances: [],
+          },
+        ],
+      });
+      const ctx = makeCtx({ args: ["mine"] });
+      await handleNeeds(ctx);
+      expect(calls()[0]).toEqual({
+        url: "/api/v1/needs/mine",
+        method: "GET",
+        body: undefined,
+      });
       expect(ctx.addSys).toHaveBeenCalledWith(expect.stringContaining("Fix tap"), "info");
     });
 
     it("handles API error", async () => {
-      vi.mocked(global.fetch).mockRejectedValue(new Error(""));
+      mockFailure();
       const ctx = makeCtx();
       await handleNeeds(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(
@@ -141,47 +209,41 @@ describe("marketplace handlers", () => {
 
     it("reopens last viewed need when no id", async () => {
       const ctx = makeCtx({
-        session: {
-          ...makeCtx().session,
-          lastViewed: { needId: "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d" },
-        },
+        session: { ...makeCtx().session, lastViewed: { needId: NEED_ID } },
       });
       await handleNeed(ctx);
-      expect(ctx.router.push).toHaveBeenCalledWith("/needs/a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d");
+      expect(ctx.router.push).toHaveBeenCalledWith(`/needs/${NEED_ID}`);
     });
 
     it("navigates to need with valid uuid", async () => {
-      const ctx = makeCtx({ args: ["a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d"] });
+      const ctx = makeCtx({ args: [NEED_ID] });
       await handleNeed(ctx);
-      expect(ctx.router.push).toHaveBeenCalledWith("/needs/a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d");
+      expect(ctx.router.push).toHaveBeenCalledWith(`/needs/${NEED_ID}`);
     });
   });
 
   describe("handleRecommended", () => {
     it("shows empty state", async () => {
-      vi.mocked(global.fetch).mockResolvedValue({
-        ok: true,
-        json: async () => ({ needs: [] }),
-      } as Response);
+      mockRoutes({ "/api/v1/needs/recommended": { needs: [] } });
       const ctx = makeCtx();
       await handleRecommended(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(expect.stringContaining("No recommended"), "info");
     });
 
-    it("lists recommendations", async () => {
-      vi.mocked(global.fetch).mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          needs: [{ id: "n1", title: "Paint fence", exchangeMode: "service" }],
-        }),
-      } as Response);
+    it("lists recommendations with type from needCategory", async () => {
+      mockRoutes({
+        "/api/v1/needs/recommended": {
+          needs: [{ id: NEED_ID, title: "Paint fence", needCategory: "goods-swap" }],
+        },
+      });
       const ctx = makeCtx();
       await handleRecommended(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(expect.stringContaining("Paint fence"), "info");
+      expect(ctx.addSys).toHaveBeenCalledWith(expect.stringContaining("Goods ↔ Goods"), "info");
     });
 
     it("handles API error", async () => {
-      vi.mocked(global.fetch).mockRejectedValue(new Error(""));
+      mockFailure();
       const ctx = makeCtx();
       await handleRecommended(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(
@@ -193,35 +255,39 @@ describe("marketplace handlers", () => {
 
   describe("handleNearby", () => {
     it("uses location when available", async () => {
-      vi.mocked(global.fetch).mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          needs: [{ id: "n1", title: "Mow lawn", locationName: "Woy Woy" }],
-        }),
-      } as Response);
+      mockRoutes({
+        "/api/v1/needs?location=": {
+          needs: [{ id: NEED_ID, title: "Mow lawn", locationName: "Woy Woy" }],
+        },
+      });
       const ctx = makeCtx({
         myProfile: {
-          id: "user-1",
+          id: "profile-1",
           fullName: "Test",
           locationName: "Woy Woy",
         } as unknown as MyProfile,
       });
       await handleNearby(ctx);
-      expect(global.fetch).toHaveBeenCalledWith("/api/v1/needs?location=Woy%20Woy&limit=10");
+      expect(calls()[0]).toEqual({
+        url: "/api/v1/needs?location=Woy%20Woy&limit=10",
+        method: "GET",
+        body: undefined,
+      });
     });
 
     it("falls back to no location", async () => {
-      vi.mocked(global.fetch).mockResolvedValue({
-        ok: true,
-        json: async () => ({ needs: [] }),
-      } as Response);
+      mockRoutes({ "/api/v1/needs?limit=10": { needs: [] } });
       const ctx = makeCtx();
       await handleNearby(ctx);
-      expect(global.fetch).toHaveBeenCalledWith("/api/v1/needs?limit=10");
+      expect(calls()[0]).toEqual({
+        url: "/api/v1/needs?limit=10",
+        method: "GET",
+        body: undefined,
+      });
     });
 
     it("handles API error", async () => {
-      vi.mocked(global.fetch).mockRejectedValue(new Error(""));
+      mockFailure();
       const ctx = makeCtx();
       await handleNearby(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(
@@ -238,28 +304,48 @@ describe("marketplace handlers", () => {
       expect(ctx.addSys).toHaveBeenCalledWith("Usage: /accept <need-id> [message]", "error");
     });
 
-    it("rejects messages over 2000 chars", async () => {
-      const ctx = makeCtx({ args: ["n1", "x".repeat(2001)] });
+    it("rejects malformed need ids", async () => {
+      const ctx = makeCtx({ args: ["n1"] });
       await handleAcceptNeed(ctx);
-      expect(ctx.addSys).toHaveBeenCalledWith(
-        expect.stringContaining("under 2000 characters"),
-        "error"
-      );
+      expect(ctx.addSys).toHaveBeenCalledWith(expect.stringContaining("Invalid ID"), "error");
+      expect(global.fetch).not.toHaveBeenCalled();
     });
 
-    it("accepts need successfully", async () => {
-      vi.mocked(global.fetch).mockResolvedValue({ ok: true, json: async () => ({}) } as Response);
-      const ctx = makeCtx({ args: ["n1", "I can help"] });
+    it("rejects messages over 1000 chars", async () => {
+      const ctx = makeCtx({ args: [NEED_ID, "x".repeat(1001)] });
       await handleAcceptNeed(ctx);
+      expect(ctx.addSys).toHaveBeenCalledWith(
+        expect.stringContaining("under 1000 characters"),
+        "error"
+      );
+      expect(global.fetch).not.toHaveBeenCalled();
+    });
+
+    it("posts the interest with the server-capped message", async () => {
+      mockRoutes({ "/api/v1/acceptances": { acceptance: { id: ACC_ID } } });
+      const ctx = makeCtx({ args: [NEED_ID, "I can help"] });
+      await handleAcceptNeed(ctx);
+      expect(calls()[0]).toEqual({
+        url: "/api/v1/acceptances",
+        method: "POST",
+        body: { needId: NEED_ID, message: "I can help" },
+      });
       expect(ctx.addSys).toHaveBeenCalledWith(
         expect.stringContaining("Interest expressed"),
         "success"
       );
     });
 
+    it("omits an empty message", async () => {
+      mockRoutes({ "/api/v1/acceptances": { acceptance: { id: ACC_ID } } });
+      const ctx = makeCtx({ args: [NEED_ID] });
+      await handleAcceptNeed(ctx);
+      expect(calls()[0].body).toEqual({ needId: NEED_ID });
+    });
+
     it("handles API error", async () => {
-      vi.mocked(global.fetch).mockRejectedValue(new Error(""));
-      const ctx = makeCtx({ args: ["n1"] });
+      mockFailure();
+      const ctx = makeCtx({ args: [NEED_ID] });
       await handleAcceptNeed(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(
         expect.stringContaining("Failed to accept need"),
@@ -269,36 +355,55 @@ describe("marketplace handlers", () => {
   });
 
   describe("handleInterests", () => {
-    it("shows empty state", async () => {
-      vi.mocked(global.fetch).mockResolvedValue({
-        ok: true,
-        json: async () => ({ needs: [] }),
-      } as Response);
+    it("shows empty state when no need has interests", async () => {
+      mockRoutes({
+        "/api/v1/needs/mine": [
+          {
+            id: NEED_ID,
+            title: "Fix roof",
+            status: "open",
+            _count: { acceptances: 0 },
+            acceptances: [],
+          },
+        ],
+      });
       const ctx = makeCtx();
       await handleInterests(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith("No interests on your needs yet.", "info");
     });
 
-    it("lists interests", async () => {
-      vi.mocked(global.fetch).mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          needs: [
-            {
-              id: "n1",
-              title: "Fix roof",
-              acceptances: [{ id: "a1", user: { fullName: "Bob" } }],
-            },
-          ],
-        }),
-      } as Response);
+    it("lists pending and accepted interests with names from the poster need view", async () => {
+      mockRoutes({
+        "/api/v1/needs/mine": [
+          {
+            id: NEED_ID,
+            title: "Fix roof",
+            status: "open",
+            _count: { acceptances: 2 },
+            acceptances: [{ id: ACC_ID }, { id: ACC2_ID }],
+          },
+        ],
+        "/api/v1/needs/": {
+          need: {
+            id: NEED_ID,
+            title: "Fix roof",
+            acceptances: [
+              { id: ACC_ID, status: "pending", user: { id: "u2", fullName: "Bob" } },
+              { id: ACC2_ID, status: "accepted", user: { id: "u3", fullName: "Alice" } },
+            ],
+          },
+        },
+      });
       const ctx = makeCtx();
       await handleInterests(ctx);
-      expect(ctx.addSys).toHaveBeenCalledWith(expect.stringContaining("Bob"), "info");
+      const out = vi.mocked(ctx.addSys).mock.calls[0][0] as string;
+      expect(out).toContain("Bob (pending)");
+      expect(out).toContain("Alice (accepted)");
+      expect(out).toContain(`/select ${ACC_ID.slice(0, 8)}`);
     });
 
     it("handles API error", async () => {
-      vi.mocked(global.fetch).mockRejectedValue(new Error(""));
+      mockFailure();
       const ctx = makeCtx();
       await handleInterests(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(
@@ -315,75 +420,64 @@ describe("marketplace handlers", () => {
       expect(ctx.addSys).toHaveBeenCalledWith("Usage: /select <acceptance-id>", "error");
     });
 
-    it("selects interest and forms contract", async () => {
-      vi.mocked(global.fetch).mockResolvedValue({
-        ok: true,
-        json: async () => ({ contract: { id: "con-1" } }),
-      } as Response);
+    it("rejects malformed acceptance ids", async () => {
       const ctx = makeCtx({ args: ["a1"] });
       await handleSelectInterest(ctx);
+      expect(ctx.addSys).toHaveBeenCalledWith(expect.stringContaining("Invalid ID"), "error");
+      expect(global.fetch).not.toHaveBeenCalled();
+    });
+
+    it("accepts first, then selects to form the contract", async () => {
+      mockRoutes({
+        [`/api/v1/acceptances/${ACC_ID}`]: { acceptance: {}, contract: { id: CON_ID } },
+      });
+      const ctx = makeCtx({ args: [ACC_ID] });
+      await handleSelectInterest(ctx);
+      const patchCalls = calls().filter((c) => c.method === "PATCH");
+      expect(patchCalls).toEqual([
+        { url: `/api/v1/acceptances/${ACC_ID}`, method: "PATCH", body: { status: "accepted" } },
+        { url: `/api/v1/acceptances/${ACC_ID}`, method: "PATCH", body: { status: "selected" } },
+      ]);
       expect(ctx.addSys).toHaveBeenCalledWith(
         expect.stringContaining("Contract formed"),
         "success"
       );
     });
 
-    it("selects interest without contract", async () => {
-      vi.mocked(global.fetch).mockResolvedValue({
-        ok: true,
-        json: async () => ({}),
-      } as Response);
-      const ctx = makeCtx({ args: ["a1"] });
-      await handleSelectInterest(ctx);
-      expect(ctx.addSys).toHaveBeenCalledWith("✅ Interest selected.", "success");
-    });
-
-    it("falls back to informal accept when contract not required", async () => {
+    it("treats the free-form select rejection as a successful accept", async () => {
       vi.mocked(global.fetch)
         .mockResolvedValueOnce({
-          ok: false,
-          json: async () => ({ error: "does not require a formal contract" }),
+          ok: true,
+          status: 200,
+          json: async () => ({ acceptance: {} }),
         } as Response)
         .mockResolvedValueOnce({
-          ok: true,
-          json: async () => ({}),
+          ok: false,
+          status: 400,
+          json: async () => ({ error: "This post does not require a formal contract." }),
         } as Response);
-      const ctx = makeCtx({ args: ["a1"] });
+      const ctx = makeCtx({ args: [ACC_ID] });
       await handleSelectInterest(ctx);
+      expect(calls().map((c) => c.body)).toEqual([{ status: "accepted" }, { status: "selected" }]);
       expect(ctx.addSys).toHaveBeenCalledWith(
         expect.stringContaining("Deal is now active"),
         "success"
       );
     });
 
-    it("handles fallback failure", async () => {
-      vi.mocked(global.fetch)
-        .mockResolvedValueOnce({
-          ok: false,
-          json: async () => ({ error: "does not require a formal contract" }),
-        } as Response)
-        .mockResolvedValueOnce({
-          ok: false,
-          json: async () => ({ error: "already selected" }),
-        } as Response);
-      const ctx = makeCtx({ args: ["a1"] });
+    it("stops when the accept step fails", async () => {
+      mockRoutes({
+        [`/api/v1/acceptances/${ACC_ID}`]: { status: 403, body: { error: "Forbidden" } },
+      });
+      const ctx = makeCtx({ args: [ACC_ID] });
       await handleSelectInterest(ctx);
-      expect(ctx.addSys).toHaveBeenCalledWith("already selected", "error");
-    });
-
-    it("handles generic API error", async () => {
-      vi.mocked(global.fetch).mockResolvedValue({
-        ok: false,
-        json: async () => ({ error: "not found" }),
-      } as Response);
-      const ctx = makeCtx({ args: ["a1"] });
-      await handleSelectInterest(ctx);
-      expect(ctx.addSys).toHaveBeenCalledWith("not found", "error");
+      expect(calls()).toHaveLength(1);
+      expect(ctx.addSys).toHaveBeenCalledWith("Forbidden", "error");
     });
 
     it("handles exception", async () => {
-      vi.mocked(global.fetch).mockRejectedValue(new Error(""));
-      const ctx = makeCtx({ args: ["a1"] });
+      mockFailure();
+      const ctx = makeCtx({ args: [ACC_ID] });
       await handleSelectInterest(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(
         expect.stringContaining("Failed to select interest"),
@@ -399,16 +493,28 @@ describe("marketplace handlers", () => {
       expect(ctx.addSys).toHaveBeenCalledWith("Usage: /decline interest <acceptance-id>", "error");
     });
 
-    it("declines successfully", async () => {
-      vi.mocked(global.fetch).mockResolvedValue({ ok: true, json: async () => ({}) } as Response);
-      const ctx = makeCtx({ args: ["a1"] });
+    it("skips the literal 'interest' token", async () => {
+      mockRoutes({ [`/api/v1/acceptances/${ACC_ID}`]: { acceptance: {} } });
+      const ctx = makeCtx({ args: ["interest", ACC_ID] });
       await handleDeclineInterest(ctx);
+      expect(calls()[0]).toEqual({
+        url: `/api/v1/acceptances/${ACC_ID}`,
+        method: "PATCH",
+        body: { status: "declined" },
+      });
       expect(ctx.addSys).toHaveBeenCalledWith("✅ Interest declined.", "success");
     });
 
+    it("declines with a bare id too", async () => {
+      mockRoutes({ [`/api/v1/acceptances/${ACC_ID}`]: { acceptance: {} } });
+      const ctx = makeCtx({ args: [ACC_ID] });
+      await handleDeclineInterest(ctx);
+      expect(calls()[0].body).toEqual({ status: "declined" });
+    });
+
     it("handles API error", async () => {
-      vi.mocked(global.fetch).mockRejectedValue(new Error(""));
-      const ctx = makeCtx({ args: ["a1"] });
+      mockFailure();
+      const ctx = makeCtx({ args: [ACC_ID] });
       await handleDeclineInterest(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(
         expect.stringContaining("Failed to decline interest"),
@@ -418,22 +524,92 @@ describe("marketplace handlers", () => {
   });
 
   describe("handleMarkComplete", () => {
-    it("requires contract id", async () => {
+    it("requires an id", async () => {
       const ctx = makeCtx();
       await handleMarkComplete(ctx);
-      expect(ctx.addSys).toHaveBeenCalledWith("Usage: /mark-complete <contract-id>", "error");
+      expect(ctx.addSys).toHaveBeenCalledWith(
+        "Usage: /mark-complete <contract-or-deal-id>",
+        "error"
+      );
     });
 
-    it("marks complete successfully", async () => {
-      vi.mocked(global.fetch).mockResolvedValue({ ok: true, json: async () => ({}) } as Response);
-      const ctx = makeCtx({ args: ["con-1"], session: { ...makeCtx().session, xp: 100 } });
+    it("completes a free-form deal via the acceptances endpoint", async () => {
+      mockRoutes({
+        "/api/v1/contracts/mine": [],
+        "/api/v1/acceptances/mine": [
+          { id: ACC_ID, status: "accepted", message: null, need: { id: NEED_ID, title: "Mow" } },
+        ],
+        [`/api/v1/acceptances/${ACC_ID}/complete`]: {
+          acceptance: { status: "completed" },
+          bothComplete: true,
+        },
+        "/api/v1/needs/mine": [],
+        "/api/v1/profiles/me": { reviewsReceived: [] },
+      });
+      const ctx = makeCtx({ args: [ACC_ID] });
       await handleMarkComplete(ctx);
+      const post = calls().find((c) => c.method === "POST");
+      expect(post).toEqual({
+        url: `/api/v1/acceptances/${ACC_ID}/complete`,
+        method: "POST",
+        body: undefined,
+      });
+      expect(ctx.addSys).toHaveBeenCalledWith(expect.stringContaining("Deal Complete"), "success");
       expect(ctx.setSession).toHaveBeenCalled();
     });
 
+    it("says it is waiting on the other party for a one-sided completion", async () => {
+      mockRoutes({
+        "/api/v1/contracts/mine": [],
+        "/api/v1/acceptances/mine": [
+          { id: ACC_ID, status: "accepted", message: null, need: { id: NEED_ID, title: "Mow" } },
+        ],
+        [`/api/v1/acceptances/${ACC_ID}/complete`]: {
+          acceptance: { status: "accepted" },
+          bothComplete: false,
+        },
+      });
+      const ctx = makeCtx({ args: [ACC_ID] });
+      await handleMarkComplete(ctx);
+      expect(ctx.addSys).toHaveBeenCalledWith("✅ Marked complete — waiting on them.", "success");
+      expect(ctx.setSession).not.toHaveBeenCalled();
+    });
+
+    it("keeps contract ids on the contracts endpoint", async () => {
+      mockRoutes({
+        "/api/v1/contracts/mine": [
+          { id: CON_ID, status: "active", partyAId: "profile-1", partyBId: "profile-2" },
+        ],
+        "/api/v1/acceptances/mine": [],
+        [`/api/v1/contracts/${CON_ID}/complete`]: {
+          contract: {
+            id: CON_ID,
+            status: "pending_completion",
+            partyAId: "profile-1",
+            partyASignedAt: "2026-01-01T00:00:00.000Z",
+            partyBSignedAt: "2026-01-01T00:00:00.000Z",
+            aMarkedComplete: true,
+            bMarkedComplete: false,
+          },
+        },
+      });
+      const ctx = makeCtx({ args: [CON_ID] });
+      await handleMarkComplete(ctx);
+      const post = calls().find((c) => c.method === "POST");
+      expect(post?.url).toBe(`/api/v1/contracts/${CON_ID}/complete`);
+      expect(ctx.addSys).toHaveBeenCalledWith("✅ Marked complete — waiting on them.", "success");
+    });
+
+    it("errors when the id matches nothing", async () => {
+      mockRoutes({ "/api/v1/contracts/mine": [], "/api/v1/acceptances/mine": [] });
+      const ctx = makeCtx({ args: [CON_ID] });
+      await handleMarkComplete(ctx);
+      expect(ctx.addSys).toHaveBeenCalledWith("No contract or deal found with that ID.", "error");
+    });
+
     it("handles API error", async () => {
-      vi.mocked(global.fetch).mockRejectedValue(new Error(""));
-      const ctx = makeCtx({ args: ["con-1"] });
+      mockFailure();
+      const ctx = makeCtx({ args: [CON_ID] });
       await handleMarkComplete(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(
         expect.stringContaining("Failed to mark complete"),
@@ -449,16 +625,25 @@ describe("marketplace handlers", () => {
       expect(ctx.addSys).toHaveBeenCalledWith("Usage: /repost <need-id>", "error");
     });
 
-    it("reposts successfully", async () => {
-      vi.mocked(global.fetch).mockResolvedValue({ ok: true, json: async () => ({}) } as Response);
-      const ctx = makeCtx({ args: ["n1"] });
+    it("reposts without promising feed placement", async () => {
+      mockRoutes({ [`/api/v1/needs/${NEED_ID}/repost`]: {} });
+      const ctx = makeCtx({ args: [NEED_ID] });
       await handleRepost(ctx);
-      expect(ctx.addSys).toHaveBeenCalledWith(expect.stringContaining("Need reposted"), "success");
+      expect(calls()[0]).toEqual({
+        url: `/api/v1/needs/${NEED_ID}/repost`,
+        method: "POST",
+        body: undefined,
+      });
+      expect(ctx.addSys).toHaveBeenCalledWith("✅ Need reposted!", "success");
+      expect(ctx.addSys).not.toHaveBeenCalledWith(
+        expect.stringContaining("top of the feed"),
+        "success"
+      );
     });
 
     it("handles API error", async () => {
-      vi.mocked(global.fetch).mockRejectedValue(new Error(""));
-      const ctx = makeCtx({ args: ["n1"] });
+      mockFailure();
+      const ctx = makeCtx({ args: [NEED_ID] });
       await handleRepost(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(expect.stringContaining("Failed to repost"), "error");
     });
@@ -472,25 +657,30 @@ describe("marketplace handlers", () => {
     });
 
     it("asks for typed confirmation before closing", async () => {
-      const ctx = makeCtx({ args: ["n1"] });
+      const ctx = makeCtx({ args: [NEED_ID] });
       await handleNeedClose(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(
-        expect.stringContaining("/need-close n1 confirm"),
+        expect.stringContaining(`/need-close ${NEED_ID} confirm`),
         "info"
       );
       expect(global.fetch).not.toHaveBeenCalled();
     });
 
-    it("closes need successfully once confirmed", async () => {
-      vi.mocked(global.fetch).mockResolvedValue({ ok: true, json: async () => ({}) } as Response);
-      const ctx = makeCtx({ args: ["n1", "confirm"] });
+    it("archives the need once confirmed", async () => {
+      mockRoutes({ [`/api/v1/needs/${NEED_ID}`]: { need: {} } });
+      const ctx = makeCtx({ args: [NEED_ID, "confirm"] });
       await handleNeedClose(ctx);
+      expect(calls()[0]).toEqual({
+        url: `/api/v1/needs/${NEED_ID}`,
+        method: "PATCH",
+        body: { status: "archived" },
+      });
       expect(ctx.addSys).toHaveBeenCalledWith(expect.stringContaining("archived"), "success");
     });
 
     it("handles API error", async () => {
-      vi.mocked(global.fetch).mockRejectedValue(new Error(""));
-      const ctx = makeCtx({ args: ["n1", "confirm"] });
+      mockFailure();
+      const ctx = makeCtx({ args: [NEED_ID, "confirm"] });
       await handleNeedClose(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(
         expect.stringContaining("Failed to archive need"),
@@ -507,25 +697,30 @@ describe("marketplace handlers", () => {
     });
 
     it("asks for typed confirmation before deleting", async () => {
-      const ctx = makeCtx({ args: ["n1"] });
+      const ctx = makeCtx({ args: [NEED_ID] });
       await handleNeedDelete(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(
-        expect.stringContaining("/need-delete n1 confirm"),
+        expect.stringContaining(`/need-delete ${NEED_ID} confirm`),
         "info"
       );
       expect(global.fetch).not.toHaveBeenCalled();
     });
 
-    it("deletes need successfully once confirmed", async () => {
-      vi.mocked(global.fetch).mockResolvedValue({ ok: true, json: async () => ({}) } as Response);
-      const ctx = makeCtx({ args: ["n1", "confirm"] });
+    it("deletes the need once confirmed", async () => {
+      mockRoutes({ [`/api/v1/needs/${NEED_ID}`]: { success: true } });
+      const ctx = makeCtx({ args: [NEED_ID, "confirm"] });
       await handleNeedDelete(ctx);
-      expect(ctx.addSys).toHaveBeenCalledWith("✅ Need n1 deleted.", "success");
+      expect(calls()[0]).toEqual({
+        url: `/api/v1/needs/${NEED_ID}`,
+        method: "DELETE",
+        body: undefined,
+      });
+      expect(ctx.addSys).toHaveBeenCalledWith(`✅ Need ${NEED_ID} deleted.`, "success");
     });
 
     it("handles API error", async () => {
-      vi.mocked(global.fetch).mockRejectedValue(new Error(""));
-      const ctx = makeCtx({ args: ["n1", "confirm"] });
+      mockFailure();
+      const ctx = makeCtx({ args: [NEED_ID, "confirm"] });
       await handleNeedDelete(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(
         expect.stringContaining("Failed to delete need"),
@@ -536,37 +731,60 @@ describe("marketplace handlers", () => {
 
   describe("handleContracts", () => {
     it("shows empty state", async () => {
-      vi.mocked(global.fetch).mockResolvedValue({
-        ok: true,
-        json: async () => ({ contracts: [] }),
-      } as Response);
+      mockRoutes({ "/api/v1/contracts/mine": [] });
       const ctx = makeCtx();
       await handleContracts(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(expect.stringContaining("No contracts yet"), "info");
     });
 
     it("lists contracts", async () => {
-      vi.mocked(global.fetch).mockResolvedValue({
-        ok: true,
-        json: async () => ({
-          contracts: [
-            {
-              id: "con-1",
-              status: "active",
-              need: { title: "Fix roof" },
-              partyA: { fullName: "Alice" },
-              partyB: { fullName: "Bob" },
-            },
-          ],
-        }),
-      } as Response);
+      mockRoutes({
+        "/api/v1/contracts/mine": [
+          {
+            id: CON_ID,
+            status: "active",
+            need: { title: "Fix roof" },
+            partyA: { fullName: "Alice" },
+            partyB: { fullName: "Bob" },
+          },
+        ],
+      });
       const ctx = makeCtx();
       await handleContracts(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(expect.stringContaining("Fix roof"), "info");
     });
 
+    it("filters client-side because the route ignores query params", async () => {
+      mockRoutes({
+        "/api/v1/contracts/mine": [
+          { id: CON_ID, status: "active", need: { title: "Active job" } },
+          { id: ACC2_ID, status: "completed", need: { title: "Done job" } },
+        ],
+      });
+      const ctx = makeCtx({ args: ["completed"] });
+      await handleContracts(ctx);
+      expect(calls()[0]).toEqual({
+        url: "/api/v1/contracts/mine",
+        method: "GET",
+        body: undefined,
+      });
+      const out = vi.mocked(ctx.addSys).mock.calls[0][0] as string;
+      expect(out).toContain("Done job");
+      expect(out).not.toContain("Active job");
+    });
+
+    it("rejects unknown filters including pending", async () => {
+      const ctx = makeCtx({ args: ["pending"] });
+      await handleContracts(ctx);
+      expect(ctx.addSys).toHaveBeenCalledWith(
+        "Usage: /contracts [active|completed|cancelled]",
+        "error"
+      );
+      expect(global.fetch).not.toHaveBeenCalled();
+    });
+
     it("handles API error", async () => {
-      vi.mocked(global.fetch).mockRejectedValue(new Error(""));
+      mockFailure();
       const ctx = makeCtx();
       await handleContracts(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(
@@ -588,23 +806,16 @@ describe("marketplace handlers", () => {
 
     it("reopens last viewed contract when no id", async () => {
       const ctx = makeCtx({
-        session: {
-          ...makeCtx().session,
-          lastViewed: { contractId: "b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e" },
-        },
+        session: { ...makeCtx().session, lastViewed: { contractId: CON_ID } },
       });
       await handleContract(ctx);
-      expect(ctx.router.push).toHaveBeenCalledWith(
-        "/contracts/b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e"
-      );
+      expect(ctx.router.push).toHaveBeenCalledWith(`/contracts/${CON_ID}`);
     });
 
     it("navigates to contract with valid uuid", async () => {
-      const ctx = makeCtx({ args: ["b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e"] });
+      const ctx = makeCtx({ args: [CON_ID] });
       await handleContract(ctx);
-      expect(ctx.router.push).toHaveBeenCalledWith(
-        "/contracts/b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e"
-      );
+      expect(ctx.router.push).toHaveBeenCalledWith(`/contracts/${CON_ID}`);
     });
   });
 
@@ -616,7 +827,7 @@ describe("marketplace handlers", () => {
     });
 
     it("rejects signature over 500 chars", async () => {
-      const ctx = makeCtx({ args: ["con-1", "x".repeat(501)] });
+      const ctx = makeCtx({ args: [CON_ID, "x".repeat(501)] });
       await handleSign(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(
         expect.stringContaining("under 500 characters"),
@@ -624,31 +835,57 @@ describe("marketplace handlers", () => {
       );
     });
 
-    it("signs successfully", async () => {
-      vi.mocked(global.fetch)
-        .mockResolvedValueOnce({ ok: true, json: async () => ({}) } as Response)
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => ({
-            contract: {
-              id: "con-1",
-              status: "pending_terms",
-              partyAId: "user-1",
-              partyASigned: true,
-              partyBSigned: false,
-              aMarkedComplete: false,
-              bMarkedComplete: false,
-            },
-          }),
-        } as Response);
-      const ctx = makeCtx({ args: ["con-1"] });
+    it("signs and strips surrounding quotes from the signature", async () => {
+      mockRoutes({
+        [`/api/v1/contracts/${CON_ID}/sign`]: { contract: {} },
+        [`/api/v1/contracts/${CON_ID}`]: {
+          contract: {
+            id: CON_ID,
+            status: "active",
+            partyAId: "profile-1",
+            partyBId: "profile-2",
+            partyASignedAt: "2026-01-01T00:00:00.000Z",
+            partyBSignedAt: "2026-01-02T00:00:00.000Z",
+            aMarkedComplete: false,
+            bMarkedComplete: false,
+          },
+        },
+      });
+      const ctx = makeCtx({ args: [CON_ID, '"Test', 'User"'] });
       await handleSign(ctx);
+      const post = calls().find((c) => c.method === "POST");
+      expect(post).toEqual({
+        url: `/api/v1/contracts/${CON_ID}/sign`,
+        method: "POST",
+        body: { signature: "Test User" },
+      });
       expect(ctx.addSys).toHaveBeenCalledWith(expect.stringContaining("Signed"), "success");
     });
 
+    it("signs without a signature body when none is given", async () => {
+      mockRoutes({
+        [`/api/v1/contracts/${CON_ID}/sign`]: { contract: {} },
+        [`/api/v1/contracts/${CON_ID}`]: {
+          contract: {
+            id: CON_ID,
+            status: "pending_terms",
+            partyAId: "profile-1",
+            partyASignedAt: "2026-01-01T00:00:00.000Z",
+            partyBSignedAt: null,
+            aMarkedComplete: false,
+            bMarkedComplete: false,
+          },
+        },
+      });
+      const ctx = makeCtx({ args: [CON_ID] });
+      await handleSign(ctx);
+      const post = calls().find((c) => c.method === "POST");
+      expect(post?.body).toBeUndefined();
+    });
+
     it("handles API error", async () => {
-      vi.mocked(global.fetch).mockRejectedValue(new Error(""));
-      const ctx = makeCtx({ args: ["con-1"] });
+      mockFailure();
+      const ctx = makeCtx({ args: [CON_ID] });
       await handleSign(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(
         expect.stringContaining("Failed to sign contract"),
@@ -658,62 +895,111 @@ describe("marketplace handlers", () => {
   });
 
   describe("handleComplete", () => {
-    it("requires contract id", async () => {
+    it("requires an id", async () => {
       const ctx = makeCtx();
       await handleComplete(ctx);
-      expect(ctx.addSys).toHaveBeenCalledWith("Usage: /complete <contract-id>", "error");
+      expect(ctx.addSys).toHaveBeenCalledWith("Usage: /complete <contract-or-deal-id>", "error");
     });
 
-    it("completes successfully", async () => {
-      vi.mocked(global.fetch)
-        .mockResolvedValueOnce({ ok: true, json: async () => ({}) } as Response)
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => ({
-            contract: {
-              id: "con-1",
-              status: "completed",
-              partyAId: "user-1",
-              partyASigned: true,
-              partyBSigned: true,
-              aMarkedComplete: true,
-              bMarkedComplete: true,
-            },
-          }),
-        } as Response)
-        .mockResolvedValueOnce({ ok: true, json: async () => ({ needs: [] }) } as Response)
-        .mockResolvedValueOnce({ ok: true, json: async () => ({ reviews: [] }) } as Response);
-      const ctx = makeCtx({ args: ["con-1"] });
+    it("completes a contract and grants XP only when both parties are done", async () => {
+      mockRoutes({
+        "/api/v1/contracts/mine": [
+          { id: CON_ID, status: "active", partyAId: "profile-1", partyBId: "profile-2" },
+        ],
+        "/api/v1/acceptances/mine": [],
+        [`/api/v1/contracts/${CON_ID}/complete`]: {
+          contract: {
+            id: CON_ID,
+            status: "completed",
+            partyAId: "profile-1",
+            partyBId: "profile-2",
+            partyASignedAt: "2026-01-01T00:00:00.000Z",
+            partyBSignedAt: "2026-01-01T00:00:00.000Z",
+            aMarkedComplete: true,
+            bMarkedComplete: true,
+          },
+        },
+        "/api/v1/needs/mine": [],
+        "/api/v1/profiles/me": { reviewsReceived: [] },
+      });
+      const ctx = makeCtx({ args: [CON_ID] });
       await handleComplete(ctx);
+      const post = calls().find((c) => c.method === "POST");
+      expect(post?.url).toBe(`/api/v1/contracts/${CON_ID}/complete`);
+      expect(ctx.addSys).toHaveBeenCalledWith(expect.stringContaining("Deal Complete"), "success");
+      const xpSession = vi.mocked(ctx.setSession).mock.calls[0][0];
+      expect(xpSession.xp).toBeGreaterThan(100);
+    });
+
+    it("grants no XP for a one-sided completion", async () => {
+      mockRoutes({
+        "/api/v1/contracts/mine": [
+          { id: CON_ID, status: "active", partyAId: "profile-1", partyBId: "profile-2" },
+        ],
+        "/api/v1/acceptances/mine": [],
+        [`/api/v1/contracts/${CON_ID}/complete`]: {
+          contract: {
+            id: CON_ID,
+            status: "pending_completion",
+            partyAId: "profile-1",
+            partyASignedAt: "2026-01-01T00:00:00.000Z",
+            partyBSignedAt: "2026-01-01T00:00:00.000Z",
+            aMarkedComplete: true,
+            bMarkedComplete: false,
+          },
+        },
+      });
+      const ctx = makeCtx({ args: [CON_ID] });
+      await handleComplete(ctx);
+      expect(ctx.addSys).toHaveBeenCalledWith("✅ Marked complete — waiting on them.", "success");
+      expect(ctx.setSession).not.toHaveBeenCalled();
+    });
+
+    it("completes a free-form deal via the acceptances endpoint", async () => {
+      mockRoutes({
+        "/api/v1/contracts/mine": [],
+        "/api/v1/acceptances/mine": [
+          { id: ACC_ID, status: "accepted", message: null, need: { id: NEED_ID, title: "Mow" } },
+        ],
+        [`/api/v1/acceptances/${ACC_ID}/complete`]: {
+          acceptance: { status: "completed" },
+          bothComplete: true,
+        },
+        "/api/v1/needs/mine": [],
+        "/api/v1/profiles/me": { reviewsReceived: [] },
+      });
+      const ctx = makeCtx({ args: [ACC_ID] });
+      await handleComplete(ctx);
+      const post = calls().find((c) => c.method === "POST");
+      expect(post?.url).toBe(`/api/v1/acceptances/${ACC_ID}/complete`);
       expect(ctx.setSession).toHaveBeenCalled();
     });
 
     it("awards badges on completion", async () => {
-      vi.mocked(global.fetch)
-        .mockResolvedValueOnce({ ok: true, json: async () => ({}) } as Response)
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => ({
-            contract: {
-              id: "con-1",
-              status: "completed",
-              partyAId: "user-1",
-              partyASigned: true,
-              partyBSigned: true,
-              aMarkedComplete: true,
-              bMarkedComplete: true,
-            },
-          }),
-        } as Response)
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => ({ needs: [{ id: "n1" }] }),
-        } as Response)
-        .mockResolvedValueOnce({ ok: true, json: async () => ({ reviews: [] }) } as Response);
+      mockRoutes({
+        "/api/v1/contracts/mine": [
+          { id: CON_ID, status: "active", partyAId: "profile-1", partyBId: "profile-2" },
+        ],
+        "/api/v1/acceptances/mine": [],
+        [`/api/v1/contracts/${CON_ID}/complete`]: {
+          contract: {
+            id: CON_ID,
+            status: "completed",
+            partyAId: "profile-1",
+            partyBId: "profile-2",
+            partyASignedAt: "2026-01-01T00:00:00.000Z",
+            partyBSignedAt: "2026-01-01T00:00:00.000Z",
+            aMarkedComplete: true,
+            bMarkedComplete: true,
+          },
+        },
+        "/api/v1/needs/mine": [{ id: NEED_ID }],
+        "/api/v1/profiles/me": { reviewsReceived: [] },
+      });
       const ctx = makeCtx({
-        args: ["con-1"],
+        args: [CON_ID],
         myProfile: {
-          id: "user-1",
+          id: "profile-1",
           fullName: "Test",
           jobsCompleted: 5,
           ratingAvg: 9.5,
@@ -725,8 +1011,8 @@ describe("marketplace handlers", () => {
     });
 
     it("handles API error", async () => {
-      vi.mocked(global.fetch).mockRejectedValue(new Error(""));
-      const ctx = makeCtx({ args: ["con-1"] });
+      mockFailure();
+      const ctx = makeCtx({ args: [CON_ID] });
       await handleComplete(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(
         expect.stringContaining("Failed to complete contract"),
@@ -742,25 +1028,31 @@ describe("marketplace handlers", () => {
       expect(ctx.addSys).toHaveBeenCalledWith("Usage: /cancel <contract-id> [reason]", "error");
     });
 
-    it("rejects reason over 2000 chars", async () => {
-      const ctx = makeCtx({ args: ["con-1", "x".repeat(2001)] });
+    it("rejects reason over 500 chars", async () => {
+      const ctx = makeCtx({ args: [CON_ID, "x".repeat(501)] });
       await handleCancel(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(
-        expect.stringContaining("under 2000 characters"),
+        expect.stringContaining("under 500 characters"),
         "error"
       );
+      expect(global.fetch).not.toHaveBeenCalled();
     });
 
-    it("cancels successfully", async () => {
-      vi.mocked(global.fetch).mockResolvedValue({ ok: true, json: async () => ({}) } as Response);
-      const ctx = makeCtx({ args: ["con-1", "changed my mind"] });
+    it("cancels with the cancelReason payload", async () => {
+      mockRoutes({ [`/api/v1/contracts/${CON_ID}/cancel`]: { contract: {} } });
+      const ctx = makeCtx({ args: [CON_ID, "changed my mind"] });
       await handleCancel(ctx);
+      expect(calls()[0]).toEqual({
+        url: `/api/v1/contracts/${CON_ID}/cancel`,
+        method: "POST",
+        body: { cancelReason: "changed my mind" },
+      });
       expect(ctx.addSys).toHaveBeenCalledWith("✅ Contract cancelled.", "success");
     });
 
     it("handles API error", async () => {
-      vi.mocked(global.fetch).mockRejectedValue(new Error(""));
-      const ctx = makeCtx({ args: ["con-1"] });
+      mockFailure();
+      const ctx = makeCtx({ args: [CON_ID] });
       await handleCancel(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(
         expect.stringContaining("Failed to cancel contract"),
@@ -779,19 +1071,24 @@ describe("marketplace handlers", () => {
       );
     });
 
-    it("rejects reason over 2000 chars", async () => {
-      const ctx = makeCtx({ args: ["con-1", "x".repeat(2001)] });
+    it("rejects reason over 500 chars", async () => {
+      const ctx = makeCtx({ args: [CON_ID, "x".repeat(501)] });
       await handleRequestCancel(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(
-        expect.stringContaining("under 2000 characters"),
+        expect.stringContaining("under 500 characters"),
         "error"
       );
     });
 
-    it("requests cancel successfully", async () => {
-      vi.mocked(global.fetch).mockResolvedValue({ ok: true, json: async () => ({}) } as Response);
-      const ctx = makeCtx({ args: ["con-1"] });
+    it("requests cancel with the reason payload", async () => {
+      mockRoutes({ [`/api/v1/contracts/${CON_ID}/request-cancel`]: { contract: {} } });
+      const ctx = makeCtx({ args: [CON_ID] });
       await handleRequestCancel(ctx);
+      expect(calls()[0]).toEqual({
+        url: `/api/v1/contracts/${CON_ID}/request-cancel`,
+        method: "POST",
+        body: { reason: "Cancel request via Relay" },
+      });
       expect(ctx.addSys).toHaveBeenCalledWith(
         expect.stringContaining("Cancellation requested"),
         "success"
@@ -799,8 +1096,8 @@ describe("marketplace handlers", () => {
     });
 
     it("handles API error", async () => {
-      vi.mocked(global.fetch).mockRejectedValue(new Error(""));
-      const ctx = makeCtx({ args: ["con-1"] });
+      mockFailure();
+      const ctx = makeCtx({ args: [CON_ID] });
       await handleRequestCancel(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(
         expect.stringContaining("Failed to request cancel"),
@@ -820,31 +1117,50 @@ describe("marketplace handlers", () => {
     });
 
     it("rejects invalid action", async () => {
-      const ctx = makeCtx({ args: ["con-1", "maybe"] });
+      const ctx = makeCtx({ args: [CON_ID, "maybe"] });
       await handleRespondCancel(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(
         "Usage: /respond-cancel <contract-id> approve|reject",
         "error"
       );
+      expect(global.fetch).not.toHaveBeenCalled();
     });
 
-    it("approves cancellation", async () => {
-      vi.mocked(global.fetch).mockResolvedValue({ ok: true, json: async () => ({}) } as Response);
-      const ctx = makeCtx({ args: ["con-1", "approve"] });
+    it("approves with { agree: true }", async () => {
+      mockRoutes({ [`/api/v1/contracts/${CON_ID}/respond-cancel`]: { contract: {} } });
+      const ctx = makeCtx({ args: [CON_ID, "approve"] });
       await handleRespondCancel(ctx);
+      expect(calls()[0]).toEqual({
+        url: `/api/v1/contracts/${CON_ID}/respond-cancel`,
+        method: "POST",
+        body: { agree: true },
+      });
       expect(ctx.addSys).toHaveBeenCalledWith("✅ Cancellation approved.", "success");
     });
 
-    it("rejects cancellation", async () => {
-      vi.mocked(global.fetch).mockResolvedValue({ ok: true, json: async () => ({}) } as Response);
-      const ctx = makeCtx({ args: ["con-1", "reject"] });
+    it("rejects with { agree: false }", async () => {
+      mockRoutes({ [`/api/v1/contracts/${CON_ID}/respond-cancel`]: { contract: {} } });
+      const ctx = makeCtx({ args: [CON_ID, "reject"] });
       await handleRespondCancel(ctx);
+      expect(calls()[0].body).toEqual({ agree: false });
       expect(ctx.addSys).toHaveBeenCalledWith("✅ Cancellation rejected.", "success");
     });
 
+    it("maps the agree|decline synonyms", async () => {
+      mockRoutes({ [`/api/v1/contracts/${CON_ID}/respond-cancel`]: { contract: {} } });
+      const approveCtx = makeCtx({ args: [CON_ID, "agree"] });
+      await handleRespondCancel(approveCtx);
+      expect(calls()[0].body).toEqual({ agree: true });
+
+      vi.mocked(global.fetch).mockClear();
+      const declineCtx = makeCtx({ args: [CON_ID, "decline"] });
+      await handleRespondCancel(declineCtx);
+      expect(calls()[0].body).toEqual({ agree: false });
+    });
+
     it("handles API error", async () => {
-      vi.mocked(global.fetch).mockRejectedValue(new Error(""));
-      const ctx = makeCtx({ args: ["con-1", "approve"] });
+      mockFailure();
+      const ctx = makeCtx({ args: [CON_ID, "approve"] });
       await handleRespondCancel(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(
         expect.stringContaining("Failed to respond"),
@@ -861,15 +1177,20 @@ describe("marketplace handlers", () => {
     });
 
     it("sends reminder successfully", async () => {
-      vi.mocked(global.fetch).mockResolvedValue({ ok: true, json: async () => ({}) } as Response);
-      const ctx = makeCtx({ args: ["con-1"] });
+      mockRoutes({ [`/api/v1/contracts/${CON_ID}/remind-sign`]: {} });
+      const ctx = makeCtx({ args: [CON_ID] });
       await handleRemind(ctx);
+      expect(calls()[0]).toEqual({
+        url: `/api/v1/contracts/${CON_ID}/remind-sign`,
+        method: "POST",
+        body: undefined,
+      });
       expect(ctx.addSys).toHaveBeenCalledWith("✅ Reminder sent.", "success");
     });
 
     it("handles API error", async () => {
-      vi.mocked(global.fetch).mockRejectedValue(new Error(""));
-      const ctx = makeCtx({ args: ["con-1"] });
+      mockFailure();
+      const ctx = makeCtx({ args: [CON_ID] });
       await handleRemind(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(
         expect.stringContaining("Failed to send reminder"),
@@ -886,9 +1207,14 @@ describe("marketplace handlers", () => {
     });
 
     it("submits terms", async () => {
-      vi.mocked(global.fetch).mockResolvedValue({ ok: true, json: async () => ({}) } as Response);
-      const ctx = makeCtx({ args: ["submit", "con-1"] });
+      mockRoutes({ [`/api/v1/contracts/${CON_ID}`]: { contract: {} } });
+      const ctx = makeCtx({ args: ["submit", CON_ID] });
       await handleTerms(ctx);
+      expect(calls()[0]).toEqual({
+        url: `/api/v1/contracts/${CON_ID}`,
+        method: "PATCH",
+        body: { submitTerms: true },
+      });
       expect(ctx.addSys).toHaveBeenCalledWith("✅ Terms submitted.", "success");
     });
 
@@ -898,10 +1224,20 @@ describe("marketplace handlers", () => {
       expect(ctx.addSys).toHaveBeenCalledWith("Usage: /terms submit <contract-id>", "error");
     });
 
-    it("agrees to terms", async () => {
-      vi.mocked(global.fetch).mockResolvedValue({ ok: true, json: async () => ({}) } as Response);
-      const ctx = makeCtx({ args: ["agree", "con-1"] });
+    it("agrees to terms with the updatedAt race-check field", async () => {
+      mockRoutes({
+        [`/api/v1/contracts/${CON_ID}`]: {
+          contract: { id: CON_ID, updatedAt: "2026-01-01T00:00:00.000Z" },
+        },
+      });
+      const ctx = makeCtx({ args: ["agree", CON_ID] });
       await handleTerms(ctx);
+      const patch = calls().find((c) => c.method === "PATCH");
+      expect(patch).toEqual({
+        url: `/api/v1/contracts/${CON_ID}`,
+        method: "PATCH",
+        body: { agree: true, updatedAt: "2026-01-01T00:00:00.000Z" },
+      });
       expect(ctx.addSys).toHaveBeenCalledWith("✅ Terms agreed.", "success");
     });
 
@@ -911,21 +1247,43 @@ describe("marketplace handlers", () => {
       expect(ctx.addSys).toHaveBeenCalledWith("Usage: /terms agree <contract-id>", "error");
     });
 
-    it("proposes terms", async () => {
-      vi.mocked(global.fetch).mockResolvedValue({ ok: true, json: async () => ({}) } as Response);
-      const ctx = makeCtx({ args: ["con-1", "Payment", "on", "delivery"] });
+    it("proposes terms into the caller's own party field (party A)", async () => {
+      mockRoutes({
+        [`/api/v1/contracts/${CON_ID}`]: {
+          contract: { id: CON_ID, partyAId: "profile-1", updatedAt: "2026-01-01T00:00:00.000Z" },
+        },
+      });
+      const ctx = makeCtx({ args: [CON_ID, "Payment", "on", "delivery"] });
       await handleTerms(ctx);
+      const patch = calls().find((c) => c.method === "PATCH");
+      expect(patch).toEqual({
+        url: `/api/v1/contracts/${CON_ID}`,
+        method: "PATCH",
+        body: { partyATerms: "Payment on delivery" },
+      });
       expect(ctx.addSys).toHaveBeenCalledWith("✅ Terms proposed.", "success");
     });
 
+    it("proposes terms into the caller's own party field (party B)", async () => {
+      mockRoutes({
+        [`/api/v1/contracts/${CON_ID}`]: {
+          contract: { id: CON_ID, partyAId: "profile-2", updatedAt: "2026-01-01T00:00:00.000Z" },
+        },
+      });
+      const ctx = makeCtx({ args: [CON_ID, "My terms"] });
+      await handleTerms(ctx);
+      const patch = calls().find((c) => c.method === "PATCH");
+      expect(patch?.body).toEqual({ partyBTerms: "My terms" });
+    });
+
     it("shows propose usage when text missing", async () => {
-      const ctx = makeCtx({ args: ["con-1"] });
+      const ctx = makeCtx({ args: [CON_ID] });
       await handleTerms(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(expect.stringContaining("Usage: /terms"), "error");
     });
 
     it("rejects terms over 5000 chars", async () => {
-      const ctx = makeCtx({ args: ["con-1", "x".repeat(5001)] });
+      const ctx = makeCtx({ args: [CON_ID, "x".repeat(5001)] });
       await handleTerms(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(
         expect.stringContaining("under 5000 characters"),
@@ -934,8 +1292,8 @@ describe("marketplace handlers", () => {
     });
 
     it("handles API error", async () => {
-      vi.mocked(global.fetch).mockRejectedValue(new Error(""));
-      const ctx = makeCtx({ args: ["con-1", "some terms"] });
+      mockFailure();
+      const ctx = makeCtx({ args: [CON_ID, "some terms"] });
       await handleTerms(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(
         expect.stringContaining("Failed to propose terms"),
@@ -952,9 +1310,14 @@ describe("marketplace handlers", () => {
     });
 
     it("escalates successfully", async () => {
-      vi.mocked(global.fetch).mockResolvedValue({ ok: true, json: async () => ({}) } as Response);
-      const ctx = makeCtx({ args: ["con-1"] });
+      mockRoutes({ [`/api/v1/contracts/${CON_ID}/escalate-cancel`]: {} });
+      const ctx = makeCtx({ args: [CON_ID] });
       await handleEscalate(ctx);
+      expect(calls()[0]).toEqual({
+        url: `/api/v1/contracts/${CON_ID}/escalate-cancel`,
+        method: "POST",
+        body: undefined,
+      });
       expect(ctx.addSys).toHaveBeenCalledWith(
         expect.stringContaining("escalated to dispute resolution"),
         "success"
@@ -962,8 +1325,8 @@ describe("marketplace handlers", () => {
     });
 
     it("handles API error", async () => {
-      vi.mocked(global.fetch).mockRejectedValue(new Error(""));
-      const ctx = makeCtx({ args: ["con-1"] });
+      mockFailure();
+      const ctx = makeCtx({ args: [CON_ID] });
       await handleEscalate(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(
         expect.stringContaining("Failed to escalate"),
@@ -976,7 +1339,7 @@ describe("marketplace handlers", () => {
     it("shows reputation", async () => {
       const ctx = makeCtx({
         myProfile: {
-          id: "user-1",
+          id: "profile-1",
           ratingAvg: 4.5,
           ratingCount: 10,
           jobsCompleted: 5,
@@ -988,11 +1351,8 @@ describe("marketplace handlers", () => {
   });
 
   describe("handleReview", () => {
-    it("starts wizard when no args", async () => {
-      vi.mocked(global.fetch).mockResolvedValue({
-        ok: true,
-        json: async () => ({ contracts: [], acceptances: [] }),
-      } as Response);
+    it("starts wizard when no completed deals exist", async () => {
+      mockRoutes({ "/api/v1/contracts/mine": [], "/api/v1/acceptances/mine": [] });
       const ctx = makeCtx();
       await handleReview(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(
@@ -1001,84 +1361,136 @@ describe("marketplace handlers", () => {
       );
     });
 
-    it("starts wizard with no completed deals", async () => {
-      vi.mocked(global.fetch).mockResolvedValue({
-        ok: true,
-        json: async () => ({ contracts: [{ id: "c1", status: "active" }], acceptances: [] }),
-      } as Response);
-      const ctx = makeCtx();
-      await handleReview(ctx);
-      expect(ctx.addSys).toHaveBeenCalledWith(
-        expect.stringContaining("No completed deals"),
-        "info"
-      );
-    });
-
-    it("submits review for contract", async () => {
-      vi.mocked(global.fetch)
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => ({
-            contracts: [
-              {
-                id: "con-1",
-                status: "completed",
-                partyAId: "user-1",
-                partyBId: "user-2",
-                need: { title: "Fix roof" },
-              },
-            ],
-            acceptances: [],
-          }),
-        } as Response)
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => ({ contracts: [], acceptances: [] }),
-        } as Response)
-        .mockResolvedValueOnce({ ok: true, json: async () => ({}) } as Response);
-      const ctx = makeCtx({ args: ["con-1", "9", "Great work"] });
-      await handleReview(ctx);
-      expect(ctx.addSys).toHaveBeenCalledWith("✅ Review submitted! +10 XP", "success");
-      expect(ctx.setSession).toHaveBeenCalled();
-    });
-
-    it("submits review for acceptance", async () => {
-      vi.mocked(global.fetch).mockImplementation(async (input: RequestInfo | URL) => {
-        const url = String(input);
-        if (url.includes("/contracts/mine")) {
-          return { ok: true, json: async () => ({ contracts: [] }) } as Response;
-        }
-        if (url.includes("/acceptances/mine")) {
-          return {
-            ok: true,
-            json: async () => ({
-              acceptances: [
-                {
-                  id: "acc-1",
-                  status: "completed",
-                  userId: "user-2",
-                  need: { id: "n1", posterId: "user-1" },
-                },
-              ],
-            }),
-          } as Response;
-        }
-        if (url.includes("/needs/")) {
-          return { ok: true, json: async () => ({ need: { posterId: "user-1" } }) } as Response;
-        }
-        return { ok: true, json: async () => ({}) } as Response;
+    it("offers only completed deals in the wizard", async () => {
+      mockRoutes({
+        "/api/v1/contracts/mine": [
+          { id: CON_ID, status: "completed", need: { title: "Fix roof" } },
+          { id: ACC2_ID, status: "active", need: { title: "Active job" } },
+        ],
+        "/api/v1/acceptances/mine": [
+          { id: ACC_ID, status: "accepted", message: null, need: { id: NEED_ID, title: "Mow" } },
+          {
+            id: ACC2_ID,
+            status: "completed",
+            message: null,
+            need: { id: NEED_ID, title: "Paint" },
+          },
+        ],
       });
-      const ctx = makeCtx({ args: ["acc-1", "8", "Good"] });
+      const ctx = makeCtx();
       await handleReview(ctx);
-      expect(ctx.addSys).toHaveBeenCalledWith("✅ Review submitted! +10 XP", "success");
+      const wizard = vi.mocked(ctx.setWizard).mock.calls[0][0];
+      const choices = (wizard?.data as { _dealChoices: { value: string; label: string }[] })
+        ._dealChoices;
+      const labels = choices.map((c) => c.label).join("\n");
+      expect(labels).toContain("Fix roof");
+      expect(labels).toContain("Paint");
+      expect(labels).not.toContain("Mow");
+      expect(labels).not.toContain("Active job");
+    });
+
+    it("submits a contract review with the receiver derived from the caller's party", async () => {
+      mockRoutes({
+        "/api/v1/contracts/mine": [
+          {
+            id: CON_ID,
+            status: "completed",
+            partyAId: "profile-1",
+            partyBId: "profile-2",
+            need: { title: "Fix roof" },
+          },
+        ],
+        "/api/v1/acceptances/mine": [],
+        "/api/v1/reviews": { review: {} },
+      });
+      const ctx = makeCtx({ args: [CON_ID, "9", "Great work"] });
+      await handleReview(ctx);
+      const post = calls().find((c) => c.method === "POST");
+      expect(post).toEqual({
+        url: "/api/v1/reviews",
+        method: "POST",
+        body: { contractId: CON_ID, receiverId: "profile-2", rating: 9, comment: "Great work" },
+      });
+      expect(ctx.addSys).toHaveBeenCalledWith("✅ Review submitted!", "success");
+      const xpSession = vi.mocked(ctx.setSession).mock.calls[0][0];
+      expect(xpSession.xp).toBeGreaterThan(100);
+    });
+
+    it("reviews a free-form deal as the fulfiller, receiver is the poster", async () => {
+      mockRoutes({
+        "/api/v1/contracts/mine": [],
+        "/api/v1/acceptances/mine": [
+          {
+            id: ACC_ID,
+            status: "completed",
+            message: null,
+            userId: "profile-1",
+            need: { id: NEED_ID, title: "Mow lawn", posterId: "profile-2" },
+          },
+        ],
+        "/api/v1/reviews": { review: {} },
+      });
+      const ctx = makeCtx({ args: [ACC_ID, "8", "Good"] });
+      await handleReview(ctx);
+      const post = calls().find((c) => c.method === "POST");
+      expect(post?.body).toEqual({
+        acceptanceId: ACC_ID,
+        receiverId: "profile-2",
+        rating: 8,
+        comment: "Good",
+      });
+      expect(ctx.addSys).toHaveBeenCalledWith("✅ Review submitted!", "success");
+    });
+
+    it("reviews a poster-side deal, receiver is the fulfiller", async () => {
+      mockRoutes({
+        "/api/v1/contracts/mine": [],
+        "/api/v1/acceptances/mine": [
+          {
+            id: ACC_ID,
+            status: "completed",
+            message: null,
+            userId: "profile-9",
+            asPoster: true,
+            need: { id: NEED_ID, title: "Mow lawn", posterId: "profile-1" },
+          },
+        ],
+        "/api/v1/reviews": { review: {} },
+      });
+      const ctx = makeCtx({ args: [ACC_ID, "7"] });
+      await handleReview(ctx);
+      const post = calls().find((c) => c.method === "POST");
+      expect(post?.body).toEqual({
+        acceptanceId: ACC_ID,
+        receiverId: "profile-9",
+        rating: 7,
+        comment: "",
+      });
+    });
+
+    it("falls back to fetching the need when the row has no posterId", async () => {
+      mockRoutes({
+        "/api/v1/contracts/mine": [],
+        "/api/v1/acceptances/mine": [
+          { id: ACC_ID, status: "completed", message: null, need: { id: NEED_ID, title: "Mow" } },
+        ],
+        [`/api/v1/needs/${NEED_ID}`]: { need: { id: NEED_ID, posterId: "profile-2" } },
+        "/api/v1/reviews": { review: {} },
+      });
+      const ctx = makeCtx({ args: [ACC_ID, "8", "Good"] });
+      await handleReview(ctx);
+      const post = calls().find((c) => c.method === "POST");
+      expect(post?.body).toEqual({
+        acceptanceId: ACC_ID,
+        receiverId: "profile-2",
+        rating: 8,
+        comment: "Good",
+      });
     });
 
     it("errors for invalid rating", async () => {
-      vi.mocked(global.fetch).mockResolvedValue({
-        ok: true,
-        json: async () => ({ contracts: [], acceptances: [] }),
-      } as Response);
-      const ctx = makeCtx({ args: ["con-1", "15"] });
+      mockRoutes({ "/api/v1/contracts/mine": [], "/api/v1/acceptances/mine": [] });
+      const ctx = makeCtx({ args: [CON_ID, "15"] });
       await handleReview(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(
         expect.stringContaining("No completed deals"),
@@ -1087,11 +1499,8 @@ describe("marketplace handlers", () => {
     });
 
     it("errors when no matching contract or acceptance", async () => {
-      vi.mocked(global.fetch).mockResolvedValue({
-        ok: true,
-        json: async () => ({ contracts: [], acceptances: [] }),
-      } as Response);
-      const ctx = makeCtx({ args: ["con-1", "5"] });
+      mockRoutes({ "/api/v1/contracts/mine": [], "/api/v1/acceptances/mine": [] });
+      const ctx = makeCtx({ args: [CON_ID, "5"] });
       await handleReview(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(
         expect.stringContaining("No completed contract"),
@@ -1100,8 +1509,8 @@ describe("marketplace handlers", () => {
     });
 
     it("handles API error", async () => {
-      vi.mocked(global.fetch).mockRejectedValue(new Error(""));
-      const ctx = makeCtx({ args: ["con-1", "5"] });
+      mockFailure();
+      const ctx = makeCtx({ args: [CON_ID, "5"] });
       await handleReview(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(
         expect.stringContaining("Failed to submit review"),
@@ -1118,11 +1527,10 @@ describe("marketplace handlers", () => {
     });
 
     it("loads need and starts wizard", async () => {
-      vi.mocked(global.fetch).mockResolvedValue({
-        ok: true,
-        json: async () => ({
+      mockRoutes({
+        [`/api/v1/needs/${NEED_ID}`]: {
           need: {
-            id: "n1",
+            id: NEED_ID,
             title: "Fix roof",
             description: "Leaky roof",
             offerType: "service",
@@ -1130,26 +1538,16 @@ describe("marketplace handlers", () => {
             offerValue: 100,
             locationName: "Woy Woy",
           },
-        }),
-      } as Response);
-      const ctx = makeCtx({ args: ["n1"] });
-      await handleNeedEdit(ctx);
-      expect(ctx.setWizard).toHaveBeenCalled();
-    });
-
-    it("errors when need not found", async () => {
-      vi.mocked(global.fetch).mockResolvedValue({
-        ok: true,
-        json: async () => ({ need: null }),
-      } as Response);
-      const ctx = makeCtx({ args: ["n1"] });
+        },
+      });
+      const ctx = makeCtx({ args: [NEED_ID] });
       await handleNeedEdit(ctx);
       expect(ctx.setWizard).toHaveBeenCalled();
     });
 
     it("handles API error", async () => {
-      vi.mocked(global.fetch).mockRejectedValue(new Error(""));
-      const ctx = makeCtx({ args: ["n1"] });
+      mockFailure();
+      const ctx = makeCtx({ args: [NEED_ID] });
       await handleNeedEdit(ctx);
       expect(ctx.addSys).toHaveBeenCalledWith(
         expect.stringContaining("Failed to load need"),
@@ -1159,11 +1557,24 @@ describe("marketplace handlers", () => {
   });
 
   describe("handlePost", () => {
-    it("starts post wizard", async () => {
+    it("starts post wizard when the mobile is verified", async () => {
       const ctx = makeCtx();
       await handlePost(ctx);
       expect(ctx.setWizard).toHaveBeenCalled();
       expect(ctx.addSys).toHaveBeenCalledWith(expect.stringContaining("Need Creator"), "info");
+    });
+
+    it("stops with guidance when the mobile is not verified", async () => {
+      const ctx = makeCtx({
+        myProfile: {
+          id: "profile-1",
+          fullName: "Test User",
+          mobileVerified: false,
+        } as unknown as MyProfile,
+      });
+      await handlePost(ctx);
+      expect(ctx.setWizard).not.toHaveBeenCalled();
+      expect(ctx.addSys).toHaveBeenCalledWith(expect.stringContaining("verified mobile"), "error");
     });
   });
 });

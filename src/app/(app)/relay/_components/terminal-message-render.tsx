@@ -103,7 +103,10 @@ function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
 }
 
 export function TerminalMessageRender({ content }: { content: string }) {
-  const replyRegex = /^>reply:([^:]+):([^:]+):(.+)\n/;
+  // Only a real message id (uuid) marks a reply header — anything else is
+  // plain text a user typed and must render as-is, not as a forged quote.
+  const replyRegex =
+    /^>reply:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}):([^:]+):(.+)\n/i;
   const replyMatch = content.match(replyRegex);
   const actualContent = replyMatch ? content.slice(replyMatch[0].length) : content;
 
@@ -112,6 +115,7 @@ export function TerminalMessageRender({ content }: { content: string }) {
   // Non-global twin for membership tests — .test() on a /g regex is stateful
   // (lastIndex) and can intermittently fail to linkify a URL.
   const linkTestRegex = /^https?:\/\/[^\s]+$/;
+  const trailingPunctRegex = /[.,!?;:'"()\[\]]+$/;
 
   const isSafeUrl = (url: string): boolean => {
     try {
@@ -122,18 +126,33 @@ export function TerminalMessageRender({ content }: { content: string }) {
     }
   };
 
+  // Slice without splitting a surrogate pair — a lone half renders as �
+  const sliceSafe = (text: string, max: number): string => {
+    if (text.length <= max) return text;
+    let cut = max;
+    const code = text.charCodeAt(cut - 1);
+    if (code >= 0xd800 && code <= 0xdbff) cut -= 1;
+    return text.slice(0, cut) + "…";
+  };
+
   const rendered = segments.map((seg, i) => {
     if (linkTestRegex.test(seg) && isSafeUrl(seg)) {
+      // Keep sentence punctuation (., !, ?, ) …) out of the href
+      const punctMatch = seg.match(trailingPunctRegex);
+      const trailing = punctMatch ? punctMatch[0] : "";
+      const href = trailing ? seg.slice(0, seg.length - trailing.length) : seg;
       return (
-        <a
-          key={"link-" + i}
-          href={seg}
-          target="_blank"
-          rel="noopener noreferrer"
-          style={{ color: "var(--term-accent)", textDecoration: "underline" }}
-        >
-          {seg.length > 50 ? seg.slice(0, 50) + "…" : seg}
-        </a>
+        <span key={"link-" + i}>
+          <a
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{ color: "var(--term-accent)", textDecoration: "underline" }}
+          >
+            {sliceSafe(href, 50)}
+          </a>
+          {trailing}
+        </span>
       );
     }
     return <span key={"txt-" + i}>{renderInline(seg, "seg-" + i)}</span>;
@@ -148,8 +167,7 @@ export function TerminalMessageRender({ content }: { content: string }) {
         style={{ borderColor: "var(--term-muted)", color: "var(--term-muted)" }}
       >
         <CornerDownRight className="mr-1 inline h-3 w-3" />
-        {replyMatch[2]}:{" "}
-        {replyMatch[3].length > 60 ? replyMatch[3].slice(0, 60) + "…" : replyMatch[3]}
+        {replyMatch[2]}: {sliceSafe(replyMatch[3], 60)}
       </div>
       {rendered}
     </>

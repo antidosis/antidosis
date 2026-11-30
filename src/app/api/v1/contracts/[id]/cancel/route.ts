@@ -1,13 +1,12 @@
 import { type NextRequest, NextResponse } from "next/server";
 
-import { z } from "zod";
-
 import { withApiHandler } from "@/lib/api-handler";
 import { auditLog, getClientInfo } from "@/lib/audit";
 import { logContractEvent } from "@/lib/contract-events";
 import { requireActiveAccount } from "@/lib/participation";
 import { prisma } from "@/lib/prisma";
 import { rateLimit, getRateLimitIdentifier } from "@/lib/rate-limit";
+import { cancelContractSchema } from "@/lib/schemas";
 import { createClient } from "@/lib/supabase/server";
 
 export const POST = withApiHandler(
@@ -57,10 +56,7 @@ export const POST = withApiHandler(
     } catch {
       // no body or invalid JSON — treat as empty
     }
-    const cancelSchema = z.object({
-      cancelReason: z.string().max(500).optional(),
-    });
-    const parsed = cancelSchema.safeParse(body);
+    const parsed = cancelContractSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
         { error: "Invalid input", details: parsed.error.flatten() },

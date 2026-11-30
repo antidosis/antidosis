@@ -377,7 +377,7 @@ export function TerminalMessageList({
                     )}
                   </div>
                 )}
-                <div className="pl-[52px] text-[13px]">
+                <div className="pl-[52px] text-[13px] whitespace-pre-wrap break-words">
                   <TerminalMessageRender content={msg.content} />
                 </div>
                 {msg.attachments.length > 0 && (

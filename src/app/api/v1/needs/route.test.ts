@@ -234,6 +234,25 @@ describe("POST /api/v1/needs (participation gate)", () => {
     expect(mockRateLimit).not.toHaveBeenCalled();
   });
 
+  it("joins Zod issue messages into the error string on invalid input", async () => {
+    mockRateLimit.mockResolvedValue({ allowed: true });
+    mockProfileFindUnique.mockResolvedValue({
+      id: "profile-1",
+      mobileVerified: true,
+      bannedAt: null,
+      mobile: "+61400000000",
+    });
+
+    const res = await POST(makePost({}));
+    const body = await res.json();
+
+    expect(res.status).toBe(400);
+    expect(body.error).not.toBe("Invalid request");
+    expect(body.error).toContain("title:");
+    expect(body.error).toContain("description:");
+    expect(mockNeedCreate).not.toHaveBeenCalled();
+  });
+
   it("stores urgency and opt-in contact without copying the phone number", async () => {
     mockRateLimit.mockResolvedValue({ allowed: true });
     mockProfileFindUnique.mockResolvedValue({

@@ -69,7 +69,22 @@ function detectTypeFromBuffer(buffer: Buffer): { type: string; ext: string } | n
   ) {
     return { type: "audio/mpeg", ext: "mp3" };
   }
+  // M4A/MP4 audio (Safari voice recordings): ISO BMFF "ftyp" box with an
+  // audio major brand. HEIC images share the container and are rejected
+  // separately in the route.
+  if (buffer.length >= 12 && buffer.toString("ascii", 4, 8) === "ftyp") {
+    const brand = buffer.toString("ascii", 8, 12).trim();
+    if (brand === "M4A" || brand === "M4B") {
+      return { type: "audio/mp4", ext: "m4a" };
+    }
+  }
   return null;
+}
+
+function isHeicBuffer(buffer: Buffer): boolean {
+  if (buffer.length < 12 || buffer.toString("ascii", 4, 8) !== "ftyp") return false;
+  const brand = buffer.toString("ascii", 8, 12);
+  return ["heic", "heix", "hevc", "hevx", "heim", "heis", "mif1", "msf1"].includes(brand);
 }
 
 export const dynamic = "force-dynamic";
@@ -122,10 +137,18 @@ export const POST = withApiHandler(async (req: NextRequest) => {
 
   const detected = detectTypeFromBuffer(buffer);
   if (!detected) {
+    if (isHeicBuffer(buffer)) {
+      return NextResponse.json(
+        {
+          error: "HEIC images are not supported. Convert the photo to JPEG or PNG and try again.",
+        },
+        { status: 400 }
+      );
+    }
     return NextResponse.json(
       {
         error:
-          "Invalid file type. Only images (JPEG, PNG, WebP, GIF) and audio (WebM, OGG, WAV, MP3) are allowed.",
+          "Invalid file type. Only images (JPEG, PNG, WebP, GIF) and audio (WebM, OGG, WAV, MP3, M4A) are allowed.",
       },
       { status: 400 }
     );
@@ -154,5 +177,5 @@ export const POST = withApiHandler(async (req: NextRequest) => {
     data: { publicUrl },
   } = serviceClient.storage.from(bucket).getPublicUrl(data.path);
 
-  return NextResponse.json({ url: publicUrl, path: data.path });
+  return NextResponse.json({ url: publicUrl, path: data.path, contentType: detected.type });
 });

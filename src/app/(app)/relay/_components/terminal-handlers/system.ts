@@ -1,6 +1,12 @@
 "use client";
 
-import { generateHelpText, generateCommandsText, generateWhatisText } from "../terminal-commands";
+import {
+  COMMANDS,
+  generateHelpText,
+  generateCommandsText,
+  generateWhatisText,
+  type CommandCategory,
+} from "../terminal-commands";
 import { roomKeyOf } from "../terminal-types";
 import type { Msg, SysMsg } from "../terminal-types";
 import { popUndo, peekUndo, formatUndoDescription } from "../terminal-undo";
@@ -19,7 +25,20 @@ export async function handleHelp(ctx: HandlerContext): Promise<HandlerResult> {
 }
 
 export async function handleCommands(ctx: HandlerContext): Promise<HandlerResult> {
-  ctx.addSys(generateCommandsText(ctx.isAdmin), "info");
+  const arg = ctx.args[0]?.toLowerCase();
+  if (!arg || arg === "advanced") {
+    ctx.addSys(generateCommandsText(ctx.isAdmin), "info");
+    return { handled: true };
+  }
+  const categories = new Set(COMMANDS.map((c) => c.category));
+  if (!categories.has(arg as CommandCategory)) {
+    ctx.addSys(
+      `Unknown category "${arg}".\nAvailable: ${[...categories].join(", ")}\n\n💡 /commands for the full list`,
+      "error"
+    );
+    return { handled: true };
+  }
+  ctx.addSys(generateHelpText(ctx.isAdmin, ctx.myProfile?.fullName || "User", false, arg), "info");
   return { handled: true };
 }
 
@@ -46,25 +65,61 @@ export async function handleGoto(ctx: HandlerContext): Promise<HandlerResult> {
   return { handled: true };
 }
 
+const HISTORY_WINDOW = 20;
+
 export async function handleHistory(ctx: HandlerContext): Promise<HandlerResult> {
   const hist = ctx.cmdHistory || [];
   if (!hist.length) {
     ctx.addSys("No command history yet.", "info");
     return { handled: true };
   }
+  let count = HISTORY_WINDOW;
+  if (ctx.args[0]) {
+    const n = parseInt(ctx.args[0], 10);
+    if (isNaN(n) || n < 1) {
+      ctx.addSys("Usage: /history [n] — show your last n commands", "error");
+      return { handled: true };
+    }
+    count = Math.min(n, 100);
+  }
+  const window = hist.slice(-count);
   ctx.addSys(
-    `Command History (last ${hist.length}):\n${hist
-      .slice(-20)
+    `Command History (last ${window.length}):\n${window
       .map((c, i) => `  ${i + 1}. ${c}`)
-      .join("\n")}`,
+      .join("\n")}\n\n💡 /replay <number> to run one again`,
     "info"
   );
   return { handled: true };
 }
 
 export async function handleReplay(ctx: HandlerContext): Promise<HandlerResult> {
-  ctx.addSys("Replay: type the command directly. History is for reference only.", "info");
-  return { handled: true };
+  const hist = ctx.cmdHistory || [];
+  const n = parseInt(ctx.args[0] || "", 10);
+  if (isNaN(n) || n < 1) {
+    ctx.addSys("Usage: /replay <number> — re-run a command from /history", "error");
+    return { handled: true };
+  }
+  // Same window /history numbers by default, so the numbers line up.
+  const window = hist.slice(-HISTORY_WINDOW);
+  const entry = window[n - 1];
+  if (!entry) {
+    ctx.addSys(
+      `No history entry #${n}. You have ${window.length} entr${window.length === 1 ? "y" : "ies"} — see /history.`,
+      "error"
+    );
+    return { handled: true };
+  }
+  const parts = entry.replace(/^\//, "").split(/\s+/);
+  const cmd = parts[0].toLowerCase();
+  if (cmd === "replay" || cmd === "rerun") {
+    ctx.addSys("Can't replay a /replay — pick a different entry from /history.", "error");
+    return { handled: true };
+  }
+  ctx.addSys(`↻ Replaying: ${entry}`, "command");
+  // Dynamic import: dispatch.ts imports this module, so a static import back
+  // would be a module cycle.
+  const { dispatchCommand } = await import("./dispatch");
+  return dispatchCommand(cmd, parts.slice(1), ctx);
 }
 
 export async function handleTips(ctx: HandlerContext): Promise<HandlerResult> {
@@ -98,7 +153,7 @@ export async function handleId(ctx: HandlerContext): Promise<HandlerResult> {
 }
 
 export async function handleExit(ctx: HandlerContext): Promise<HandlerResult> {
-  ctx.router.push("/");
+  ctx.router.push("/dashboard");
   ctx.addSys("Goodbye!", "success");
   return { handled: true };
 }

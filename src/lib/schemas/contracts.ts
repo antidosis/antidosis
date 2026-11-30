@@ -13,8 +13,7 @@ export const requestCancelSchema = z.object({
 export type RequestCancelInput = z.infer<typeof requestCancelSchema>;
 
 export const respondCancelSchema = z.object({
-  accept: z.boolean(),
-  response: z.string().max(500).optional(),
+  agree: z.boolean(),
 });
 
 export type RespondCancelInput = z.infer<typeof respondCancelSchema>;

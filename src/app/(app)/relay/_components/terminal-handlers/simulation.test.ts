@@ -7,6 +7,8 @@
  */
 import type { AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
 
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it, vi, beforeEach } from "vitest";
 
 import { dispatchCommand } from "./dispatch";
@@ -64,7 +66,6 @@ function makeCtx(overrides: Partial<HandlerContext> = {}): HandlerContext {
         commandProgression: false,
       },
       lastViewed: {},
-      lastReadAt: {},
     },
     setSession: vi.fn(),
     setMessages: vi.fn(),
@@ -254,6 +255,79 @@ describe("relay command simulation — every registered command", () => {
     const result = await dispatchCommand(alias, sampleArgs(name), ctx);
     expect(result.handled).toBe(true);
     expect(ctx.addSys).toHaveBeenCalledWith("Admin only.", "error");
+  });
+
+  it("every outer dispatch case is reachable via a registry name or alias", () => {
+    // Parity, dispatch → registry: parse the outer switch's case labels (4-space
+    // indent; deeper labels are subcommand verbs) and require each to resolve
+    // through the registry. "admin" and "credential" are documented subcommand
+    // parents ("/admin stats", "/credential add"), not registry tokens.
+    const source = readFileSync(
+      "src/app/(app)/relay/_components/terminal-handlers/dispatch.ts",
+      "utf8"
+    );
+    const outerCases = [...source.matchAll(/^ {4}case "([^"]+)"/gm)].map((m) => m[1]);
+    const subcommandParents = new Set(["admin", "credential"]);
+    expect(outerCases.length).toBeGreaterThan(50);
+    for (const label of outerCases) {
+      if (subcommandParents.has(label)) continue;
+      expect(
+        resolveCommand(label),
+        `dispatch case '${label}' is not a registry name or alias`
+      ).toBeDefined();
+    }
+  });
+
+  it.each(["adminstats", "ADMIN-STATS", "AdminStats", "admin-stats"] as const)(
+    "admin gate holds when /%s reaches dispatch (alias, casing, canonical rewrite)",
+    async (input) => {
+      const ctx = makeCtx({ isAdmin: false, args: [] });
+      const result = await dispatchCommand(input, [], ctx);
+      expect(result.handled).toBe(true);
+      expect(ctx.addSys).toHaveBeenCalledWith("Admin only.", "error");
+    }
+  );
+
+  describe("documented subcommand forms", () => {
+    it("/lab draft <title> saves a draft", async () => {
+      const ctx = makeCtx({ args: ["draft", "garden", "help"] });
+      const result = await dispatchCommand("lab", ["draft", "garden", "help"], ctx);
+      expect(result.handled).toBe(true);
+      expect(ctx.setSession).toHaveBeenCalledWith(
+        expect.objectContaining({
+          lab: expect.objectContaining({
+            drafts: [expect.objectContaining({ title: "garden help" })],
+          }),
+        })
+      );
+    });
+
+    it("/admin stats reaches the admin stats handler", async () => {
+      const ctx = makeCtx({ isAdmin: true, args: ["stats"] });
+      const result = await dispatchCommand("admin", ["stats"], ctx);
+      expect(result.handled).toBe(true);
+      expect(ctx.addSys).toHaveBeenCalledWith(expect.stringContaining("Admin Dashboard"), "info");
+    });
+
+    it("/admin stats refuses non-admins", async () => {
+      const ctx = makeCtx({ isAdmin: false, args: ["stats"] });
+      await dispatchCommand("admin", ["stats"], ctx);
+      expect(ctx.addSys).toHaveBeenCalledWith("Admin only.", "error");
+    });
+
+    it("/credential add starts the credential wizard", async () => {
+      const ctx = makeCtx({ args: ["add"] });
+      const result = await dispatchCommand("credential", ["add"], ctx);
+      expect(result.handled).toBe(true);
+      expect(ctx.setWizard).toHaveBeenCalled();
+    });
+
+    it("/need edit <id> behaves as /need-edit", async () => {
+      const ctx = makeCtx({ args: ["edit", "abc123"] });
+      const result = await dispatchCommand("need", ["edit", "abc123"], ctx);
+      expect(result.handled).toBe(true);
+      expect(ctx.setWizard).toHaveBeenCalled();
+    });
   });
 
   it("alias tokens are unique across the registry", () => {

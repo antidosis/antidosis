@@ -43,7 +43,6 @@ function makeCtx(overrides: Partial<HandlerContext> = {}): HandlerContext {
         commandProgression: false,
       },
       lastViewed: {},
-      lastReadAt: {},
     },
     setSession: vi.fn(),
     setMessages: vi.fn(),
@@ -125,10 +124,47 @@ describe("handleDm", () => {
     );
   });
 
+  it("lists conversations for bare '/dm threads'", async () => {
+    const ctx = makeCtx({
+      args: ["threads"],
+      dmThreads: [
+        {
+          id: "t1",
+          otherUser: { id: "p1", fullName: "Alice" },
+          unreadCount: 0,
+          lastMessage: null,
+        } as unknown as HandlerContext["dmThreads"][number],
+      ],
+    });
+    await handleDm(ctx);
+    expect(ctx.addSys).toHaveBeenCalledWith(expect.stringContaining("Your conversations"), "info");
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it("treats 'threads' as a username when a message follows", async () => {
+    vi.mocked(global.fetch)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ users: [{ id: "p9", fullName: "Threads" }] }),
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 201,
+        json: async () => ({ threadId: "t9", message: {} }),
+      } as Response);
+    const ctx = makeCtx({ args: ["threads", "hello"] });
+    await handleDm(ctx);
+    expect(global.fetch).toHaveBeenNthCalledWith(
+      1,
+      expect.stringContaining("/api/v1/terminal/users/search?q=threads")
+    );
+    expect(ctx.addSys).toHaveBeenCalledWith(expect.stringContaining("Sent DM"), "success");
+  });
+
   it("errors when no users found", async () => {
     vi.mocked(global.fetch).mockResolvedValue({
       ok: true,
-      json: async () => ({ profiles: [] }),
+      json: async () => ({ users: [] }),
     } as Response);
     const ctx = makeCtx({ args: ["Nobody"] });
     await handleDm(ctx);
@@ -138,29 +174,34 @@ describe("handleDm", () => {
   it("errors on failed search response", async () => {
     vi.mocked(global.fetch).mockResolvedValue({
       ok: false,
-      json: async () => ({ profiles: [] }),
+      json: async () => ({}),
     } as Response);
     const ctx = makeCtx({ args: ["Nobody"] });
     await handleDm(ctx);
     expect(ctx.addSys).toHaveBeenCalledWith(expect.stringContaining("No users found"), "error");
   });
 
-  it("starts DM and sends message for single match", async () => {
+  it("opens DM context directly and sends message for single match", async () => {
     vi.mocked(global.fetch)
       .mockResolvedValueOnce({
         ok: true,
-        json: async () => ({ profiles: [{ id: "p1", fullName: "Alice" }] }),
+        json: async () => ({ users: [{ id: "p1", fullName: "Alice" }] }),
       } as Response)
       .mockResolvedValueOnce({
         ok: true,
-        json: async () => ({ threadId: "t1" }),
-      } as Response)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({}),
+        status: 201,
+        json: async () => ({ threadId: "t1", message: {} }),
       } as Response);
     const ctx = makeCtx({ args: ["Alice", "hello"] });
     await handleDm(ctx);
+    // No POST to the GET-only /dm/threads route — the message POST
+    // get-or-creates the thread server-side.
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+    expect(global.fetch).toHaveBeenNthCalledWith(
+      2,
+      "/api/v1/terminal/dm/messages",
+      expect.objectContaining({ method: "POST" })
+    );
     expect(ctx.setActiveContext).toHaveBeenCalledWith({
       type: "dm",
       threadId: "t1",
@@ -170,33 +211,56 @@ describe("handleDm", () => {
     expect(ctx.addSys).toHaveBeenCalledWith(expect.stringContaining("Sent DM"), "success");
   });
 
-  it("starts DM without message for single match", async () => {
-    vi.mocked(global.fetch)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ profiles: [{ id: "p1", fullName: "Alice" }] }),
-      } as Response)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ threadId: "t1" }),
-      } as Response);
+  it("opens DM context without posting when no message given", async () => {
+    vi.mocked(global.fetch).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ users: [{ id: "p1", fullName: "Alice" }] }),
+    } as Response);
     const ctx = makeCtx({ args: ["Alice"] });
     await handleDm(ctx);
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(ctx.setActiveContext).toHaveBeenCalledWith({
+      type: "dm",
+      threadId: undefined,
+      otherUserId: "p1",
+      otherUserName: "Alice",
+    });
     expect(ctx.addSys).toHaveBeenCalledWith(
       expect.stringContaining("Started DM with Alice"),
       "success"
     );
   });
 
+  it("reuses the existing thread id when the conversation is already open", async () => {
+    vi.mocked(global.fetch).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ users: [{ id: "p1", fullName: "Alice" }] }),
+    } as Response);
+    const ctx = makeCtx({
+      args: ["Alice"],
+      dmThreads: [
+        {
+          id: "t1",
+          otherUser: { id: "p1", fullName: "Alice" },
+          unreadCount: 0,
+          lastMessage: null,
+        } as unknown as HandlerContext["dmThreads"][number],
+      ],
+    });
+    await handleDm(ctx);
+    expect(ctx.setActiveContext).toHaveBeenCalledWith({
+      type: "dm",
+      threadId: "t1",
+      otherUserId: "p1",
+      otherUserName: "Alice",
+    });
+  });
+
   it("handles message send failure gracefully", async () => {
     vi.mocked(global.fetch)
       .mockResolvedValueOnce({
         ok: true,
-        json: async () => ({ profiles: [{ id: "p1", fullName: "Alice" }] }),
-      } as Response)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ threadId: "t1" }),
+        json: async () => ({ users: [{ id: "p1", fullName: "Alice" }] }),
       } as Response)
       .mockResolvedValueOnce({
         ok: false,
@@ -207,26 +271,11 @@ describe("handleDm", () => {
     expect(ctx.addSys).toHaveBeenCalledWith("blocked", "error");
   });
 
-  it("handles thread creation failure", async () => {
-    vi.mocked(global.fetch)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ profiles: [{ id: "p1", fullName: "Alice" }] }),
-      } as Response)
-      .mockResolvedValueOnce({
-        ok: false,
-        json: async () => ({ error: "server error" }),
-      } as Response);
-    const ctx = makeCtx({ args: ["Alice", "hello"] });
-    await handleDm(ctx);
-    expect(ctx.addSys).toHaveBeenCalledWith("server error", "error");
-  });
-
   it("shows choice prompt for multiple matches", async () => {
     vi.mocked(global.fetch).mockResolvedValue({
       ok: true,
       json: async () => ({
-        profiles: [
+        users: [
           { id: "p1", fullName: "Alice", locationName: "Sydney" },
           { id: "p2", fullName: "Alicia", locationName: "Melbourne" },
         ],
@@ -242,15 +291,10 @@ describe("handleDm", () => {
   });
 
   it("strips @ prefix from recipient", async () => {
-    vi.mocked(global.fetch)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ profiles: [{ id: "p1", fullName: "Alice" }] }),
-      } as Response)
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ threadId: "t1" }),
-      } as Response);
+    vi.mocked(global.fetch).mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ users: [{ id: "p1", fullName: "Alice" }] }),
+    } as Response);
     const ctx = makeCtx({ args: ["@Alice"] });
     await handleDm(ctx);
     expect(global.fetch).toHaveBeenNthCalledWith(1, expect.stringContaining("q=alice"));

@@ -118,6 +118,9 @@ export const GET = withApiHandler(
           take: 10,
         },
         reviewsReceived: {
+          // Personal-profile list must match the ratingAvg invariant —
+          // business-context reviews never blend into the personal aggregate.
+          where: { receiverContext: "personal" },
           orderBy: { createdAt: "desc" },
           select: {
             id: true,
