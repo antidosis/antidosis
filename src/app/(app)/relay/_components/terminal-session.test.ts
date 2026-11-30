@@ -4,7 +4,6 @@ import {
   loadSession,
   saveSession,
   getLevel,
-  touchDailyStreak,
   syncGamification,
   resolveAlias,
   resolveMacro,
@@ -101,7 +100,7 @@ describe("terminal-session", () => {
       expect(localStorage.getItem).toHaveBeenCalledWith(`${SESSION_KEY}_user-1`);
     });
 
-    it("advances the local streak on first load of a new day without granting XP", () => {
+    it("never moves the streak mirror on load — the streak is server-owned", () => {
       const yesterday = new Date();
       yesterday.setDate(yesterday.getDate() - 1);
       const stored = makeSession({
@@ -111,18 +110,10 @@ describe("terminal-session", () => {
       });
       vi.mocked(localStorage.getItem).mockReturnValue(JSON.stringify(stored));
       const session = loadSession("user-1");
-      // XP is server-owned — a new day never changes the mirrored total.
+      // XP and streak are server-owned — loading a new day changes neither;
+      // syncGamification overwrites the mirror from profiles/me.
       expect(session.xp).toBe(100);
-      expect(session.streakDays).toBe(3);
-      expect(session.lastActiveDate).toBe(new Date().toISOString().split("T")[0]);
-    });
-
-    it("does not move the streak on repeat loads the same day", () => {
-      const stored = makeSession({ xp: 100, streakDays: 4 });
-      vi.mocked(localStorage.getItem).mockReturnValue(JSON.stringify(stored));
-      const session = loadSession("user-1");
-      expect(session.xp).toBe(100);
-      expect(session.streakDays).toBe(4);
+      expect(session.streakDays).toBe(2);
     });
   });
 
@@ -145,58 +136,32 @@ describe("terminal-session", () => {
     });
   });
 
-  describe("touchDailyStreak", () => {
-    it("is a no-op when already touched today", () => {
-      const today = new Date().toISOString().split("T")[0];
-      const session = makeSession({ streakDays: 5, lastActiveDate: today, xp: 100 });
-      const updated = touchDailyStreak(session);
-      expect(updated).toBe(session);
-    });
-
-    it("increments the streak from yesterday", () => {
-      const yesterday = new Date();
-      yesterday.setDate(yesterday.getDate() - 1);
-      const session = makeSession({
-        streakDays: 3,
-        lastActiveDate: yesterday.toISOString().split("T")[0],
-      });
-      const updated = touchDailyStreak(session);
-      expect(updated.streakDays).toBe(4);
-      expect(updated.lastActiveDate).toBe(new Date().toISOString().split("T")[0]);
-    });
-
-    it("resets the streak after a gap of more than a day", () => {
-      const twoDaysAgo = new Date();
-      twoDaysAgo.setDate(twoDaysAgo.getDate() - 2);
-      const session = makeSession({
-        streakDays: 10,
-        lastActiveDate: twoDaysAgo.toISOString().split("T")[0],
-      });
-      const updated = touchDailyStreak(session);
-      expect(updated.streakDays).toBe(1);
-    });
-
-    it("never changes the XP mirror", () => {
-      const yesterday = new Date();
-      yesterday.setDate(yesterday.getDate() - 1);
-      const session = makeSession({
-        xp: 240,
-        streakDays: 3,
-        lastActiveDate: yesterday.toISOString().split("T")[0],
-      });
-      expect(touchDailyStreak(session).xp).toBe(240);
-    });
-  });
-
   describe("syncGamification", () => {
     it("overwrites the mirror with the server's xp and badges", () => {
       const session = makeSession({ xp: 10, badges: ["🌱 Seedling"] });
       const { session: synced } = syncGamification(session, {
         xp: 150,
         badges: ["🌱 Seedling", "🛡️ Verified"],
+        streakDays: 3,
       });
       expect(synced.xp).toBe(150);
       expect(synced.badges).toEqual(["🌱 Seedling", "🛡️ Verified"]);
+    });
+
+    it("mirrors the server's account-wide streak", () => {
+      const session = makeSession({ streakDays: 1 });
+      const { session: synced } = syncGamification(session, {
+        xp: 0,
+        badges: [],
+        streakDays: 12,
+      });
+      expect(synced.streakDays).toBe(12);
+    });
+
+    it("keeps the mirrored streak when the server omits streakDays", () => {
+      const session = makeSession({ streakDays: 6 });
+      const { session: synced } = syncGamification(session, { xp: 0, badges: [] });
+      expect(synced.streakDays).toBe(6);
     });
 
     it("reports only badges that are new to the session", () => {
@@ -228,17 +193,22 @@ describe("terminal-session", () => {
       expect(newBadges).toEqual([]);
     });
 
-    it("does not mutate the input session", () => {
-      const session = makeSession({ xp: 10, badges: [] });
-      syncGamification(session, { xp: 99, badges: ["🛡️ Verified"] });
-      expect(session.xp).toBe(10);
-      expect(session.badges).toEqual([]);
+    it("celebrates a streak badge the server newly emits", () => {
+      const session = makeSession({ streakDays: 6, badges: ["🌱 Seedling"] });
+      const { session: synced, newBadges } = syncGamification(session, {
+        xp: 50,
+        badges: ["🌱 Seedling", "🔥 Streak Starter"],
+        streakDays: 7,
+      });
+      expect(synced.streakDays).toBe(7);
+      expect(newBadges).toEqual(["🔥 Streak Starter"]);
     });
 
-    it("leaves the local streak untouched", () => {
-      const session = makeSession({ streakDays: 6 });
-      const { session: synced } = syncGamification(session, { xp: 0, badges: [] });
-      expect(synced.streakDays).toBe(6);
+    it("does not mutate the input session", () => {
+      const session = makeSession({ xp: 10, badges: [] });
+      syncGamification(session, { xp: 99, badges: ["🛡️ Verified"], streakDays: 4 });
+      expect(session.xp).toBe(10);
+      expect(session.badges).toEqual([]);
     });
   });
 

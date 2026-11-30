@@ -1,16 +1,9 @@
-export type BlogPost = {
-  slug: string;
-  title: string;
-  excerpt: string;
-  content: string;
-  publishedAt: string;
-  updatedAt?: string;
-  author: string;
-  tags: string[];
-  readingTime: string;
-};
+import { extraPosts } from "./blog-posts";
+import type { BlogPost } from "./blog-types";
 
-export const blogPosts: BlogPost[] = [
+export type { BlogPost } from "./blog-types";
+
+const corePosts: BlogPost[] = [
   {
     slug: "barter-safely-central-coast",
     title: "How to Barter Safely on the Central Coast",
@@ -2223,6 +2216,8 @@ That's not a marketplace. That's a conversation.
     `.trim(),
   },
 ];
+
+export const blogPosts: BlogPost[] = [...corePosts, ...extraPosts];
 
 export function getPostBySlug(slug: string): BlogPost | undefined {
   return blogPosts.find((post) => post.slug === slug);

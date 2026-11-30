@@ -4,7 +4,7 @@ import { DemoShell } from "../_components/demo-shell";
 import UserExperienceDemoClient from "./_components/user-experience-demo-client";
 
 export const metadata: Metadata = {
-  title: "User Experience Demo — antidosis",
+  title: "User Experience Demo",
   description:
     "Walk through the full Antidosis user journey: post a need, browse, express interest, negotiate, and complete an exchange.",
 };

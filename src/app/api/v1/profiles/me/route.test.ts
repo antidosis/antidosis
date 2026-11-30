@@ -128,6 +128,12 @@ function makeAuthUser(
   };
 }
 
+function isoDay(offsetDays = 0): string {
+  const d = new Date();
+  d.setUTCDate(d.getUTCDate() + offsetDays);
+  return d.toISOString().split("T")[0];
+}
+
 describe("GET /api/v1/profiles/me", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -254,6 +260,8 @@ describe("GET /api/v1/profiles/me", () => {
     mockProfileFindUnique.mockResolvedValue({
       id: "profile-1",
       accountType: "business",
+      streakDays: 0,
+      lastActiveDate: isoDay(),
       skills: [],
       socialLinks: [],
       credentials: [],
@@ -276,6 +284,8 @@ describe("GET /api/v1/profiles/me", () => {
       jobsCompleted: 6,
       ratingAvg: 9.4,
       isVerified: true,
+      streakDays: 2,
+      lastActiveDate: isoDay(),
       skills: [],
       socialLinks: [],
       credentials: [],
@@ -289,6 +299,7 @@ describe("GET /api/v1/profiles/me", () => {
 
     expect(res.status).toBe(200);
     expect(body.xp).toBe(120);
+    expect(body.streakDays).toBe(2);
     expect(body.badges).toEqual([
       "🌱 Seedling",
       "🤝 Dealmaker",
@@ -309,6 +320,8 @@ describe("GET /api/v1/profiles/me", () => {
       jobsCompleted: 0,
       ratingAvg: 0,
       isVerified: false,
+      streakDays: 0,
+      lastActiveDate: isoDay(),
       skills: [],
       socialLinks: [],
       credentials: [],
@@ -320,7 +333,93 @@ describe("GET /api/v1/profiles/me", () => {
 
     expect(res.status).toBe(200);
     expect(body.xp).toBe(0);
+    expect(body.streakDays).toBe(0);
     expect(body.badges).toEqual([]);
+  });
+
+  it("advances the streak on the first visit of a new day and emits streak badges", async () => {
+    mockGetUser.mockResolvedValue({ data: { user: makeAuthUser() }, error: null });
+    mockProfileFindUnique.mockResolvedValue({
+      id: "profile-1",
+      accountType: "individual",
+      xp: 0,
+      jobsCompleted: 0,
+      ratingAvg: 0,
+      isVerified: false,
+      streakDays: 29,
+      lastActiveDate: isoDay(-1),
+      skills: [],
+      socialLinks: [],
+      credentials: [],
+      reviewsReceived: [],
+    });
+
+    const res = await GET(makeRequest("http://localhost/api/v1/profiles/me"));
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.streakDays).toBe(30);
+    expect(mockProfileUpdate).toHaveBeenCalledWith({
+      where: { id: "profile-1" },
+      data: { streakDays: 30, lastActiveDate: isoDay() },
+    });
+    expect(body.badges).toContain("🔥 Streak Starter");
+    expect(body.badges).toContain("⚡ Streak Master");
+  });
+
+  it("resets the streak to 1 after a gap day", async () => {
+    mockGetUser.mockResolvedValue({ data: { user: makeAuthUser() }, error: null });
+    mockProfileFindUnique.mockResolvedValue({
+      id: "profile-1",
+      accountType: "individual",
+      xp: 0,
+      jobsCompleted: 0,
+      ratingAvg: 0,
+      isVerified: false,
+      streakDays: 12,
+      lastActiveDate: isoDay(-3),
+      skills: [],
+      socialLinks: [],
+      credentials: [],
+      reviewsReceived: [],
+    });
+
+    const res = await GET(makeRequest("http://localhost/api/v1/profiles/me"));
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.streakDays).toBe(1);
+    expect(body.badges).not.toContain("🔥 Streak Starter");
+    expect(mockProfileUpdate).toHaveBeenCalledWith({
+      where: { id: "profile-1" },
+      data: { streakDays: 1, lastActiveDate: isoDay() },
+    });
+  });
+
+  it("is a no-op when the streak was already touched today", async () => {
+    mockGetUser.mockResolvedValue({ data: { user: makeAuthUser() }, error: null });
+    mockProfileFindUnique.mockResolvedValue({
+      id: "profile-1",
+      accountType: "individual",
+      xp: 0,
+      jobsCompleted: 0,
+      ratingAvg: 0,
+      isVerified: false,
+      streakDays: 9,
+      lastActiveDate: isoDay(),
+      skills: [],
+      socialLinks: [],
+      credentials: [],
+      reviewsReceived: [],
+    });
+
+    const res = await GET(makeRequest("http://localhost/api/v1/profiles/me"));
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.streakDays).toBe(9);
+    expect(body.badges).toContain("🔥 Streak Starter");
+    expect(mockProfileUpdate).not.toHaveBeenCalled();
   });
 });
 

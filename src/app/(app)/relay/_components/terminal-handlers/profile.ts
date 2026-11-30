@@ -68,7 +68,7 @@ export async function handleStats(ctx: HandlerContext): Promise<HandlerResult> {
         `📋 Needs posted:     ${needs.length}\n` +
         `📜 Contracts:        ${contracts.length} total, ${activeContracts.length} active, ${pendingSign.length} pending signature\n` +
         `⭐ Reviews received: ${reviewsTotal}\n` +
-        `🔥 Streak:           ${ctx.session.streakDays} days (this device)\n` +
+        `🔥 Streak:           ${ctx.session.streakDays} days\n` +
         `🏅 Badges:           ${ctx.session.badges.length ? ctx.session.badges.join(" ") : "None yet"}\n\n` +
         `💡 /dashboard for detailed view  |  /status for gamification`,
       "info"

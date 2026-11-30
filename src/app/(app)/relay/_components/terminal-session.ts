@@ -5,10 +5,10 @@
  * environment variables, aliases, filesystem paths, lab data,
  * and settings.
  *
- * Gamification note: XP and badges are owned by the server (Profile.xp,
- * computed badges on GET /api/v1/profiles/me). The session only MIRRORS
- * them so render code keeps working offline between syncs. The daily
- * streak stays local — it is cosmetic and resets with the calendar day.
+ * Gamification note: XP, badges and the daily streak are owned by the server
+ * (Profile.xp + Profile.streakDays, computed badges on GET /api/v1/profiles/me).
+ * The session only MIRRORS them so render code keeps working offline between
+ * syncs.
  */
 
 const SESSION_KEY = "antidosis_terminal_session_v2";
@@ -71,8 +71,9 @@ export interface TerminalSession {
   // Gamification (mirror of server state — see syncGamification)
   xp: number;
   badges: string[];
-  /** Local, cosmetic daily streak — never leaves the device. */
+  /** Mirror of Profile.streakDays — account-wide, synced from profiles/me. */
   streakDays: number;
+  /** Legacy field from the retired local streak; kept for stored-session compat. */
   lastActiveDate: string;
   /** Welcome net demo has played for this member. */
   welcomeSeen?: boolean;
@@ -162,9 +163,9 @@ export function loadSession(userId: string): TerminalSession {
       lab: { ...defaults.lab, ...parsed.lab },
       lastViewed: { ...defaults.lastViewed, ...parsed.lastViewed },
     };
-    // First load of a new calendar day moves the local streak;
-    // touchDailyStreak stamps lastActiveDate so repeat loads are no-ops.
-    return touchDailyStreak(merged);
+    // The streak is server-owned — nothing moves here; syncGamification
+    // overwrites the mirror from profiles/me once the session is restored.
+    return merged;
   } catch {
     return defaultSession(userId);
   }
@@ -179,33 +180,22 @@ export function saveSession(session: TerminalSession): void {
 }
 
 // ─── Gamification Mirror ─────────────────────────────────────
-// XP and badges are awarded and stored server-side (Profile.xp + XpEvent,
-// badges computed on read). The session mirrors them for rendering; these
-// helpers are the only way the mirror changes.
-
-/**
- * Advance the local daily streak on the first activity of a new calendar
- * day. Purely cosmetic — streaks live only in this session, reset with a
- * missed day, and earn nothing.
- */
-export function touchDailyStreak(session: TerminalSession): TerminalSession {
-  const today = new Date().toISOString().split("T")[0];
-  if (session.lastActiveDate === today) return session;
-  const yesterday = new Date();
-  yesterday.setDate(yesterday.getDate() - 1);
-  const yestStr = yesterday.toISOString().split("T")[0];
-  const streak = session.lastActiveDate === yestStr ? session.streakDays + 1 : 1;
-  return { ...session, streakDays: streak, lastActiveDate: today };
-}
+// XP, badges and the daily streak are awarded and stored server-side
+// (Profile.xp + XpEvent + Profile.streakDays, badges computed on read). The
+// session mirrors them for rendering; these helpers are the only way the
+// mirror changes.
 
 export interface ServerGamification {
   xp: number;
   badges: string[];
+  /** Optional so older servers/tests without the field still type-check. */
+  streakDays?: number;
 }
 
 /**
  * Overwrite the session mirror with the server's gamification state and
  * report which badges are additions, so the caller can celebrate them.
+ * A missing streakDays leaves the mirrored streak untouched.
  */
 export function syncGamification(
   session: TerminalSession,
@@ -213,7 +203,12 @@ export function syncGamification(
 ): { session: TerminalSession; newBadges: string[] } {
   const newBadges = server.badges.filter((b) => !session.badges.includes(b));
   return {
-    session: { ...session, xp: server.xp, badges: [...server.badges] },
+    session: {
+      ...session,
+      xp: server.xp,
+      badges: [...server.badges],
+      streakDays: typeof server.streakDays === "number" ? server.streakDays : session.streakDays,
+    },
     newBadges,
   };
 }

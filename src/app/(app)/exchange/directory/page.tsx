@@ -15,6 +15,23 @@ export const metadata: Metadata = {
   description:
     "The Central Coast directory: verified people and local businesses. Compare skills, credentials and reputation before you start a conversation.",
   alternates: { canonical: "https://antidosis.com/exchange/directory" },
+  openGraph: {
+    type: "website",
+    locale: "en_AU",
+    url: "https://antidosis.com/exchange/directory",
+    siteName: "antidosis",
+    title: "Directory — The Exchange — antidosis",
+    description:
+      "Verified people and local businesses on the Central Coast. Compare skills, credentials and reputation.",
+    images: [
+      {
+        url: "/images/social-card.png",
+        width: 1200,
+        height: 630,
+        alt: "The antidosis directory — verified Central Coast locals",
+      },
+    ],
+  },
 };
 
 export default function ExchangeDirectoryPage() {

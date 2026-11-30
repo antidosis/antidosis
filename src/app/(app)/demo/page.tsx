@@ -6,9 +6,10 @@ import type { Metadata } from "next";
 import { Button } from "@/components/ui/button";
 
 export const metadata: Metadata = {
-  title: "Interactive Demos — antidosis",
+  title: "Interactive Demos",
   description:
     "Learn how Antidosis works with hands-on demos. Try posting a need, using the relay, or negotiating a contract — no account required.",
+  alternates: { canonical: "https://antidosis.com/demo" },
 };
 
 const DEMOS = [

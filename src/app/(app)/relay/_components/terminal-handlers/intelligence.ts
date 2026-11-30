@@ -303,7 +303,7 @@ export async function handleStatus(ctx: HandlerContext): Promise<HandlerResult> 
     `🏆 Level ${level} ${title}\n` +
       `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n` +
       `XP:     ${ctx.session.xp} / ${nextThreshold}  ${xpBar(ctx.session.xp, nextThreshold, 25)}\n` +
-      `Streak: 🔥 ${ctx.session.streakDays} days (this device)\n` +
+      `Streak: 🔥 ${ctx.session.streakDays} days\n` +
       `Badges: ${ctx.session.badges.length > 0 ? ctx.session.badges.join(" ") : "None yet — keep going!"}\n\n` +
       `💡 XP and badges live on your account — post needs, complete deals, and leave reviews to earn them.`,
     "info"

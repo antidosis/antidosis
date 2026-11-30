@@ -18,6 +18,7 @@ import {
   Phone,
   Shield,
   SlidersHorizontal,
+  TrendingUp,
   User,
   Wrench,
   Zap,
@@ -270,8 +271,13 @@ export default function CreateNeedPage() {
           <SlidersHorizontal
             className={cn("h-5 w-5 shrink-0", mode === "detailed" ? "text-mercury" : "text-ash")}
           />
-          <span>
-            <span className="block text-sm font-medium text-gold">Detailed post</span>
+          <span className="min-w-0">
+            <span className="flex flex-wrap items-center gap-1.5 text-sm font-medium text-gold">
+              Detailed post
+              <span className="rounded-full border border-sun/40 bg-sun/10 px-2 py-0.5 text-[11px] font-semibold text-sun">
+                More responses
+              </span>
+            </span>
             <span className="hidden text-xs text-ash sm:block">
               Days, timing, photos, skills and terms
             </span>
@@ -425,7 +431,7 @@ export default function CreateNeedPage() {
               )}
             </div>
             <div className="space-y-2 sm:max-w-xs">
-              <Label htmlFor="need-value">Assumed value ($) — optional</Label>
+              <Label htmlFor="need-value">What&apos;s your ask worth? ($) — optional</Label>
               <Input
                 id="need-value"
                 type="number"
@@ -436,8 +442,8 @@ export default function CreateNeedPage() {
               />
               {errors.needValue && <p className="text-sm text-bad">{errors.needValue.message}</p>}
               <p className="text-xs text-ash">
-                Optionally place a fair value on what you&apos;re asking for — it helps both sides
-                judge the exchange.
+                Your honest estimate of what this job is worth — it anchors a fair exchange for both
+                sides.
               </p>
             </div>
             <Controller
@@ -554,7 +560,7 @@ export default function CreateNeedPage() {
               )}
             </div>
             <div className="space-y-2 sm:col-span-2 sm:max-w-xs">
-              <Label htmlFor="offer-value">Estimated value ($) — optional</Label>
+              <Label htmlFor="offer-value">Value of your offer ($) — optional</Label>
               <Input
                 id="offer-value"
                 type="number"
@@ -565,7 +571,8 @@ export default function CreateNeedPage() {
               />
               {errors.offerValue && <p className="text-sm text-bad">{errors.offerValue.message}</p>}
               <p className="text-xs text-ash">
-                A rough dollar value keeps exchanges fair and helps with tax-time records (SERR).
+                A rough dollar figure for what you&apos;re offering — keeps things fair and gives
+                you a record at tax time.
               </p>
             </div>
           </div>
@@ -625,13 +632,16 @@ export default function CreateNeedPage() {
         {mode === "detailed" && (
           <div className="space-y-5">
             <section className="vessel rounded-lg p-5 sm:p-6">
-              <h2 className="text-base font-medium text-gold">Details that convert</h2>
-              <p className="mt-1 text-sm text-ash">
-                Optional — posts that spell out days, timeframes and value get noticeably more
-                responses.
-              </p>
+              <h2 className="text-base font-medium text-gold">Days and timing</h2>
+              <div className="mt-3 flex items-center gap-2.5 rounded-md border border-sun/30 bg-sun/[0.07] px-3 py-2.5">
+                <TrendingUp className="h-4 w-4 shrink-0 text-sun" />
+                <p className="text-sm text-gold">
+                  Helpers respond faster when they can see the days and timing upfront — fill these
+                  in and your post stands out.
+                </p>
+              </div>
               <div className="mt-5 space-y-2">
-                <Label>Days that suit you (optional)</Label>
+                <Label>Days the work can happen (optional)</Label>
                 <Controller
                   name="availableDays"
                   control={control}
@@ -669,9 +679,13 @@ export default function CreateNeedPage() {
               </div>
               <div className="mt-5 space-y-2 sm:max-w-xs">
                 <Label htmlFor="need-time" className="inline-flex items-center gap-2">
-                  <Clock className="h-4 w-4 text-ash" /> Preferred timeframe (optional)
+                  <Clock className="h-4 w-4 text-ash" /> How long should the job take? (optional)
                 </Label>
-                <Input id="need-time" placeholder="e.g. 2–4 hours" {...register("timeRange")} />
+                <Input
+                  id="need-time"
+                  placeholder="e.g. a couple of hours"
+                  {...register("timeRange")}
+                />
                 {errors.timeRange && <p className="text-sm text-bad">{errors.timeRange.message}</p>}
               </div>
             </section>

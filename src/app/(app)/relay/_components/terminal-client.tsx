@@ -1221,11 +1221,11 @@ export default function TerminalClient() {
   }
 
   /**
-   * Pull the server-owned gamification state (Profile.xp + computed badges)
-   * into the session mirror and celebrate any badges that are new since the
-   * last sync. Called on load and after every XP-earning action — the fixed
-   * amounts in the banners are guaranteed by the server, this just syncs the
-   * true total.
+   * Pull the server-owned gamification state (Profile.xp, Profile.streakDays
+   * and computed badges) into the session mirror and celebrate any badges
+   * that are new since the last sync. Called on load and after every
+   * XP-earning action — the fixed amounts in the banners are guaranteed by
+   * the server, this just syncs the true totals.
    */
   async function refreshGamification() {
     try {
@@ -1238,6 +1238,7 @@ export default function TerminalClient() {
       const { session: synced, newBadges } = syncGamification(prev, {
         xp: profile.xp,
         badges: profile.badges.filter((b: unknown): b is string => typeof b === "string"),
+        streakDays: typeof profile.streakDays === "number" ? profile.streakDays : undefined,
       });
       sessionRef.current = synced;
       setSession(synced);

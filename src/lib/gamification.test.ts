@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-import { awardXp, computeBadges, XP_TABLE } from "./gamification";
+import { awardXp, computeBadges, touchStreak, XP_TABLE } from "./gamification";
 
 // ─── Prisma mocks ───
 const mockXpEventCreate = vi.fn();
@@ -30,10 +30,15 @@ describe("XP_TABLE", () => {
 });
 
 describe("awardXp", () => {
+  const today = new Date().toISOString().split("T")[0];
+
   beforeEach(() => {
     vi.clearAllMocks();
     mockXpEventCreate.mockResolvedValue({ id: "evt-1" });
     mockProfileUpdate.mockResolvedValue({ xp: 50 });
+    // touchStreak runs first inside awardXp — default to a profile already
+    // touched today so the streak write is a no-op in these tests.
+    mockProfileFindUnique.mockResolvedValue({ streakDays: 2, lastActiveDate: today });
   });
 
   it("creates an XpEvent and increments Profile.xp by the table amount", async () => {
@@ -73,7 +78,7 @@ describe("awardXp", () => {
 
   it("is idempotent: a P2002 unique violation no-ops and returns current xp", async () => {
     mockXpEventCreate.mockRejectedValue({ code: "P2002" });
-    mockProfileFindUnique.mockResolvedValue({ xp: 50 });
+    mockProfileFindUnique.mockResolvedValue({ xp: 50, streakDays: 2, lastActiveDate: today });
 
     const result = await awardXp("profile-1", "post_need", "need-1");
 
@@ -88,7 +93,7 @@ describe("awardXp", () => {
 
     // Retry hits the unique constraint
     mockXpEventCreate.mockRejectedValue({ code: "P2002" });
-    mockProfileFindUnique.mockResolvedValue({ xp: 50 });
+    mockProfileFindUnique.mockResolvedValue({ xp: 50, streakDays: 2, lastActiveDate: today });
     const second = await awardXp("profile-1", "complete_deal", "contract-1");
 
     expect(second).toEqual({ awarded: false, xp: 50 });
@@ -110,6 +115,112 @@ describe("awardXp", () => {
     const result = await awardXp("profile-1", "post_need", "need-1");
 
     expect(result).toEqual({ awarded: false, xp: 0 });
+  });
+});
+
+describe("touchStreak", () => {
+  const TODAY = "2026-07-24";
+  const YESTERDAY = "2026-07-23";
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockProfileUpdate.mockResolvedValue({ id: "profile-1" });
+  });
+
+  it("starts the streak at 1 on the first ever touch", async () => {
+    mockProfileFindUnique.mockResolvedValue({ streakDays: 0, lastActiveDate: null });
+
+    const streak = await touchStreak("profile-1", TODAY);
+
+    expect(streak).toBe(1);
+    expect(mockProfileUpdate).toHaveBeenCalledWith({
+      where: { id: "profile-1" },
+      data: { streakDays: 1, lastActiveDate: TODAY },
+    });
+  });
+
+  it("increments the streak on a consecutive day", async () => {
+    mockProfileFindUnique.mockResolvedValue({ streakDays: 4, lastActiveDate: YESTERDAY });
+
+    const streak = await touchStreak("profile-1", TODAY);
+
+    expect(streak).toBe(5);
+    expect(mockProfileUpdate).toHaveBeenCalledWith({
+      where: { id: "profile-1" },
+      data: { streakDays: 5, lastActiveDate: TODAY },
+    });
+  });
+
+  it("resets the streak to 1 after a gap of more than a day", async () => {
+    mockProfileFindUnique.mockResolvedValue({ streakDays: 12, lastActiveDate: "2026-07-20" });
+
+    const streak = await touchStreak("profile-1", TODAY);
+
+    expect(streak).toBe(1);
+    expect(mockProfileUpdate).toHaveBeenCalledWith({
+      where: { id: "profile-1" },
+      data: { streakDays: 1, lastActiveDate: TODAY },
+    });
+  });
+
+  it("is a no-op when already touched today", async () => {
+    mockProfileFindUnique.mockResolvedValue({ streakDays: 6, lastActiveDate: TODAY });
+
+    const streak = await touchStreak("profile-1", TODAY);
+
+    expect(streak).toBe(6);
+    expect(mockProfileUpdate).not.toHaveBeenCalled();
+  });
+
+  it("returns null when the profile does not exist", async () => {
+    mockProfileFindUnique.mockResolvedValue(null);
+
+    const streak = await touchStreak("profile-1", TODAY);
+
+    expect(streak).toBeNull();
+    expect(mockProfileUpdate).not.toHaveBeenCalled();
+  });
+
+  it("never throws: read failures are logged and swallowed", async () => {
+    mockProfileFindUnique.mockRejectedValue(new Error("db gone"));
+
+    await expect(touchStreak("profile-1", TODAY)).resolves.toBeNull();
+  });
+
+  it("never throws: write failures are logged and swallowed", async () => {
+    mockProfileFindUnique.mockResolvedValue({ streakDays: 2, lastActiveDate: YESTERDAY });
+    mockProfileUpdate.mockRejectedValue(new Error("db gone"));
+
+    await expect(touchStreak("profile-1", TODAY)).resolves.toBeNull();
+  });
+
+  it("defaults to the current calendar day when no date is given", async () => {
+    const today = new Date().toISOString().split("T")[0];
+    mockProfileFindUnique.mockResolvedValue({ streakDays: 3, lastActiveDate: today });
+
+    const streak = await touchStreak("profile-1");
+
+    expect(streak).toBe(3);
+    expect(mockProfileUpdate).not.toHaveBeenCalled();
+  });
+
+  it("counts an XP-earning action as activity", async () => {
+    const today = new Date().toISOString().split("T")[0];
+    const yesterday = new Date(`${today}T00:00:00Z`);
+    yesterday.setUTCDate(yesterday.getUTCDate() - 1);
+    mockXpEventCreate.mockResolvedValue({ id: "evt-1" });
+    mockProfileUpdate.mockResolvedValue({ xp: 50 });
+    mockProfileFindUnique.mockResolvedValue({
+      streakDays: 2,
+      lastActiveDate: yesterday.toISOString().split("T")[0],
+    });
+
+    await awardXp("profile-1", "post_need", "need-1");
+
+    expect(mockProfileUpdate).toHaveBeenCalledWith({
+      where: { id: "profile-1" },
+      data: { streakDays: 3, lastActiveDate: today },
+    });
   });
 });
 
@@ -171,7 +282,7 @@ describe("computeBadges", () => {
     expect(computeBadges(makeStats({ streakDays: 29 }))).not.toContain("⚡ Streak Master");
   });
 
-  it("omits streak badges when streakDays is not provided (server-side)", () => {
+  it("omits streak badges when streakDays is not provided", () => {
     const badges = computeBadges(makeStats({ needsPosted: 1 }));
     expect(badges).not.toContain("🔥 Streak Starter");
     expect(badges).not.toContain("⚡ Streak Master");

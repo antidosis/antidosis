@@ -5,9 +5,18 @@ import { ArrowLeft } from "lucide-react";
 import { EmailLink } from "@/components/email-link";
 
 export const metadata = {
-  title: "Terms of Service — antidosis",
+  title: "Terms of Service",
   description:
     "Terms of service for antidosis. Read the rules, responsibilities, and legal agreements governing use of our platform.",
+  alternates: { canonical: "https://antidosis.com/terms" },
+  openGraph: {
+    type: "website",
+    locale: "en_AU",
+    url: "https://antidosis.com/terms",
+    siteName: "antidosis",
+    title: "Terms of Service — antidosis",
+    description: "The rules, responsibilities, and legal agreements governing use of antidosis.",
+  },
 };
 
 export default function TermsPage() {

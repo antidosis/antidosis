@@ -39,25 +39,23 @@ describe("CreateNeedPage value and detail fields", () => {
   it("shows the optional assumed and estimated value inputs in quick mode", async () => {
     render(<CreateNeedPage />);
 
-    expect(screen.getByLabelText(/Assumed value \(\$\)/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/Estimated value \(\$\)/i)).toBeInTheDocument();
-    expect(screen.getByText(/place a fair value on what you're asking for/i)).toBeInTheDocument();
-    expect(
-      screen.getByText(/keeps exchanges fair and helps with tax-time records/i)
-    ).toBeInTheDocument();
+    expect(screen.getByLabelText(/What's your ask worth\? \(\$\)/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Value of your offer \(\$\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Your honest estimate of what this job is worth/i)).toBeInTheDocument();
+    expect(screen.getByText(/gives\s+you a record at tax time/i)).toBeInTheDocument();
     // Detailed-only sections stay hidden in quick mode
-    expect(screen.queryByText("Details that convert")).not.toBeInTheDocument();
+    expect(screen.queryByText("Days and timing")).not.toBeInTheDocument();
   });
 
   it("detailed mode reveals the conversion section with honest copy and day chips", async () => {
     render(<CreateNeedPage />);
     fireEvent.click(screen.getByRole("button", { name: /Detailed post/i }));
 
-    expect(await screen.findByText("Details that convert")).toBeInTheDocument();
+    expect(await screen.findByText("Days and timing")).toBeInTheDocument();
     expect(
-      screen.getByText(/posts that spell out days, timeframes and value get noticeably more/i)
+      screen.getByText(/Helpers respond faster when they can see the days and timing upfront/i)
     ).toBeInTheDocument();
-    expect(screen.getByLabelText(/Preferred timeframe/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/How long should the job take/i)).toBeInTheDocument();
 
     const mon = screen.getByRole("button", { name: "Mon" });
     const sat = screen.getByRole("button", { name: "Sat" });
@@ -75,8 +73,8 @@ describe("CreateNeedPage value and detail fields", () => {
     render(<CreateNeedPage />);
     const needSection = screen.getByText("What do you need?").closest("section");
     const offerSection = screen.getByText("What can you offer?").closest("section");
-    expect(needSection?.contains(screen.getByLabelText(/Assumed value/i))).toBe(true);
-    expect(offerSection?.contains(screen.getByLabelText(/Estimated value/i))).toBe(true);
+    expect(needSection?.contains(screen.getByLabelText(/ask worth/i))).toBe(true);
+    expect(offerSection?.contains(screen.getByLabelText(/Value of your offer/i))).toBe(true);
   });
 });
 

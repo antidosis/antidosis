@@ -5,9 +5,18 @@ import { ArrowLeft } from "lucide-react";
 import { EmailLink } from "@/components/email-link";
 
 export const metadata = {
-  title: "Privacy Policy — antidosis",
+  title: "Privacy Policy",
   description:
     "Privacy policy for antidosis. Learn how we collect, use, store, and protect your personal information.",
+  alternates: { canonical: "https://antidosis.com/privacy" },
+  openGraph: {
+    type: "website",
+    locale: "en_AU",
+    url: "https://antidosis.com/privacy",
+    siteName: "antidosis",
+    title: "Privacy Policy — antidosis",
+    description: "How antidosis collects, uses, stores, and protects your personal information.",
+  },
 };
 
 export default function PrivacyPage() {

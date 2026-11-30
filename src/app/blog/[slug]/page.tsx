@@ -10,6 +10,35 @@ import { blogPosts, getPostBySlug } from "@/lib/blog";
 
 const siteUrl = "https://antidosis.com";
 
+// /scenario is a prebuilt static app served outside the Next router, so it
+// must be a plain anchor (see AGENTS.md) — flagged via `external`.
+const EXPLORE_LINKS = [
+  {
+    href: "/exchange",
+    label: "Browse the exchange",
+    description: "Live needs from verified locals on the Central Coast.",
+    external: false,
+  },
+  {
+    href: "/how-it-works",
+    label: "How it works",
+    description: "Posting, matching, contracts and reputation, explained.",
+    external: false,
+  },
+  {
+    href: "/store",
+    label: "Mesh store",
+    description: "Off-grid radio nodes built by verified local makers.",
+    external: false,
+  },
+  {
+    href: "/scenario",
+    label: "When the coast goes quiet",
+    description: "An illustrative scenario of the mesh network in action.",
+    external: true,
+  },
+];
+
 interface Props {
   params: Promise<{ slug: string }>;
 }
@@ -284,9 +313,55 @@ export default async function BlogPostPage({ params }: Props) {
     notFound();
   }
 
+  const postUrl = `${siteUrl}/blog/${post.slug}`;
+  const articleJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    headline: post.title,
+    description: post.excerpt,
+    datePublished: post.publishedAt,
+    dateModified: post.updatedAt ?? post.publishedAt,
+    inLanguage: "en-AU",
+    author: {
+      "@type": "Organization",
+      name: post.author,
+      url: siteUrl,
+    },
+    publisher: {
+      "@type": "Organization",
+      name: "antidosis",
+      url: siteUrl,
+      logo: {
+        "@type": "ImageObject",
+        url: `${siteUrl}/android-chrome-512x512.png`,
+        width: 512,
+        height: 512,
+      },
+    },
+    image: `${siteUrl}/images/social-card.png`,
+    mainEntityOfPage: { "@type": "WebPage", "@id": postUrl },
+  };
+  const breadcrumbJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Home", item: siteUrl },
+      { "@type": "ListItem", position: 2, name: "Blog", item: `${siteUrl}/blog` },
+      { "@type": "ListItem", position: 3, name: post.title, item: postUrl },
+    ],
+  };
+
   return (
     <>
       <Navbar />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(articleJsonLd) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
+      />
       <main className="min-h-screen pt-20">
         <article className="max-w-3xl mx-auto px-4 md:px-8 py-12 md:py-20">
           {/* Back link */}
@@ -359,6 +434,36 @@ export default async function BlogPostPage({ params }: Props) {
               <ArrowLeft className="h-4 w-4 rotate-180" />
             </Link>
           </div>
+
+          {/* Keep exploring */}
+          <nav aria-label="Keep exploring" className="mt-12 pt-8 border-t border-line">
+            <p className="text-[11px] font-mono uppercase tracking-wider text-ash mb-4">
+              Keep exploring
+            </p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {EXPLORE_LINKS.map((link) =>
+                link.external ? (
+                  <a
+                    key={link.href}
+                    href={link.href}
+                    className="block px-4 py-3 bg-raise/50 border border-line hover:border-mercury/30 transition-colors"
+                  >
+                    <span className="block text-sm text-gold">{link.label}</span>
+                    <span className="block text-xs text-ash mt-1">{link.description}</span>
+                  </a>
+                ) : (
+                  <Link
+                    key={link.href}
+                    href={link.href}
+                    className="block px-4 py-3 bg-raise/50 border border-line hover:border-mercury/30 transition-colors"
+                  >
+                    <span className="block text-sm text-gold">{link.label}</span>
+                    <span className="block text-xs text-ash mt-1">{link.description}</span>
+                  </Link>
+                )
+              )}
+            </div>
+          </nav>
         </article>
       </main>
       <Footer />

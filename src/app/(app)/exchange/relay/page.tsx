@@ -8,6 +8,22 @@ export const metadata: Metadata = {
   description:
     "The community relay: open local channels and private messages between verified Central Coast members.",
   alternates: { canonical: "https://antidosis.com/exchange/relay" },
+  openGraph: {
+    type: "website",
+    locale: "en_AU",
+    url: "https://antidosis.com/exchange/relay",
+    siteName: "antidosis",
+    title: "Relay — The Exchange — antidosis",
+    description: "Open local channels and private messages between verified Central Coast members.",
+    images: [
+      {
+        url: "/images/social-card.png",
+        width: 1200,
+        height: 630,
+        alt: "The antidosis community relay",
+      },
+    ],
+  },
 };
 
 export default function ExchangeRelayPage() {

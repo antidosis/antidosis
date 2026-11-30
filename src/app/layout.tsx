@@ -155,14 +155,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 },
                 sameAs: [],
               },
-              potentialAction: {
-                "@type": "SearchAction",
-                target: {
-                  "@type": "EntryPoint",
-                  urlTemplate: `${siteUrl}/needs?q={search_term_string}`,
-                },
-                "query-input": "required name=search_term_string",
-              },
             }),
           }}
         />
