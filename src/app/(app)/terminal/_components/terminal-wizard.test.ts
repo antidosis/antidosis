@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { WizardState } from "./terminal-session";
 import {
+  createCallOutWizard,
   createWizard,
   getPrompt,
   getSteps,
@@ -606,5 +607,57 @@ describe("terminal-wizard", () => {
       const result = advanceWizard(wizard, "");
       expect(result.state.step).toBe(3);
     });
+  });
+});
+
+describe("createCallOutWizard", () => {
+  const completeDraft = {
+    title: "Help moving a piano",
+    description: "I need a hand moving a piano this Saturday, offering $120",
+    offerType: "money" as const,
+    offerDescription: "$120 cash",
+    offerValue: "120",
+    locationName: "gosford_2250",
+  };
+
+  it("lands a complete draft on the review step", () => {
+    const { wizard, complete } = createCallOutWizard(completeDraft);
+    expect(complete).toBe(true);
+    const steps = getSteps("post", wizard.data);
+    expect(steps[wizard.step].type).toBe("review");
+    expect(wizard.prompt).toContain("Ready to Post?");
+    expect(wizard.data.postMode).toBe("quick");
+    // One /yes from the board
+    expect(advanceWizard(wizard, "/yes").done).toBe(true);
+  });
+
+  it("starts an incomplete draft at the first missing field", () => {
+    const { wizard, complete } = createCallOutWizard({
+      ...completeDraft,
+      locationName: undefined,
+    });
+    expect(complete).toBe(false);
+    const steps = getSteps("post", wizard.data);
+    expect(steps[wizard.step].field).toBe("locationName");
+  });
+
+  it("asks for the offer when the broadcast had none", () => {
+    const { wizard, complete } = createCallOutWizard({
+      title: "Help moving a couch",
+      description: "I need help moving a couch this weekend",
+      offerType: "money",
+      locationName: "gosford_2250",
+    });
+    expect(complete).toBe(false);
+    const steps = getSteps("post", wizard.data);
+    expect(steps[wizard.step].field).toBe("offerDescription");
+  });
+
+  it("wizard validation still guards the fields it asks for", () => {
+    const { wizard } = createCallOutWizard({ ...completeDraft, locationName: undefined });
+    const result = advanceWizard(wizard, "NotAPlace");
+    expect(result.state.prompt).toContain("Not a valid Central Coast suburb");
+    const ok = advanceWizard(wizard, "Gosford");
+    expect(ok.state.data.locationName).toBe("Gosford");
   });
 });

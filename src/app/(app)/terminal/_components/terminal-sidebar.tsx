@@ -24,6 +24,8 @@ interface TerminalSidebarProps {
   onSelectChannel: (channel: Channel) => void;
   onSelectDm: (thread: Thread) => void;
   onSelectConsole: () => void;
+  onSelectDesk: () => void;
+  onSelectWelcome: () => void;
 }
 
 export function TerminalSidebar({
@@ -37,6 +39,8 @@ export function TerminalSidebar({
   onSelectChannel,
   onSelectDm,
   onSelectConsole,
+  onSelectDesk,
+  onSelectWelcome,
 }: TerminalSidebarProps) {
   return (
     <div
@@ -60,22 +64,70 @@ export function TerminalSidebar({
           className="mb-1.5 text-[10px] uppercase tracking-widest"
           style={{ color: "var(--term-muted)" }}
         >
-          Console
+          Station
         </div>
         <button
           onClick={onSelectConsole}
           className="flex w-full items-center gap-1.5 py-[3px] text-[13px] transition-colors focus:outline-none"
           style={{
-            color: activeContext?.type === "console" ? "var(--term-success)" : "var(--term-muted)",
+            color:
+              activeContext?.type === "console" && activeContext.name === "Base station"
+                ? "var(--term-success)"
+                : "var(--term-muted)",
             borderLeft:
-              activeContext?.type === "console"
+              activeContext?.type === "console" && activeContext.name === "Base station"
                 ? "2px solid var(--term-success)"
                 : "2px solid transparent",
-            paddingLeft: activeContext?.type === "console" ? "6px" : "8px",
+            paddingLeft:
+              activeContext?.type === "console" && activeContext.name === "Base station"
+                ? "6px"
+                : "8px",
           }}
         >
           <span style={{ color: "var(--term-muted)" }}>📻</span>
           <span className="truncate">Base station</span>
+        </button>
+        <button
+          onClick={onSelectDesk}
+          className="flex w-full items-center gap-1.5 py-[3px] text-[13px] transition-colors focus:outline-none"
+          style={{
+            color:
+              activeContext?.type === "console" && activeContext.name === "Trade desk"
+                ? "var(--term-success)"
+                : "var(--term-muted)",
+            borderLeft:
+              activeContext?.type === "console" && activeContext.name === "Trade desk"
+                ? "2px solid var(--term-success)"
+                : "2px solid transparent",
+            paddingLeft:
+              activeContext?.type === "console" && activeContext.name === "Trade desk"
+                ? "6px"
+                : "8px",
+          }}
+        >
+          <span style={{ color: "var(--term-muted)" }}>🛠</span>
+          <span className="truncate">Trade desk</span>
+        </button>
+        <button
+          onClick={onSelectWelcome}
+          className="flex w-full items-center gap-1.5 py-[3px] text-[13px] transition-colors focus:outline-none"
+          style={{
+            color:
+              activeContext?.type === "console" && activeContext.name === "Welcome net"
+                ? "var(--term-success)"
+                : "var(--term-muted)",
+            borderLeft:
+              activeContext?.type === "console" && activeContext.name === "Welcome net"
+                ? "2px solid var(--term-success)"
+                : "2px solid transparent",
+            paddingLeft:
+              activeContext?.type === "console" && activeContext.name === "Welcome net"
+                ? "6px"
+                : "8px",
+          }}
+        >
+          <span style={{ color: "var(--term-muted)" }}>👋</span>
+          <span className="truncate">Welcome net</span>
         </button>
         <div
           className="mb-1.5 mt-3 text-[10px] uppercase tracking-widest"

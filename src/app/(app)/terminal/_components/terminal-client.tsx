@@ -20,6 +20,8 @@ import {
   Bell,
   Users,
   CircleHelp,
+  Star,
+  Award,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -61,7 +63,8 @@ import type {
   Reaction,
 } from "./terminal-types";
 import { pushUndo } from "./terminal-undo";
-import { advanceWizard, createWizard, getPrompt, getSteps } from "./terminal-wizard";
+import { WELCOME_LINE_DELAY_MS, WELCOME_NET_SCRIPT } from "./terminal-welcome";
+import { advanceWizard, createCallOutWizard, getSteps } from "./terminal-wizard";
 
 // Minimal Web Speech API surface (not in the TS DOM lib).
 interface SpeechRecognitionResultLike {
@@ -186,7 +189,29 @@ export default function TerminalClient() {
   // Wizard / choices
   const [pendingChoices, setPendingChoices] = useState<PendingChoice | null>(null);
   const [session, setSession] = useState<TerminalSession | null>(null);
-  const [wizard, setWizard] = useState<WizardState | null>(null);
+  const [wizard, setWizardState] = useState<WizardState | null>(null);
+  // Where to return when a wizard ends and we auto-moved to the trade desk.
+  const deskReturnContextRef = useRef<ActiveContext | null>(null);
+  // A channel broadcast that parsed as a call-out — offered back to its sender.
+  const [callOutOffer, setCallOutOffer] = useState<{ text: string; channelId: string } | null>(
+    null
+  );
+  const welcomeTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const welcomeAutoPlayedRef = useRef(false);
+
+  // The trade desk is where structured flows run: starting a wizard while
+  // tuned to a channel/DM moves you there (comms stay pure conversation), and
+  // finishing or cancelling returns you to where you were.
+  function setWizard(w: WizardState | null) {
+    if (w && !wizard && activeContext.type !== "console") {
+      deskReturnContextRef.current = activeContext;
+      setActiveContext({ type: "console", name: "Trade desk" });
+    } else if (!w && wizard && deskReturnContextRef.current) {
+      setActiveContext(deskReturnContextRef.current);
+      deskReturnContextRef.current = null;
+    }
+    setWizardState(w);
+  }
 
   // Theme
   const { vars: themeVars } = useThemeStyles(session?.settings.theme || "default");
@@ -299,6 +324,25 @@ export default function TerminalClient() {
       );
     }
   }, [authChecked, user, myProfile]);
+
+  // Welcome net: auto-play the demo exchange for first-time members
+  // (render-adjust pattern — same sanction as the session load above).
+  if (session && !welcomeAutoPlayedRef.current) {
+    welcomeAutoPlayedRef.current = true;
+    if (!session.welcomeSeen) {
+      setActiveContext({ type: "console", name: "Welcome net" });
+      playWelcomeNet(true);
+    }
+  }
+
+  // Leaving the welcome net stops playback; unmount clears any stragglers
+  useEffect(() => {
+    if (activeContext.name !== "Welcome net") {
+      welcomeTimersRef.current.forEach(clearTimeout);
+      welcomeTimersRef.current = [];
+    }
+  }, [activeContext]);
+  useEffect(() => () => welcomeTimersRef.current.forEach(clearTimeout), []);
 
   // Session persistence
   useEffect(() => {
@@ -1435,45 +1479,29 @@ export default function TerminalClient() {
 
     // Console natural language fallback
     if (activeContext?.type === "console") {
+      // The welcome net is a demo — nothing transmits from here.
+      if (activeContext.name === "Welcome net") {
+        addSys(
+          "📻 This is a demo net — watch the exchange play out. When you're ready, head to the base station and put out your own call.",
+          "info"
+        );
+        return;
+      }
+
+      // The trade desk runs structured flows; plain chat belongs on the nets.
+      if (activeContext.name === "Trade desk") {
+        addSys(
+          "🛠 Trade desk — pick a flow below (post a need, write a review, add a credential), or use the base station for plain-language calls.",
+          "info"
+        );
+        return;
+      }
+
       // "Put out a call": a plain-language broadcast ("I need a plumber in
       // Gosford, offering $80") is drafted into a need. Complete drafts jump
       // straight to the review step; incomplete ones continue conversationally
       // from the first missing field — no form interrogation up front.
-      const draft = parseCallOut(text, CENTRAL_COAST_SUBURBS);
-      if (draft) {
-        const data: WizardData = {
-          postMode: "quick",
-          title: draft.title,
-          description: draft.description,
-          offerType: draft.offerType,
-          offerDescription: draft.offerDescription,
-          offerValue: draft.offerValue,
-          locationName: draft.locationName,
-        };
-        const steps = getSteps("post", data);
-        const requiredFields = [
-          "title",
-          "description",
-          "offerType",
-          "offerDescription",
-          "locationName",
-        ];
-        const firstMissing = steps.findIndex(
-          (s) => requiredFields.includes(s.field) && !data[s.field]
-        );
-        const reviewIdx = steps.findIndex((s) => s.type === "review");
-        const stepIdx = firstMissing === -1 ? reviewIdx : firstMissing;
-        const wizard = createWizard("post", data);
-        wizard.step = stepIdx;
-        wizard.prompt = getPrompt("post", stepIdx, data);
-        setWizard(wizard);
-        addSys(
-          stepIdx === reviewIdx
-            ? "📻 Call drafted from your broadcast — check it over, /yes to put it out."
-            : "📻 Call drafted — just a couple of details to fill in.",
-          "success"
-        );
-        addSys(wizard.prompt, "info");
+      if (startCallOutDraft(text)) {
         setInput("");
         return;
       }
@@ -1541,6 +1569,11 @@ export default function TerminalClient() {
           setPendingAttachments([]);
           setReplyingTo(null);
           if (session) setSession(addXp(session, "send_message"));
+          // A broadcast that reads like a call-out gets a private offer to
+          // draft it as a need — visible only to the sender, never auto-posted.
+          if (sendContext.id && parseCallOut(text, CENTRAL_COAST_SUBURBS)) {
+            setCallOutOffer({ text, channelId: sendContext.id });
+          }
         } else {
           addSys(data.error || "Failed to send message", "error");
         }
@@ -1614,6 +1647,47 @@ export default function TerminalClient() {
       setPendingChoices,
       cmdHistory,
     };
+  }
+
+  /**
+   * Draft a need from a plain-language broadcast. Returns true when the text
+   * parsed as a call-out (wizard started), false when it didn't.
+   */
+  function startCallOutDraft(text: string): boolean {
+    const draft = parseCallOut(text, CENTRAL_COAST_SUBURBS);
+    if (!draft) return false;
+    const { wizard: callWizard, complete } = createCallOutWizard(draft);
+    setWizard(callWizard);
+    addSys(
+      complete
+        ? "📻 Call drafted from your broadcast — check it over, /yes to put it out."
+        : "📻 Call drafted — just a couple of details to fill in.",
+      "success"
+    );
+    addSys(callWizard.prompt, "info");
+    return true;
+  }
+
+  /** Play the welcome-net demo exchange, staggered like live traffic. */
+  function playWelcomeNet(force = false) {
+    if (!force && session?.welcomeSeen) return;
+    welcomeTimersRef.current.forEach(clearTimeout);
+    welcomeTimersRef.current = [];
+    WELCOME_NET_SCRIPT.forEach((line, i) => {
+      const timer = setTimeout(
+        () => {
+          addSys(
+            line.sender ? `${line.sender}:\n${line.text}` : line.text,
+            line.sender ? "info" : "success"
+          );
+          if (i === WELCOME_NET_SCRIPT.length - 1) {
+            setSession((s) => (s ? { ...s, welcomeSeen: true } : s));
+          }
+        },
+        600 + i * WELCOME_LINE_DELAY_MS
+      );
+      welcomeTimersRef.current.push(timer);
+    });
   }
 
   function getArgSuggestions(
@@ -1805,8 +1879,17 @@ export default function TerminalClient() {
           setSidebarOpen(false);
         }}
         onSelectConsole={() => {
-          setActiveContext({ type: "console", name: "Console" });
+          setActiveContext({ type: "console", name: "Base station" });
           setSidebarOpen(false);
+        }}
+        onSelectDesk={() => {
+          setActiveContext({ type: "console", name: "Trade desk" });
+          setSidebarOpen(false);
+        }}
+        onSelectWelcome={() => {
+          setActiveContext({ type: "console", name: "Welcome net" });
+          setSidebarOpen(false);
+          playWelcomeNet();
         }}
       />
       {/* Main */}
@@ -1833,7 +1916,9 @@ export default function TerminalClient() {
             ) : activeContext?.type === "dm" ? (
               <span style={{ color: "var(--term-accent)" }}>@{activeContext.otherUserName}</span>
             ) : activeContext?.type === "console" ? (
-              <span style={{ color: "var(--term-success)" }}>Base station</span>
+              <span style={{ color: "var(--term-success)" }}>
+                {activeContext.name ?? "Base station"}
+              </span>
             ) : (
               <span style={{ color: "var(--term-muted)" }}>--</span>
             )}
@@ -1994,7 +2079,11 @@ export default function TerminalClient() {
                       : pendingChoices
                         ? "Enter a number..."
                         : activeContext?.type === "console"
-                          ? "Type a /command..."
+                          ? activeContext.name === "Trade desk"
+                            ? "Pick a flow below, or type /commands..."
+                            : activeContext.name === "Welcome net"
+                              ? "Demo net — watch the exchange play out..."
+                              : "Say what you need, or type a /command..."
                           : activeContext
                             ? activeContext.type === "channel"
                               ? "Broadcast to " + activeContext.name + "..."
@@ -2200,16 +2289,56 @@ export default function TerminalClient() {
             </div>
           )}
 
+          {/* Call-out offer — private to the sender of the broadcast */}
+          {callOutOffer &&
+            activeContext?.type === "channel" &&
+            activeContext.id === callOutOffer.channelId &&
+            !wizard && (
+              <div
+                className="mb-1 flex items-center justify-between gap-2 rounded border px-2 py-1.5 text-[11px]"
+                style={{ borderColor: "var(--term-accent)", color: "var(--term-text)" }}
+              >
+                <span>📻 That sounded like a call-out — draft it as a need?</span>
+                <span className="flex shrink-0 gap-2">
+                  <button
+                    type="button"
+                    className="underline"
+                    style={{ color: "var(--term-accent)" }}
+                    onClick={() => {
+                      startCallOutDraft(callOutOffer.text);
+                      setCallOutOffer(null);
+                    }}
+                  >
+                    Draft it
+                  </button>
+                  <button
+                    type="button"
+                    style={{ color: "var(--term-muted)" }}
+                    onClick={() => setCallOutOffer(null)}
+                  >
+                    Dismiss
+                  </button>
+                </span>
+              </div>
+            )}
+
           {/* Net controls — one-tap actions for members who don't know the commands yet */}
           {!input && !wizard && !pendingChoices && (
             <div className="mb-1 flex flex-wrap gap-1.5">
-              {[
-                { icon: Radio, label: "Browse needs", cmd: "needs" },
-                { icon: Plus, label: "Post a need", cmd: "post" },
-                { icon: Bell, label: "Notifications", cmd: "notifications" },
-                { icon: Users, label: "Who's online", cmd: "who" },
-                { icon: CircleHelp, label: "Help", cmd: "help" },
-              ].map((action) => (
+              {(activeContext?.type === "console" && activeContext.name === "Trade desk"
+                ? [
+                    { icon: Plus, label: "Post a need", cmd: "post" },
+                    { icon: Star, label: "Write a review", cmd: "review" },
+                    { icon: Award, label: "Add a credential", cmd: "credential-add" },
+                  ]
+                : [
+                    { icon: Radio, label: "Browse needs", cmd: "needs" },
+                    { icon: Plus, label: "Post a need", cmd: "post" },
+                    { icon: Bell, label: "Notifications", cmd: "notifications" },
+                    { icon: Users, label: "Who's online", cmd: "who" },
+                    { icon: CircleHelp, label: "Help", cmd: "help" },
+                  ]
+              ).map((action) => (
                 <button
                   key={action.cmd}
                   type="button"

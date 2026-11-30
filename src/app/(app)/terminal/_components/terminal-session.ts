@@ -68,6 +68,8 @@ export interface TerminalSession {
   badges: string[];
   streakDays: number;
   lastActiveDate: string;
+  /** Welcome net demo has played for this member. */
+  welcomeSeen?: boolean;
   // Settings
   settings: TerminalSettings;
   // Context

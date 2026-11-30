@@ -129,14 +129,28 @@ export function TerminalMessageList({
             !pendingChoices && (
               <div className="mb-4">
                 <p className="text-[13px]" style={{ color: "var(--term-success)" }}>
-                  &gt; Console
+                  📻 {activeContext.name ?? "Base station"}
                 </p>
                 <p className="mt-2 text-[13px]">
-                  This is your private space. Only you can see what you type here.
+                  {activeContext.name === "Trade desk"
+                    ? "Structured flows live here — post a need, write a review, add a credential."
+                    : "This is your private space. Only you can see what you type here."}
                 </p>
                 <p className="mt-1 text-[13px]" style={{ color: "var(--term-muted)" }}>
-                  Try <span style={{ color: "var(--term-accent)" }}>/help</span> to see commands, or
-                  tune into a channel to chat with others.
+                  {activeContext.name === "Trade desk" ? (
+                    <>
+                      Pick a flow below, or{" "}
+                      <span style={{ color: "var(--term-accent)" }}>/cancel</span> back to the nets.
+                    </>
+                  ) : (
+                    <>
+                      Say what you need in plain words — e.g.{" "}
+                      <span style={{ color: "var(--term-accent)" }}>
+                        I need a plumber in Gosford, offering $80
+                      </span>{" "}
+                      — or try <span style={{ color: "var(--term-accent)" }}>/help</span>.
+                    </>
+                  )}
                 </p>
               </div>
             )}

@@ -1,8 +1,8 @@
 # Relay Redesign — the Antidosis Net
 
-> Status: Phase 1 shipped. This document is the audit record and the phased
-> plan for evolving Relay from a terminal into a radio net — the same mental
-> model members will use on real mesh hardware.
+> Status: Phases 1 and 2 shipped. This document is the audit record and the
+> phased plan for evolving Relay from a terminal into a radio net — the same
+> mental model members will use on real mesh hardware.
 
 ## Why
 
@@ -81,22 +81,41 @@ simulation suite (every command + every alias dispatched and asserted).
   every alias resolves, every admin gate holds, every destructive action
   confirms, every wizard path (quick + detailed) completes.
 
-## Phase 2 — next
+## Phase 2 — shipped
 
-- **The trade desk as a first-class space.** Wizards currently take over the
-  composer in any context. Give structured flows their own sidebar entry
-  ("Trade desk") so comms channels stay pure conversation — matching the
-  radio model where formal traffic has its own procedure.
-- **Channel call-outs.** When someone broadcasts a need-shaped message in a
-  channel ("anyone got a trailer this weekend?"), offer the poster a private
-  one-tap "draft this as a need" action (visible only to them) instead of
-  auto-intercepting public traffic.
-- **Onboarding net.** A read-only #welcome net where new members watch a
-  scripted exchange (posted call → interest → contract → review) before
-  their first transmission.
-- **Mesh parity glossary.** Align Relay vocabulary with the MeshCore
-  flash profile (channel names, node naming) so the jump from app to radio
-  is vocabulary-identical.
+- **The trade desk as a first-class space.** Structured flows (post a need,
+  write a review, add a credential) live in their own sidebar room. Starting
+  a wizard while tuned to a channel or DM auto-moves you to the trade desk —
+  comms channels stay pure conversation — and finishing or cancelling
+  returns you to exactly where you were. The desk's net controls swap to
+  flow shortcuts when you're in the room.
+- **Channel call-outs.** When a channel broadcast parses as a call-out, its
+  sender gets a private banner — "That sounded like a call-out — draft it as
+  a need?" — with one-tap Draft/Dismiss. Visible only to the sender, never
+  auto-posted, public traffic never intercepted.
+- **Welcome net.** A read-only demo room that plays a scripted
+  call → interest → contract → review exchange, staggered like live traffic.
+  Auto-plays once for new members (persisted as `welcomeSeen` in the Relay
+  session), replayable anytime from the sidebar; leaving the room stops
+  playback. Fully local — no API traffic, no fake messages in real channels.
+- **Mesh parity glossary.** Relay vocabulary is now locked to the radio
+  model (below) and used consistently in new copy.
+
+## Mesh parity glossary
+
+| Relay (app)     | Mesh radio (MeshCore)       | Notes                                       |
+| --------------- | --------------------------- | ------------------------------------------- |
+| Base station    | Your node's console/shack   | Private space; call-outs drafted here       |
+| Channel / net   | Channel (hashed or private) | The Antidosis channel = the main net        |
+| Call-out        | A broadcast request         | Plain language in, structured need out      |
+| Trade desk      | Formal traffic procedure    | Structured flows, separate from chit-chat   |
+| Welcome net     | Demo/beacon transmission    | Read-only onboarding                        |
+| Handle          | Node name / call sign       | One identity per account, on-air and online |
+| Verified member | Known node                  | Reputation carries across both              |
+
+When the flash profile ships (see `docs/MESH_NETWORK_DESIGN.md`), its
+channel names and node naming must match this table verbatim — a member who
+learns the Relay already knows the radio.
 
 ## Phase 3 — later
 

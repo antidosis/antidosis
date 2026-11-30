@@ -9,6 +9,7 @@ import type { ApiNeed } from "@/lib/api-types";
 import { EXCHANGE_MODES, INCOMPATIBLE_EXCHANGE_MODES, getExchangeMode } from "@/lib/categories";
 import { CENTRAL_COAST_SUBURBS } from "@/lib/data/central-coast-suburbs";
 
+import type { CallOutDraft } from "./terminal-agent";
 import type { WizardChoice, WizardData, WizardState, WizardValue } from "./terminal-session";
 
 // ─── Wizard Step Types ───────────────────────────────────────
@@ -480,6 +481,35 @@ export function createWizard(type: WizardState["type"], initData?: WizardData): 
     data: initData || {},
     prompt: getPrompt(type, 0, initData || {}),
   };
+}
+
+/**
+ * Build a post wizard from a parsed call-out. A complete draft lands on the
+ * review step (one /yes from the board); an incomplete one starts at the
+ * first missing required field so the wizard asks only for what's missing.
+ */
+export function createCallOutWizard(draft: CallOutDraft): {
+  wizard: WizardState;
+  complete: boolean;
+} {
+  const data: WizardData = {
+    postMode: "quick",
+    title: draft.title,
+    description: draft.description,
+    offerType: draft.offerType,
+    offerDescription: draft.offerDescription,
+    offerValue: draft.offerValue,
+    locationName: draft.locationName,
+  };
+  const steps = getSteps("post", data);
+  const requiredFields = ["title", "description", "offerType", "offerDescription", "locationName"];
+  const firstMissing = steps.findIndex((s) => requiredFields.includes(s.field) && !data[s.field]);
+  const reviewIdx = steps.findIndex((s) => s.type === "review");
+  const stepIdx = firstMissing === -1 ? reviewIdx : firstMissing;
+  const wizard = createWizard("post", data);
+  wizard.step = stepIdx;
+  wizard.prompt = getPrompt("post", stepIdx, data);
+  return { wizard, complete: firstMissing === -1 };
 }
 
 export function getPrompt(type: WizardState["type"], step: number, data: WizardData): string {
