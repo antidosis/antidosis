@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
@@ -53,6 +53,7 @@ type PostMode = "quick" | "detailed";
 
 export default function CreateNeedPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [supabase] = useState(() => createClient());
   const [mode, setMode] = useState<PostMode>("quick");
   const [profile, setProfile] = useState<{
@@ -131,6 +132,19 @@ export default function CreateNeedPage() {
       sessionStorage.removeItem("antidosis-need-draft");
     }
   }, [reset]);
+
+  // Deep-link prefill (e.g. the home-page quick composer). Runs after the
+  // draft restore so an explicit link wins over a stale draft; the params
+  // survive the login redirect via ?next=, so logged-out visitors land here
+  // with their words intact.
+  useEffect(() => {
+    const title = searchParams.get("title");
+    const offer = searchParams.get("offerType");
+    if (title) setValue("title", title.slice(0, 120), { shouldDirty: true });
+    if (offer === "service" || offer === "item" || offer === "money") {
+      setValue("offerType", offer, { shouldDirty: true });
+    }
+  }, [searchParams, setValue]);
 
   useEffect(() => {
     fetch("/api/v1/profiles/me")

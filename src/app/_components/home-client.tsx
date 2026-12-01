@@ -28,11 +28,13 @@ import { TickerBanner } from "@/components/layout/ticker-banner";
 import { LiveBadge } from "@/components/live-badge";
 import { Button } from "@/components/ui/button";
 import { useInView } from "@/hooks/use-in-view";
+import type { PublicNeedItem } from "@/lib/public-content";
 import { cn } from "@/lib/utils";
 
 import { DirectAgreementVisual } from "./direct-agreement-visual";
 import { BusinessCardShowcase, CreatorReachShowcase } from "./network-visuals";
 import { OffgridVision } from "./offgrid-vision";
+import { QuickPost } from "./quick-post";
 import { ScenarioTeaser } from "./scenario-teaser";
 
 // Lazy-load below-the-fold components to reduce initial JS bundle
@@ -127,7 +129,7 @@ const FEATURES = [
   },
 ];
 
-export default function HomePage() {
+export default function HomePage({ freshNeeds = [] }: { freshNeeds?: PublicNeedItem[] }) {
   const [hasBooted, setHasBooted] = useState(false);
   const [showBoot, setShowBoot] = useState(true);
 
@@ -219,6 +221,9 @@ export default function HomePage() {
             </div>
           </div>
         </section>
+
+        {/* QUICK POST — start an exchange without leaving the home page */}
+        <QuickPost freshNeeds={freshNeeds} />
 
         {/* LIVE SIGNALS — example exchanges first, concept second */}
         <section data-signal-scene="exchange" className="home-chapter home-exchange py-16 md:py-24">

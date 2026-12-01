@@ -11,11 +11,15 @@ vi.mock("@/lib/supabase/client", () => ({
   }),
 }));
 
+const nav = vi.hoisted(() => ({ search: "" }));
+
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(nav.search),
 }));
 
 beforeEach(() => {
+  nav.search = "";
   vi.stubGlobal(
     "fetch",
     vi.fn().mockImplementation((url: string) => {
@@ -63,6 +67,19 @@ describe("CreateNeedPage value and detail fields", () => {
     const offerSection = screen.getByText("What can you offer?").closest("section");
     expect(needSection?.contains(screen.getByLabelText(/ask worth/i))).toBe(true);
     expect(offerSection?.contains(screen.getByLabelText(/Value of your offer/i))).toBe(true);
+  });
+});
+
+describe("CreateNeedPage deep-link prefill", () => {
+  it("prefills title and offer type from query params", async () => {
+    nav.search = "title=Fix+my+fence&offerType=item";
+    render(<CreateNeedPage />);
+
+    await waitFor(() => expect(screen.getByLabelText("Title")).toHaveValue("Fix my fence"));
+    // "Goods" appears on both the need side and the offer side — the offer
+    // chip is the one the prefill must press.
+    const goodsChips = screen.getAllByRole("button", { name: /^Goods$/i });
+    expect(goodsChips.some((chip) => chip.getAttribute("aria-pressed") === "true")).toBe(true);
   });
 });
 

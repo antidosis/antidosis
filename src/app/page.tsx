@@ -1,8 +1,14 @@
 import type { Metadata } from "next";
 
+import { getPublicNeeds, type PublicNeedItem } from "@/lib/public-content";
+
 import HomeClient from "./_components/home-client";
 
 const siteUrl = "https://antidosis.com";
+
+// Revalidate every 5 minutes so the "Fresh on the board" strip stays current
+// without giving up static rendering.
+export const revalidate = 300;
 
 export const metadata: Metadata = {
   title: "antidosis — the exchange network.",
@@ -37,6 +43,13 @@ export const metadata: Metadata = {
   },
 };
 
-export default function HomePage() {
-  return <HomeClient />;
+export default async function HomePage() {
+  let freshNeeds: PublicNeedItem[] = [];
+  try {
+    const result = await getPublicNeeds({ page: 1, limit: 3 });
+    freshNeeds = result.needs;
+  } catch {
+    // The strip degrades to its empty state — the page must never fail on it.
+  }
+  return <HomeClient freshNeeds={freshNeeds} />;
 }
