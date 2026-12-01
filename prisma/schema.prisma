@@ -45,6 +45,9 @@ model Profile {
   proSource              String?   @map("pro_source")
   proExpiresAt           DateTime? @map("pro_expires_at")
   showInDirectory        Boolean   @default(false) @map("show_in_directory")
+  // Business accounts only: also appear under the directory's People tab with
+  // the personal public profile. Individuals list via showInDirectory alone.
+  listInPeople           Boolean   @default(false) @map("list_in_people")
   stripeCustomerId       String?   @map("stripe_customer_id")
   stripeSubscriptionId   String?   @map("stripe_subscription_id")
   playStorePurchaseToken String?   @map("play_store_purchase_token")
@@ -84,6 +87,10 @@ model Profile {
   // Server-side gamification XP — the single source of truth (the Relay
   // mirrors this; nothing is stored client-side anymore).
   xp                     Int       @default(0)
+  // Daily-activity streak, server-side. lastActiveDate is an ISO date
+  // ("2026-12-01") so the streak advances at most once per calendar day.
+  streakDays             Int        @default(0) @map("streak_days")
+  lastActiveDate         String?    @map("last_active_date")
   lastSeenAt             DateTime? @map("last_seen_at")
   createdAt              DateTime  @default(now()) @map("created_at")
   updatedAt              DateTime  @updatedAt @map("updated_at")

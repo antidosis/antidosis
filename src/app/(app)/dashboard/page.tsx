@@ -52,6 +52,7 @@ type ProfileData = {
   audienceSize: number | null;
   handle: string | null;
   showInDirectory: boolean;
+  listInPeople: boolean;
   mobile: string | null;
   mobileVerified: boolean;
   isVerified: boolean;

@@ -32,6 +32,7 @@ const profile: EditorProfile = {
   audienceSize: null,
   handle: "original-name",
   showInDirectory: false,
+  listInPeople: false,
   mobileVerified: false,
   isVerified: false,
   ratingAvg: 0,

@@ -202,7 +202,13 @@ export async function getDirectoryProfiles(
     showInDirectory: true,
     bannedAt: null,
   };
-  if (accountType) where.accountType = accountType;
+  if (accountType === "business") {
+    where.accountType = "business";
+  } else if (accountType === "individual") {
+    // People tab: individuals list via showInDirectory alone; business
+    // accounts appear here too when they opt their personal profile in.
+    where.OR = [{ accountType: "individual" }, { listInPeople: true }];
+  }
   if (profession) {
     where.directorySpecialties = { some: { profession } };
   }
@@ -250,6 +256,7 @@ export async function getDirectoryProfiles(
       jobsCompleted: true,
       isVerified: true,
       accountType: true,
+      listInPeople: true,
       abn: true,
       abnVerified: true,
       audienceSize: true,
@@ -268,18 +275,23 @@ export async function getDirectoryProfiles(
       acceptedExchanges,
       businessRatingAvg,
       businessRatingCount,
+      listInPeople: _listInPeople,
       ...profile
     }) => {
       const { publicPhone, businessPhone, businessEmail, ...rest } = profile;
+      // A business listed under People presents as a person — trading name
+      // and ABN belong to the Businesses tab, not the personal card.
+      const asPerson = type === "people" && profile.accountType === "business";
       return {
         ...rest,
+        businessName: asPerson ? null : rest.businessName,
         ratingAvg: businessRatingAvg,
         ratingCount: businessRatingCount,
         contact: contactFlags(publicPhone, businessPhone, businessEmail, businessSocialLinks),
         specialties: directorySpecialties,
         acceptedExchanges: parseExchangeModes(acceptedExchanges),
-        abn: profile.accountType === "business" ? profile.abn : null,
-        abnVerified: profile.accountType === "business" ? profile.abnVerified : false,
+        abn: profile.accountType === "business" && !asPerson ? profile.abn : null,
+        abnVerified: profile.accountType === "business" && !asPerson ? profile.abnVerified : false,
         audienceSize: profile.accountType === "individual" ? profile.audienceSize : null,
       };
     }

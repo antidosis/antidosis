@@ -99,12 +99,13 @@ describe("GET /api/v1/pros", () => {
     expect(call.where.accountType).toBe("business");
   });
 
-  it("filters to individuals when type=people", async () => {
+  it("filters to individuals and People-opted businesses when type=people", async () => {
     mockProfileFindMany.mockResolvedValue([]);
     const res = await GET(makeRequest("http://localhost/api/v1/pros?type=people"));
     expect(res.status).toBe(200);
     const call = mockProfileFindMany.mock.calls[0][0];
-    expect(call.where.accountType).toBe("individual");
+    expect(call.where.OR).toEqual([{ accountType: "individual" }, { listInPeople: true }]);
+    expect(call.where.accountType).toBeUndefined();
   });
 
   it("ignores unknown type values and applies no account filter", async () => {

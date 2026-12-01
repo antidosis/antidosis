@@ -29,6 +29,8 @@ export interface EditorProfile {
   audienceSize: number | null;
   handle: string | null;
   showInDirectory: boolean;
+  /** Business accounts: personal public profile also listed under People. */
+  listInPeople: boolean;
   mobileVerified: boolean;
   isVerified: boolean;
   ratingAvg: number;

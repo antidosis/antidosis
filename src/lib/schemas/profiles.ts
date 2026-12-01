@@ -43,6 +43,8 @@ export const updateProfileSchema = z.object({
   locationName: z.string().max(200).optional().nullable(),
   ...coordinatesSchema.shape,
   showInDirectory: z.boolean().optional().nullable(),
+  // Business accounts: also list the personal public profile under People.
+  listInPeople: z.boolean().optional().nullable(),
   publicPhone: z.string().max(50).optional().nullable(),
   privatePhone: z.string().max(50).optional().nullable(),
   businessPhone: z.string().max(50).optional().nullable(),

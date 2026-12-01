@@ -1,4 +1,4 @@
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 import type { Control, UseFormRegister, UseFormSetValue } from "react-hook-form";
 
@@ -31,6 +31,8 @@ interface IdentitySectionProps {
   onImportFromSocial?: (url: string) => void;
   /** Profile data for the embedded connection card. */
   shareProfile: ComponentProps<typeof ShareProfileCard>["profile"];
+  /** Compact directory switch rendered at the foot of the panel. */
+  footer?: ReactNode;
 }
 
 export function IdentitySection({
@@ -48,6 +50,7 @@ export function IdentitySection({
   importingFromSocial = null,
   onImportFromSocial,
   shareProfile,
+  footer,
 }: IdentitySectionProps) {
   const linkedTargets = socialLinks.map((link) => ({
     ...link,
@@ -152,6 +155,8 @@ export function IdentitySection({
             mobileVerified={mobileVerified}
           />
         </div>
+
+        {footer && <div className="border-t border-line/40 pt-4">{footer}</div>}
       </div>
     </SectionCard>
   );

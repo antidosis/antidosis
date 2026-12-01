@@ -24,6 +24,7 @@ import { DirectoryBioSection } from "./profile-editor/directory-bio-section";
 import { IdentitySection } from "./profile-editor/identity-section";
 import { KnowledgeBox } from "./profile-editor/knowledge-box";
 import { ListingIdentitySection } from "./profile-editor/listing-identity-section";
+import { PersonalListingCard } from "./profile-editor/personal-listing-card";
 import { PersonalListingSection } from "./profile-editor/personal-listing-section";
 import { SocialLinksSection } from "./profile-editor/social-links-section";
 import type { EditorProfile, ProfileFormData, ProfileTab } from "./profile-editor/types";
@@ -78,6 +79,7 @@ function toFormValues(profile: EditorProfile): ProfileFormData {
     accountType: profile.accountType ?? "individual",
     audienceSize: profile.audienceSize ?? undefined,
     showInDirectory: profile.showInDirectory ?? undefined,
+    listInPeople: profile.listInPeople ?? undefined,
     socialLinks: (profile.socialLinks ?? []).map((link) => ({
       id: link.id,
       platform: link.platform,
@@ -149,6 +151,7 @@ export function ProfileSection({
   const avatarUrl = watch("avatarUrl");
   const fullName = watch("fullName");
   const showInDirectory = watch("showInDirectory");
+  const listInPeople = watch("listInPeople");
   const accountType = watch("accountType");
   const activeTabMeta = PROFILE_TABS.find((tab) => tab.id === activeTab) ?? PROFILE_TABS[0];
 
@@ -385,6 +388,33 @@ export function ProfileSection({
               importingFromSocial={importingAvatarFrom}
               onImportFromSocial={importAvatarFromSocial}
               shareProfile={initialProfile}
+              footer={
+                <PersonalListingCard
+                  accountType={
+                    accountType === "business" || hasSpecialty ? "business" : "individual"
+                  }
+                  showInDirectory={!!showInDirectory}
+                  listInPeople={!!listInPeople}
+                  profileId={initialProfile.id}
+                  mobileVerified={initialProfile.mobileVerified}
+                  isVerified={initialProfile.isVerified}
+                  onToggle={(live) => {
+                    if (accountType === "business" || hasSpecialty) {
+                      // Business accounts opt their personal profile into the
+                      // People tab via listInPeople; showInDirectory must be on
+                      // for any listing to be visible, so enabling sets both.
+                      // Hiding only retracts the People opt-in — the business
+                      // listing stays as it was.
+                      setChangedValue("listInPeople", live, { shouldDirty: true });
+                      if (live && !showInDirectory) {
+                        setChangedValue("showInDirectory", true, { shouldDirty: true });
+                      }
+                    } else {
+                      setChangedValue("showInDirectory", live, { shouldDirty: true });
+                    }
+                  }}
+                />
+              }
             />
             <AboutSection
               register={register}
@@ -411,7 +441,8 @@ export function ProfileSection({
             <KnowledgeBox>
               This is <strong className="text-gold">your listing in the public directory</strong>.
               Two ways in: go live as a <strong className="text-gold">person</strong> (one switch —
-              your public profile appears under People), or claim a{" "}
+              your public profile appears under People; business accounts find that switch in the
+              Identity panel of the public profile tab), or claim a{" "}
               <strong className="text-gold">specialty</strong> to run a business listing under
               Businesses (ABN required, extra slots unlock more industries). Your personal phone and
               personal socials stay out of the business listing. While you work in this tab the
