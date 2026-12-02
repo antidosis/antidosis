@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-import { Download, Radio, Share, X } from "lucide-react";
+import { AppWindow, Download, ExternalLink, Radio, Share, X } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
@@ -13,6 +13,8 @@ interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
+
+type PromptMode = "install" | "ios" | "webview" | "open-app";
 
 function dismissedRecently(): boolean {
   try {
@@ -28,6 +30,14 @@ function isIos(): boolean {
   return /iphone|ipad|ipod/i.test(navigator.userAgent);
 }
 
+/** In-app browsers (Facebook, Instagram, TikTok…) block installs entirely. */
+function isInAppWebView(): boolean {
+  if (typeof navigator === "undefined") return false;
+  return /FBAN|FBAV|Instagram|TikTok|musical_ly|Line\/|TwitterAndroid|Snapchat/i.test(
+    navigator.userAgent
+  );
+}
+
 function isStandalone(): boolean {
   if (typeof window === "undefined") return false;
   return (
@@ -36,13 +46,32 @@ function isStandalone(): boolean {
   );
 }
 
+/** True when this device already has the PWA installed (browser context). */
+async function hasInstalledApp(): Promise<boolean> {
+  try {
+    const nav = navigator as unknown as {
+      getInstalledRelatedApps?: () => Promise<{ platform: string }[]>;
+    };
+    if (!nav.getInstalledRelatedApps) return false;
+    const apps = await nav.getInstalledRelatedApps();
+    return apps.some((app) => app.platform === "webapp");
+  } catch {
+    return false;
+  }
+}
+
 /**
- * PWA install prompt. Chrome/Edge/Android fire `beforeinstallprompt` (held
- * here and replayed when the member clicks Install). iOS Safari never fires
- * it — members there get short "Add to Home Screen" instructions instead.
- * Dismissals are remembered for a week. No banner when already installed.
+ * PWA install prompt with four modes:
+ * - install: Chrome/Edge/Android fire `beforeinstallprompt` (held here and
+ *   replayed when the member taps Install).
+ * - ios: Safari never fires it — short "Add to Home Screen" instructions.
+ * - webview: in-app browsers can't install — point at the real browser.
+ * - open-app: the PWA is already installed but the member is in a browser
+ *   tab — nudge them to the home-screen app.
+ * Dismissals are remembered for a week. Never shows inside the installed app.
  */
 export function InstallPrompt() {
+  const [mode, setMode] = useState<PromptMode | null>(null);
   const [deferred, setDeferred] = useState<BeforeInstallPromptEvent | null>(null);
   const [showIosHelp, setShowIosHelp] = useState(false);
   const [visible, setVisible] = useState(false);
@@ -50,24 +79,61 @@ export function InstallPrompt() {
   useEffect(() => {
     if (isStandalone() || dismissedRecently()) return;
     if (typeof window === "undefined" || !window.isSecureContext) return;
+
+    // In-app browsers block installs — tell people how to escape them.
+    if (isInAppWebView()) {
+      const t = setTimeout(() => {
+        setMode("webview");
+        setVisible(true);
+      }, 2500);
+      return () => clearTimeout(t);
+    }
+
     if (!("serviceWorker" in navigator)) return;
 
     // Register the SW — required for installability.
     navigator.serviceWorker.register("/sw.js").catch(() => {});
 
+    let cancelled = false;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+
+    // Already installed? Nudge towards the app instead of the install banner.
+    hasInstalledApp().then((installed) => {
+      if (cancelled || !installed) return;
+      timers.push(
+        setTimeout(() => {
+          setMode("open-app");
+          setVisible(true);
+        }, 3000)
+      );
+    });
+
     if (isIos()) {
       // iOS has no beforeinstallprompt — show instructions after a beat.
-      const t = setTimeout(() => setVisible(true), 4000);
-      return () => clearTimeout(t);
+      timers.push(
+        setTimeout(() => {
+          setMode((current) => current ?? "ios");
+          setVisible(true);
+        }, 4000)
+      );
+      return () => {
+        cancelled = true;
+        timers.forEach(clearTimeout);
+      };
     }
 
     function onBeforeInstall(e: Event) {
       e.preventDefault();
       setDeferred(e as BeforeInstallPromptEvent);
+      setMode((current) => current ?? "install");
       setVisible(true);
     }
     window.addEventListener("beforeinstallprompt", onBeforeInstall);
-    return () => window.removeEventListener("beforeinstallprompt", onBeforeInstall);
+    return () => {
+      cancelled = true;
+      timers.forEach(clearTimeout);
+      window.removeEventListener("beforeinstallprompt", onBeforeInstall);
+    };
   }, []);
 
   function dismiss() {
@@ -92,16 +158,39 @@ export function InstallPrompt() {
     }
   }
 
-  if (!visible) return null;
+  if (!visible || !mode) return null;
 
   return (
     <div className="fixed inset-x-0 bottom-0 z-[70] flex justify-center px-3 pb-3">
       <div className="flex w-full max-w-md items-center gap-3 border border-sun/30 bg-raise/95 p-3.5 shadow-[0_8px_40px_rgba(0,0,0,0.6)] backdrop-blur">
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded border border-sun/30 bg-sun/10">
-          <Radio className="h-5 w-5 text-sun" />
+          {mode === "open-app" ? (
+            <AppWindow className="h-5 w-5 text-sun" />
+          ) : mode === "webview" ? (
+            <ExternalLink className="h-5 w-5 text-sun" />
+          ) : (
+            <Radio className="h-5 w-5 text-sun" />
+          )}
         </div>
 
-        {showIosHelp ? (
+        {mode === "webview" ? (
+          <div className="min-w-0 flex-1 text-xs text-parchment">
+            <p className="text-gold">Open in your browser to install</p>
+            <p className="mt-1 text-ash">
+              You&apos;re in an in-app browser. Tap the <span className="text-parchment">⋯</span> or
+              Share menu and choose{" "}
+              <span className="text-parchment">&ldquo;Open in Safari/Chrome&rdquo;</span> — then
+              install Antidosis from there.
+            </p>
+          </div>
+        ) : mode === "open-app" ? (
+          <div className="min-w-0 flex-1 text-xs text-parchment">
+            <p className="text-gold">You&apos;ve already got the app</p>
+            <p className="mt-1 text-ash">
+              Antidosis is on your home screen — open it from there for the full-screen experience.
+            </p>
+          </div>
+        ) : mode === "ios" && showIosHelp ? (
           <div className="min-w-0 flex-1 text-xs text-parchment">
             <p className="flex items-center gap-1.5 text-gold">
               <Share className="h-3.5 w-3.5" /> Install on your iPhone or iPad
@@ -121,14 +210,14 @@ export function InstallPrompt() {
         )}
 
         <div className="flex shrink-0 items-center gap-1.5">
-          {isIos() && !showIosHelp ? (
+          {mode === "ios" && !showIosHelp ? (
             <button
               onClick={() => setShowIosHelp(true)}
               className="rounded bg-sun px-3 py-1.5 text-xs font-medium text-void transition-colors hover:bg-sunhi"
             >
               How
             </button>
-          ) : (
+          ) : mode === "install" ? (
             <button
               onClick={install}
               disabled={!deferred}
@@ -139,7 +228,7 @@ export function InstallPrompt() {
             >
               <Download className="h-3.5 w-3.5" /> Install
             </button>
-          )}
+          ) : null}
           <button
             onClick={dismiss}
             aria-label="Dismiss install prompt"

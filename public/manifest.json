@@ -1,12 +1,36 @@
 {
   "name": "Antidosis",
   "short_name": "Antidosis",
+  "id": "/",
   "description": "A marketplace for reciprocal exchange. Post what you need. Say what you'll give back. The Central Coast is the first trial region.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0a0806",
   "theme_color": "#0a0806",
   "orientation": "portrait",
+  "launch_handler": {
+    "client_mode": ["focus-existing", "auto"]
+  },
+  "related_applications": [
+    {
+      "platform": "webapp",
+      "url": "/manifest.json"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Post a need",
+      "short_name": "Post",
+      "url": "/needs/new",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Browse needs",
+      "short_name": "Browse",
+      "url": "/needs",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
+    }
+  ],
   "icons": [
     {
       "src": "/icon-192.png",
