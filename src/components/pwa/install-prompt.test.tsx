@@ -57,8 +57,36 @@ describe("InstallPrompt", () => {
     // No beforeinstallprompt — Chrome's first-visit behaviour.
     await advance(6000);
     expect(screen.getByText(/Install antidosis as an app/i)).toBeInTheDocument();
-    expect(screen.getByText(/menu and choose/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/Add to Home screen/i).length).toBeGreaterThan(0);
     expect(screen.queryByRole("button", { name: /^Install$/i })).not.toBeInTheDocument();
+  });
+
+  it("detects the app via the shared-storage flag even when the API is empty", async () => {
+    localStorage.setItem("antidosis-has-app", "1");
+    setInstalledApps([]); // getInstalledRelatedApps hasn't re-synced yet
+    render(<InstallPrompt />);
+
+    await advance(3000);
+    expect(screen.getByText(/You've already got the app/i)).toBeInTheDocument();
+    // …and the install fallback must not override it later
+    await advance(5000);
+    expect(screen.queryByText(/Add to Home screen/i)).not.toBeInTheDocument();
+  });
+
+  it("stamps the shared-storage flag when running inside the installed app", async () => {
+    window.matchMedia = vi.fn().mockImplementation((query: string) => ({
+      matches: query === "(display-mode: standalone)",
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+    })) as unknown as typeof window.matchMedia;
+    render(<InstallPrompt />);
+
+    await advance(10000);
+    expect(localStorage.getItem("antidosis-has-app")).toBe("1");
+    expect(screen.queryByText(/already got the app/i)).not.toBeInTheDocument();
   });
 
   it("upgrades the fallback to a native Install button when the event arrives late", async () => {

@@ -6,6 +6,11 @@ import { AppWindow, Download, ExternalLink, Radio, Share, X } from "lucide-react
 
 const DISMISS_KEY = "antidosis-install-dismissed";
 const DISMISS_MS = 7 * 24 * 60 * 60 * 1000;
+/** Written when the site runs inside the installed PWA. WebAPKs share
+ *  localStorage with the browser profile, so browser tabs can read it —
+ *  a reliable installed-signal even when getInstalledRelatedApps() hasn't
+ *  caught up with a manifest change (WebAPK re-sync can take days). */
+const HAS_APP_KEY = "antidosis-has-app";
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -52,6 +57,11 @@ function isStandalone(): boolean {
 /** True when this device already has the PWA installed (browser context). */
 async function hasInstalledApp(): Promise<boolean> {
   try {
+    if (localStorage.getItem(HAS_APP_KEY) === "1") return true;
+  } catch {
+    // private mode — fall through to the API
+  }
+  try {
     const nav = navigator as unknown as {
       getInstalledRelatedApps?: () => Promise<{ platform: string }[]>;
     };
@@ -83,8 +93,20 @@ export function InstallPrompt() {
   const modeRef = useRef<PromptMode | null>(null);
 
   useEffect(() => {
-    if (isStandalone() || dismissedRecently()) return;
     if (typeof window === "undefined" || !window.isSecureContext) return;
+
+    // Inside the installed app: stamp the shared-storage flag so browser
+    // tabs on this device know the app exists, then stay quiet.
+    if (isStandalone()) {
+      try {
+        localStorage.setItem(HAS_APP_KEY, "1");
+      } catch {
+        // private mode
+      }
+      return;
+    }
+
+    if (dismissedRecently()) return;
 
     const show = (next: PromptMode) => {
       if (modeRef.current) return;
@@ -217,9 +239,12 @@ export function InstallPrompt() {
           <div className="min-w-0 flex-1 text-xs text-parchment">
             <p className="text-gold">Install antidosis as an app</p>
             <p className="mt-1 text-ash">
-              In Chrome, tap the <span className="text-parchment">⋮</span> menu and choose{" "}
+              In Chrome: <span className="text-parchment">⋮</span> →{" "}
               <span className="text-parchment">&ldquo;Install app&rdquo;</span> or{" "}
-              <span className="text-parchment">&ldquo;Add to Home screen&rdquo;</span>.
+              <span className="text-parchment">&ldquo;Add to Home screen&rdquo;</span> (newer
+              versions: <span className="text-parchment">Share</span> →{" "}
+              <span className="text-parchment">&ldquo;Add to Home screen&rdquo;</span>). Already
+              installed? Just open Antidosis from your home screen.
             </p>
           </div>
         ) : (
