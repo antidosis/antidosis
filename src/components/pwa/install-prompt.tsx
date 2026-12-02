@@ -123,8 +123,8 @@ export function InstallPrompt() {
 
     if (!("serviceWorker" in navigator)) return;
 
-    // Register the SW — required for installability.
-    navigator.serviceWorker.register("/sw.js").catch(() => {});
+    // SW registration lives in ServiceWorkerRegistrar (always mounted) —
+    // installability must never depend on this banner's UI state.
 
     let cancelled = false;
     let installed = false;
