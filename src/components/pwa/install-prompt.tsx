@@ -1,10 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { AppWindow, Download, ExternalLink, Radio, Share, X } from "lucide-react";
-
-import { cn } from "@/lib/utils";
 
 const DISMISS_KEY = "antidosis-install-dismissed";
 const DISMISS_MS = 7 * 24 * 60 * 60 * 1000;
@@ -28,6 +26,11 @@ function dismissedRecently(): boolean {
 function isIos(): boolean {
   if (typeof navigator === "undefined") return false;
   return /iphone|ipad|ipod/i.test(navigator.userAgent);
+}
+
+function isMobile(): boolean {
+  if (typeof navigator === "undefined") return false;
+  return /android|iphone|ipad|ipod|mobile/i.test(navigator.userAgent);
 }
 
 /** In-app browsers (Facebook, Instagram, TikTok…) block installs entirely. */
@@ -62,8 +65,10 @@ async function hasInstalledApp(): Promise<boolean> {
 
 /**
  * PWA install prompt with four modes:
- * - install: Chrome/Edge/Android fire `beforeinstallprompt` (held here and
- *   replayed when the member taps Install).
+ * - install: Chrome/Edge fire `beforeinstallprompt` (replayed on tap). Chrome
+ *   often skips the event on a first visit (service worker not yet active) or
+ *   entirely in some contexts — mobile users then get the manual ⋮-menu
+ *   instructions instead, so the banner always appears.
  * - ios: Safari never fires it — short "Add to Home Screen" instructions.
  * - webview: in-app browsers can't install — point at the real browser.
  * - open-app: the PWA is already installed but the member is in a browser
@@ -75,17 +80,22 @@ export function InstallPrompt() {
   const [deferred, setDeferred] = useState<BeforeInstallPromptEvent | null>(null);
   const [showIosHelp, setShowIosHelp] = useState(false);
   const [visible, setVisible] = useState(false);
+  const modeRef = useRef<PromptMode | null>(null);
 
   useEffect(() => {
     if (isStandalone() || dismissedRecently()) return;
     if (typeof window === "undefined" || !window.isSecureContext) return;
 
+    const show = (next: PromptMode) => {
+      if (modeRef.current) return;
+      modeRef.current = next;
+      setMode(next);
+      setVisible(true);
+    };
+
     // In-app browsers block installs — tell people how to escape them.
     if (isInAppWebView()) {
-      const t = setTimeout(() => {
-        setMode("webview");
-        setVisible(true);
-      }, 2500);
+      const t = setTimeout(() => show("webview"), 2500);
       return () => clearTimeout(t);
     }
 
@@ -95,27 +105,19 @@ export function InstallPrompt() {
     navigator.serviceWorker.register("/sw.js").catch(() => {});
 
     let cancelled = false;
+    let installed = false;
     const timers: ReturnType<typeof setTimeout>[] = [];
 
     // Already installed? Nudge towards the app instead of the install banner.
-    hasInstalledApp().then((installed) => {
-      if (cancelled || !installed) return;
-      timers.push(
-        setTimeout(() => {
-          setMode("open-app");
-          setVisible(true);
-        }, 3000)
-      );
+    hasInstalledApp().then((result) => {
+      if (cancelled) return;
+      installed = result;
+      if (installed) timers.push(setTimeout(() => show("open-app"), 3000));
     });
 
     if (isIos()) {
       // iOS has no beforeinstallprompt — show instructions after a beat.
-      timers.push(
-        setTimeout(() => {
-          setMode((current) => current ?? "ios");
-          setVisible(true);
-        }, 4000)
-      );
+      timers.push(setTimeout(() => show("ios"), 4000));
       return () => {
         cancelled = true;
         timers.forEach(clearTimeout);
@@ -125,10 +127,21 @@ export function InstallPrompt() {
     function onBeforeInstall(e: Event) {
       e.preventDefault();
       setDeferred(e as BeforeInstallPromptEvent);
-      setMode((current) => current ?? "install");
-      setVisible(true);
+      show("install");
     }
     window.addEventListener("beforeinstallprompt", onBeforeInstall);
+
+    // Chrome frequently withholds beforeinstallprompt (first visit, SW still
+    // activating, heuristics). Mobile users get manual instructions instead —
+    // if the native event arrives later the button upgrades in place.
+    if (isMobile()) {
+      timers.push(
+        setTimeout(() => {
+          if (!installed) show("install");
+        }, 6000)
+      );
+    }
+
     return () => {
       cancelled = true;
       timers.forEach(clearTimeout);
@@ -200,6 +213,15 @@ export function InstallPrompt() {
               <span className="text-parchment">&ldquo;Add to Home Screen&rdquo;</span>.
             </p>
           </div>
+        ) : mode === "install" && !deferred ? (
+          <div className="min-w-0 flex-1 text-xs text-parchment">
+            <p className="text-gold">Install antidosis as an app</p>
+            <p className="mt-1 text-ash">
+              In Chrome, tap the <span className="text-parchment">⋮</span> menu and choose{" "}
+              <span className="text-parchment">&ldquo;Install app&rdquo;</span> or{" "}
+              <span className="text-parchment">&ldquo;Add to Home screen&rdquo;</span>.
+            </p>
+          </div>
         ) : (
           <div className="min-w-0 flex-1">
             <p className="text-sm text-gold">Install antidosis as an app</p>
@@ -217,14 +239,10 @@ export function InstallPrompt() {
             >
               How
             </button>
-          ) : mode === "install" ? (
+          ) : mode === "install" && deferred ? (
             <button
               onClick={install}
-              disabled={!deferred}
-              className={cn(
-                "flex items-center gap-1.5 rounded bg-sun px-3 py-1.5 text-xs font-medium text-void transition-colors hover:bg-sunhi",
-                !deferred && "opacity-50"
-              )}
+              className="flex items-center gap-1.5 rounded bg-sun px-3 py-1.5 text-xs font-medium text-void transition-colors hover:bg-sunhi"
             >
               <Download className="h-3.5 w-3.5" /> Install
             </button>

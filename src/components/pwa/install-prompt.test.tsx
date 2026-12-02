@@ -51,6 +51,33 @@ afterEach(() => {
 });
 
 describe("InstallPrompt", () => {
+  it("falls back to menu instructions on mobile when Chrome withholds the event", async () => {
+    render(<InstallPrompt />);
+
+    // No beforeinstallprompt — Chrome's first-visit behaviour.
+    await advance(6000);
+    expect(screen.getByText(/Install antidosis as an app/i)).toBeInTheDocument();
+    expect(screen.getByText(/menu and choose/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Install$/i })).not.toBeInTheDocument();
+  });
+
+  it("upgrades the fallback to a native Install button when the event arrives late", async () => {
+    render(<InstallPrompt />);
+    await advance(6000);
+
+    const event = new Event("beforeinstallprompt") as Event & {
+      prompt: () => Promise<void>;
+      userChoice: Promise<{ outcome: string }>;
+    };
+    event.prompt = vi.fn().mockResolvedValue(undefined);
+    event.userChoice = Promise.resolve({ outcome: "accepted" });
+    await act(async () => {
+      window.dispatchEvent(event);
+    });
+
+    expect(screen.getByRole("button", { name: /^Install$/i })).toBeInTheDocument();
+  });
+
   it("shows the install banner when Chrome fires beforeinstallprompt", async () => {
     render(<InstallPrompt />);
 
