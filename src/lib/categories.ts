@@ -524,3 +524,31 @@ export const AUTO_EXCHANGE_MODE: Record<string, ExchangeMode> = {
 /** Max simultaneously-open Community asks per member — giving is unlimited,
  *  asking is rationed. Enforced server-side in the needs API. */
 export const GIFT_REQUEST_OPEN_LIMIT = 3;
+
+/** Community asks expire on a fixed 14-day lifespan — the clock is
+ *  server-assigned, members never pick a date. Giveaways keep a member-picked
+ *  "valid until" (default 30 days, max 90). The expiry sweep leaves any need
+ *  alone once someone has been accepted or a contract is live. */
+export const GIFT_REQUEST_EXPIRY_DAYS = 14;
+export const GIVEAWAY_DEFAULT_EXPIRY_DAYS = 30;
+export const GIVEAWAY_MAX_EXPIRY_DAYS = 90;
+
+const DAY_MS = 24 * 60 * 60_000;
+
+/** Server-assigned expiry for a community ask — fixed lifespan, no picker. */
+export function giftRequestExpiry(): Date {
+  return new Date(Date.now() + GIFT_REQUEST_EXPIRY_DAYS * DAY_MS);
+}
+
+/** Expiry for a giveaway: the member's valid-until, defaulting to 30 days
+ *  and clamped to [tomorrow, 90 days out]. */
+export function giveawayExpiry(provided: string | null | undefined): Date {
+  const now = Date.now();
+  if (!provided) return new Date(now + GIVEAWAY_DEFAULT_EXPIRY_DAYS * DAY_MS);
+  const parsed = new Date(provided);
+  if (Number.isNaN(parsed.getTime()) || parsed.getTime() < now) {
+    return new Date(now + DAY_MS);
+  }
+  const max = now + GIVEAWAY_MAX_EXPIRY_DAYS * DAY_MS;
+  return parsed.getTime() > max ? new Date(max) : parsed;
+}

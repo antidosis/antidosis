@@ -4,7 +4,7 @@ import { type Prisma } from "@prisma/client";
 
 import { withApiHandler } from "@/lib/api-handler";
 import { getBusinessPostingEligibility } from "@/lib/business-posting";
-import { GIFT_REQUEST_OPEN_LIMIT } from "@/lib/categories";
+import { GIFT_REQUEST_OPEN_LIMIT, giftRequestExpiry, giveawayExpiry } from "@/lib/categories";
 import { isValidCentralCoastSuburb } from "@/lib/data/central-coast-suburbs";
 import { requireVerifiedParticipation } from "@/lib/participation";
 import { prisma } from "@/lib/prisma";
@@ -188,6 +188,7 @@ export const PATCH = withApiHandler(
         postedAs: true,
         needCategory: true,
         offerType: true,
+        deadline: true,
       },
     });
     if (!existingNeed) {
@@ -322,6 +323,12 @@ export const PATCH = withApiHandler(
       updateData.offerValue = null;
       updateData.needValue = null;
       updateData.requiresContract = false;
+      // Giveaways keep a member-picked valid-until (default 30 days, max 90).
+      updateData.deadline = giveawayExpiry(
+        data.deadline !== undefined ? data.deadline : existingNeed.deadline?.toISOString()
+      );
+      // A giveaway's need side is "nothing" — need-photos never apply.
+      if (data.images !== undefined) updateData.images = [];
     }
     // Community asks mirror giveaways (nothing offered in return, no contracts,
     // no dollar values), and asking is rationed — the open-ask limit is only
@@ -341,6 +348,8 @@ export const PATCH = withApiHandler(
             status: "open",
             needCategory: "gift-request",
             id: { not: needId },
+            // Expired asks awaiting the sweep must not eat the ration.
+            OR: [{ deadline: null }, { deadline: { gte: new Date() } }],
           },
         });
         if (openAsks >= GIFT_REQUEST_OPEN_LIMIT) {
@@ -351,10 +360,15 @@ export const PATCH = withApiHandler(
             { status: 400 }
           );
         }
+        // Asks run on a fixed 14-day server clock — editing the category in
+        // starts it; later edits never extend it.
+        updateData.deadline = giftRequestExpiry();
       }
       updateData.offerValue = null;
       updateData.needValue = null;
       updateData.requiresContract = false;
+      // An ask offers nothing — offer-photos never apply.
+      if (data.offerImages !== undefined) updateData.offerImages = [];
     }
     if (data.latitude !== undefined) updateData.latitude = data.latitude;
     if (data.longitude !== undefined) updateData.longitude = data.longitude;
@@ -362,13 +376,19 @@ export const PATCH = withApiHandler(
     if (data.allowUrgentContact !== undefined)
       updateData.allowUrgentContact = data.allowUrgentContact;
     if (nextUrgency < 7) updateData.allowUrgentContact = false;
-    if (data.deadline !== undefined)
+    if (
+      data.deadline !== undefined &&
+      effectiveCategory !== "gift-request" &&
+      effectiveCategory !== "free-giveaway"
+    )
       updateData.deadline = data.deadline ? new Date(data.deadline) : null;
     if (data.timeRange !== undefined)
       updateData.timeRange = data.timeRange ? sanitizePlainText(data.timeRange) : null;
     if (data.availableDays !== undefined) updateData.availableDays = data.availableDays;
-    if (data.images !== undefined) updateData.images = sanitizeUrlArray(data.images);
-    if (data.offerImages !== undefined) updateData.offerImages = sanitizeUrlArray(data.offerImages);
+    if (data.images !== undefined && effectiveCategory !== "free-giveaway")
+      updateData.images = sanitizeUrlArray(data.images);
+    if (data.offerImages !== undefined && effectiveCategory !== "gift-request")
+      updateData.offerImages = sanitizeUrlArray(data.offerImages);
     if (
       data.requiresContract !== undefined &&
       effectiveCategory !== "free-giveaway" &&

@@ -69,7 +69,12 @@ export async function getPublicNeeds({
   page,
   limit,
 }: PublicNeedsQuery): Promise<PublicNeedsResponse> {
-  const where: Prisma.NeedWhereInput = { status: "open" };
+  const where: Prisma.NeedWhereInput = {
+    status: "open",
+    // Generosity lanes (and any dated need) disappear the moment they expire —
+    // the daily sweep archives them, but the board must not wait for it.
+    AND: [{ OR: [{ deadline: null }, { deadline: { gte: new Date() } }] }],
+  };
   if (q) {
     where.OR = [
       { title: { contains: q, mode: "insensitive" } },

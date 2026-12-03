@@ -513,13 +513,18 @@ describe("PATCH /api/v1/needs/[id]", () => {
     expect(updateData.requiresContract).toBe(false);
     expect(updateData.offerValue).toBeNull();
     expect(updateData.needValue).toBeNull();
+    // Becoming an ask starts the fixed 14-day expiry clock.
+    expect(updateData.deadline).toBeInstanceOf(Date);
+    expect(updateData.deadline.getTime()).toBeGreaterThan(Date.now() + 13 * 24 * 60 * 60_000);
+    expect(updateData.deadline.getTime()).toBeLessThanOrEqual(Date.now() + 14 * 24 * 60 * 60_000);
     expect(mockNeedCount).toHaveBeenCalledWith({
-      where: {
+      where: expect.objectContaining({
         posterId: "profile-1",
         status: "open",
         needCategory: "gift-request",
         id: { not: "b1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d" },
-      },
+        OR: [{ deadline: null }, { deadline: { gte: expect.any(Date) } }],
+      }),
     });
   });
 
@@ -584,6 +589,7 @@ describe("PATCH /api/v1/needs/[id]", () => {
         body: JSON.stringify({
           title: "Still leaking — anyone able to help?",
           requiresContract: true,
+          deadline: "2030-01-01",
         }),
       }),
       { params: { id: "b1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d" } }
@@ -595,6 +601,9 @@ describe("PATCH /api/v1/needs/[id]", () => {
     expect(updateData.requiresContract).toBe(false);
     expect(updateData.offerValue).toBeNull();
     expect(updateData.needValue).toBeNull();
+    // Later edits never restart or extend the ask's 14-day clock — and a
+    // client-sent deadline on an ask is ignored outright.
+    expect(updateData.deadline).toBeUndefined();
   });
 
   it("rejects adding an offer to an existing community ask", async () => {

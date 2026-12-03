@@ -593,14 +593,20 @@ export function createCallOutWizard(draft: CallOutDraft): {
     data.offerValue = undefined;
     data.needValue = undefined;
     if (str(data.offerType) === "money") data.offerType = "item";
+    // The need side of a giveaway is "nothing" — need-photos never apply.
+    delete data.images;
   }
   // A community ask is the mirror: the offer side is pinned to "nothing" and
-  // the draft is free-form — no contract, no dollar values.
+  // the draft is free-form — no contract, no dollar values. Asks run on a
+  // fixed 14-day server-assigned clock, so no deadline or time estimate is
+  // ever carried (mirrors how the dollar values are dropped).
   if (str(data.needCategory) === "gift-request") {
     data.requiresContract = false;
     data.offerValue = undefined;
     data.needValue = undefined;
     data.offerType = "nothing";
+    data.deadline = undefined;
+    data.timeRange = undefined;
   }
   for (const step of POST_WIZARD_STEPS) {
     const value = data[step.field];
@@ -732,20 +738,55 @@ function withDestinationStep(steps: WizardStep[], data: WizardData): WizardStep[
 /**
  * Giveaways are always free-form: no contract question and no dollar-value
  * prompts (mirrors the web form hiding both once the giveaway chip is on).
+ * The need side of a giveaway is "nothing", so the need-photos step drops
+ * out; the deadline step stays as the member-picked "valid until" (blank =
+ * 30 days, server-assigned) and the offer-photos step becomes photos of the
+ * thing given away — both reworded for the giveaway.
  */
 function withoutGiveawaySteps(steps: WizardStep[], data: WizardData): WizardStep[] {
   if (str(data.needCategory) !== "free-giveaway") return steps;
-  return steps.filter((s) => !["requiresContract", "offerValue", "needValue"].includes(s.field));
+  return steps
+    .filter((s) => !["requiresContract", "offerValue", "needValue", "images"].includes(s.field))
+    .map((s) => {
+      if (s.field === "deadline") {
+        return {
+          ...s,
+          prompt:
+            "When should this giveaway come down? (optional — blank means it runs for 30 days)",
+        };
+      }
+      if (s.field === "offerImages") {
+        return {
+          ...s,
+          prompt:
+            "Photos of what you're giving away — click the 📎 paperclip below to attach up to 5 images, then press Enter.",
+        };
+      }
+      return s;
+    });
 }
 
 /**
  * Community asks are always free-form too: the offer side is pinned to
  * "nothing", so the contract question and the dollar-value prompts never
- * apply (no contracts, no dollar values on asks).
+ * apply (no contracts, no dollar values on asks). Asks expire on a fixed
+ * 14-day server-assigned clock — members never pick a date — so the deadline
+ * and time-estimate steps drop out, along with offer photos (nothing is
+ * offered). Photos of what they need help with stay.
  */
 function withoutAskSteps(steps: WizardStep[], data: WizardData): WizardStep[] {
   if (str(data.needCategory) !== "gift-request") return steps;
-  return steps.filter((s) => !["requiresContract", "offerValue", "needValue"].includes(s.field));
+  return steps.filter(
+    (s) =>
+      ![
+        "requiresContract",
+        "offerValue",
+        "needValue",
+        "deadline",
+        "timeRange",
+        "offerImages",
+      ].includes(s.field)
+  );
 }
 
 export function getSteps(type: WizardState["type"], data: WizardData): WizardStep[] {
@@ -1004,22 +1045,31 @@ export function advanceWizard(
     delete newData.offerValue;
     delete newData.needValue;
     if (newData.offerType === "money") newData.offerType = "item";
+    // The need side of a giveaway is "nothing" — need-photos answered before
+    // the category pick must never reach the API.
+    delete newData.images;
   }
   // Picking the community-ask category pins the offer side to "nothing" —
-  // asks are free-form: no contract, no dollar values.
+  // asks are free-form: no contract, no dollar values. Asks also expire on a
+  // fixed 14-day server clock, so a date/estimate answered before the
+  // category pick must never reach the API.
   if (effectiveStep.field === "needCategory" && value === "gift-request") {
     newData.requiresContract = false;
     delete newData.offerValue;
     delete newData.needValue;
     newData.offerType = "nothing";
+    delete newData.deadline;
+    delete newData.timeRange;
   }
   // Offering nothing in return IS the community-ask flow — snap the category
-  // and drop the contract/value questions with it.
+  // and drop the contract/value/date questions with it.
   if (effectiveStep.field === "offerType" && value === "nothing") {
     newData.needCategory = "gift-request";
     newData.requiresContract = false;
     delete newData.offerValue;
     delete newData.needValue;
+    delete newData.deadline;
+    delete newData.timeRange;
   }
 
   // The step list can reshape with the answer just stored (a giveaway pick
@@ -1074,6 +1124,12 @@ const POST_FIELD_LABELS: Record<string, string> = {
   destinationName: "Destination",
 };
 
+/** Review-row label — a giveaway's deadline reads as its valid-until date. */
+function postFieldLabel(field: string, data: WizardData): string {
+  if (field === "deadline" && str(data.needCategory) === "free-giveaway") return "Valid until";
+  return POST_FIELD_LABELS[field] ?? field;
+}
+
 function formatPostField(field: string, data: WizardData): string {
   switch (field) {
     case "postMode":
@@ -1119,7 +1175,7 @@ function buildPostReview(data: WizardData): string {
   const steps = getSteps("post", data).filter((s) => s.type !== "review");
   const lines = steps.map(
     (s, i) =>
-      `  │ ${String(i + 1).padStart(2)}. ${(POST_FIELD_LABELS[s.field] ?? s.field).padEnd(12)} ${formatPostField(s.field, data)}`
+      `  │ ${String(i + 1).padStart(2)}. ${postFieldLabel(s.field, data).padEnd(12)} ${formatPostField(s.field, data)}`
   );
   // Quick mode doesn't ask for an exchange category — when the call-out
   // parser inferred one, show it so nothing submits invisibly.
@@ -1132,14 +1188,19 @@ function buildPostReview(data: WizardData): string {
     }
   }
   // Name the giveaway outright — with the contract and value rows gone, the
-  // review should say why rather than read like something's missing.
+  // review should say why rather than read like something's missing. The
+  // expiry note matches the valid-until question: member-picked, 30-day
+  // server default when blank.
   if (str(data.needCategory) === "free-giveaway") {
-    lines.push(`  │  ·  ${"Giveaway".padEnd(12)} Free — nothing in return, no contract`);
+    lines.push(
+      `  │  ·  ${"Giveaway".padEnd(12)} Free — nothing in return, no contract · runs until the valid-until date (default 30 days)`
+    );
   }
-  // Same for a community ask — the badge is the honesty: nothing offered.
+  // Same for a community ask — the badge is the honesty: nothing offered, and
+  // the fixed 14-day server clock is stated up front.
   if (str(data.needCategory) === "gift-request") {
     lines.push(
-      `  │  ·  ${"Ask".padEnd(12)} Community ask — nothing offered in return, no contract`
+      `  │  ·  ${"Ask".padEnd(12)} Community ask — nothing offered in return, no contract · expires in 14 days`
     );
   }
   return (
@@ -1199,9 +1260,9 @@ function buildEditNeedReview(data: WizardData): string {
   const giveaway = str(data.needCategory) === "free-giveaway";
   const ask = str(data.needCategory) === "gift-request";
   const offerLabel = giveaway
-    ? "giveaway — free, nothing in return"
+    ? "giveaway — free, nothing in return · runs until the valid-until date (default 30 days)"
     : ask
-      ? "community ask — nothing offered in return, no contract"
+      ? "community ask — nothing offered in return, no contract · expires in 14 days"
       : str(data.offerType);
   return (
     `🧙 Review — Save Changes?\n\n` +
@@ -1245,6 +1306,12 @@ export function createEditNeedWizard(
     requiredSkills: need.requiredSkills?.map((s) => (typeof s === "string" ? s : s.name)) ?? [],
     requiresContract: need.requiresContract ?? false,
   };
+  // An ask's clock is server-assigned (fixed 14 days) — never carry a
+  // deadline or time estimate into an edit, or the PATCH would resubmit them.
+  if (str(data.needCategory) === "gift-request") {
+    delete data.deadline;
+    delete data.timeRange;
+  }
   return createWizard("edit_need", data);
 }
 

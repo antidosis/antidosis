@@ -3,7 +3,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { withApiHandler } from "@/lib/api-handler";
 import { auditLog, getClientInfo } from "@/lib/audit";
 import { getBusinessPostingEligibility } from "@/lib/business-posting";
-import { GIFT_REQUEST_OPEN_LIMIT } from "@/lib/categories";
+import { GIFT_REQUEST_OPEN_LIMIT, giftRequestExpiry, giveawayExpiry } from "@/lib/categories";
 import { isValidCentralCoastSuburb } from "@/lib/data/central-coast-suburbs";
 import { sendAdminAlert, sendRegulatedWorkEmail } from "@/lib/email";
 import { awardXp } from "@/lib/gamification";
@@ -222,7 +222,13 @@ export const POST = withApiHandler(async (req: NextRequest) => {
       );
     }
     const openAsks = await prisma.need.count({
-      where: { posterId: profile.id, status: "open", needCategory: "gift-request" },
+      where: {
+        posterId: profile.id,
+        status: "open",
+        needCategory: "gift-request",
+        // Expired asks awaiting the sweep must not eat the ration.
+        OR: [{ deadline: null }, { deadline: { gte: new Date() } }],
+      },
     });
     if (openAsks >= GIFT_REQUEST_OPEN_LIMIT) {
       return NextResponse.json(
@@ -256,11 +262,17 @@ export const POST = withApiHandler(async (req: NextRequest) => {
       longitude: data.longitude,
       urgency: data.urgency,
       allowUrgentContact: data.allowUrgentContact,
-      deadline: data.deadline ? new Date(data.deadline) : null,
+      deadline: isGiftRequest
+        ? giftRequestExpiry()
+        : isGiveaway
+          ? giveawayExpiry(data.deadline)
+          : data.deadline
+            ? new Date(data.deadline)
+            : null,
       timeRange: data.timeRange ? sanitizePlainText(data.timeRange) : null,
       availableDays: data.availableDays ?? null,
-      images: sanitizeUrlArray(data.images),
-      offerImages: sanitizeUrlArray(data.offerImages),
+      images: isGiveaway ? [] : sanitizeUrlArray(data.images),
+      offerImages: isGiftRequest ? [] : sanitizeUrlArray(data.offerImages),
       requiresContract: freeExchange ? false : data.requiresContract,
       requiredSkills: {
         create: data.requiredSkills.map((name) => ({ name: sanitizePlainText(name) })),

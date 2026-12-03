@@ -46,6 +46,20 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       }),
     ]);
 
+  // Expiry sweep: archive open needs past their deadline (community asks run
+  // 14 days, giveaways 30 by default). A need with an accepted helper or a
+  // live contract is left alone — expiry never pulls a need out from under
+  // an exchange in progress.
+  const expiredNeeds = await prisma.need.updateMany({
+    where: {
+      status: "open",
+      deadline: { lt: now },
+      acceptances: { none: { status: { in: ["accepted", "selected", "contracted"] } } },
+      contracts: { none: { status: { notIn: ["cancelled"] } } },
+    },
+    data: { status: "archived" },
+  });
+
   return NextResponse.json({
     success: true,
     deleted: {
@@ -55,5 +69,6 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       terminalMessages: terminalMessages.count,
       directMessages: directMessages.count,
     },
+    archivedExpiredNeeds: expiredNeeds.count,
   });
 });

@@ -377,26 +377,49 @@ export default function EditNeedPage() {
                   </div>
                   <Input type="date" {...register("deadline")} />
                   <p className="text-[11px] text-ash">
-                    when should this giveaway expire? leave blank and it stays up until claimed
+                    when should this giveaway come down? leave blank and it runs for 30 days
                   </p>
                 </div>
+              ) : isCommunityAsk ? (
+                <>
+                  <p className="text-[11px] text-ash">
+                    asks run for 14 days, then expire on their own — once someone accepts, it stays
+                    up until you&apos;re done
+                  </p>
+                  <div className="space-y-2">
+                    <Label>
+                      Required Skills <span className="text-ash font-normal">(optional)</span>
+                    </Label>
+                    <Controller
+                      name="requiredSkills"
+                      control={control}
+                      render={({ field }) => (
+                        <SkillAutocomplete
+                          value={field.value ?? []}
+                          onChange={field.onChange}
+                          placeholder="Search skills… e.g. electrical, tutoring"
+                          maxSkills={8}
+                        />
+                      )}
+                    />
+                    {regulatedTrade && (
+                      <p className="text-xs text-alert flex items-center gap-1.5">
+                        <Shield className="h-3.5 w-3.5 flex-shrink-0" />
+                        This looks like licensed {regulatedTrade.label} work — only members with a
+                        verified {regulatedTrade.licenceLabel} will be able to fulfil it (NSW).
+                      </p>
+                    )}
+                  </div>
+                </>
               ) : (
                 <>
                   <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-2">
                       <div className="flex items-center gap-2 mb-1">
                         <Calendar className="h-4 w-4 text-ash" />
-                        <Label>
-                          {isCommunityAsk ? "Valid until (Optional)" : "Deadline (Optional)"}
-                        </Label>
+                        <Label>Deadline (Optional)</Label>
                       </div>
                       <Input type="date" {...register("deadline")} />
-                      {isCommunityAsk && (
-                        <p className="text-[11px] text-ash">
-                          when should this ask expire? leave blank and it stays up until someone
-                          helps
-                        </p>
-                      )}
                     </div>
                     <div className="space-y-2">
                       <div className="flex items-center gap-2 mb-1">
@@ -432,25 +455,27 @@ export default function EditNeedPage() {
                   </div>
                 </>
               )}
-              <div className="space-y-2">
-                <div className="flex items-center gap-2 mb-2">
-                  <Camera className="h-4 w-4 text-ash" />
-                  <Label>Need Images (Optional)</Label>
+              {needType !== "nothing" && (
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2 mb-2">
+                    <Camera className="h-4 w-4 text-ash" />
+                    <Label>Need Images (Optional)</Label>
+                  </div>
+                  <Controller
+                    name="images"
+                    control={control}
+                    render={({ field }) => (
+                      <ImageGallery
+                        images={field.value ?? []}
+                        onChange={field.onChange}
+                        folder="needs"
+                        maxImages={5}
+                        label="attach photos of what you need"
+                      />
+                    )}
+                  />
                 </div>
-                <Controller
-                  name="images"
-                  control={control}
-                  render={({ field }) => (
-                    <ImageGallery
-                      images={field.value ?? []}
-                      onChange={field.onChange}
-                      folder="needs"
-                      maxImages={5}
-                      label="attach photos of what you need"
-                    />
-                  )}
-                />
-              </div>
+              )}
             </div>
           </section>
 
@@ -499,7 +524,13 @@ export default function EditNeedPage() {
                     {type === "item" && <Package className="h-5 w-5" />}
                     {type === "money" && <CircleDollarSign className="h-5 w-5" />}
                     {type === "nothing" && <HandHeart className="h-5 w-5" />}
-                    <span className="text-sm font-medium capitalize">
+                    <span
+                      className={`font-medium ${
+                        type === "nothing"
+                          ? "whitespace-normal text-center text-xs leading-tight"
+                          : "text-sm capitalize"
+                      }`}
+                    >
                       {type === "item"
                         ? "Goods"
                         : type === "nothing"
@@ -573,25 +604,31 @@ export default function EditNeedPage() {
                   )}
                 </div>
               )}
-              <div className="space-y-2">
-                <div className="flex items-center gap-2 mb-2">
-                  <ImageIcon className="h-4 w-4 text-ash" />
-                  <Label>Offer Images (Optional)</Label>
+              {!isCommunityAsk && (
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2 mb-2">
+                    <ImageIcon className="h-4 w-4 text-ash" />
+                    <Label>Offer Images (Optional)</Label>
+                  </div>
+                  <Controller
+                    name="offerImages"
+                    control={control}
+                    render={({ field }) => (
+                      <ImageGallery
+                        images={field.value ?? []}
+                        onChange={field.onChange}
+                        folder="offers"
+                        maxImages={5}
+                        label={
+                          needType === "nothing"
+                            ? "attach photos of what you are giving away"
+                            : "attach photos of what you are offering"
+                        }
+                      />
+                    )}
+                  />
                 </div>
-                <Controller
-                  name="offerImages"
-                  control={control}
-                  render={({ field }) => (
-                    <ImageGallery
-                      images={field.value ?? []}
-                      onChange={field.onChange}
-                      folder="offers"
-                      maxImages={5}
-                      label="attach photos of what you are offering"
-                    />
-                  )}
-                />
-              </div>
+              )}
             </div>
           </section>
         </div>

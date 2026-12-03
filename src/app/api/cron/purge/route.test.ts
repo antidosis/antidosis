@@ -6,6 +6,7 @@ import { GET } from "./route";
 
 const mockTransaction = vi.fn();
 const mockDeleteMany = vi.fn().mockResolvedValue({ count: 0 });
+const mockNeedUpdateMany = vi.fn().mockResolvedValue({ count: 0 });
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
@@ -15,6 +16,7 @@ vi.mock("@/lib/prisma", () => ({
     notification: { deleteMany: (...a: unknown[]) => mockDeleteMany(...a) },
     terminalMessage: { deleteMany: (...a: unknown[]) => mockDeleteMany(...a) },
     directMessage: { deleteMany: (...a: unknown[]) => mockDeleteMany(...a) },
+    need: { updateMany: (...a: unknown[]) => mockNeedUpdateMany(...a) },
   },
 }));
 
@@ -57,6 +59,7 @@ describe("GET /api/cron/purge", () => {
       { count: 2 },
       { count: 1 },
     ]);
+    mockNeedUpdateMany.mockResolvedValueOnce({ count: 4 });
 
     const res = await GET(req("Bearer test-secret"));
     expect(res.status).toBe(200);
@@ -70,7 +73,30 @@ describe("GET /api/cron/purge", () => {
       terminalMessages: 2,
       directMessages: 1,
     });
+    expect(body.archivedExpiredNeeds).toBe(4);
     expect(mockTransaction).toHaveBeenCalledOnce();
     expect(mockTransaction.mock.calls[0][0]).toHaveLength(5);
+  });
+
+  it("archives expired needs but never ones with an accepted helper or live contract", async () => {
+    mockTransaction.mockResolvedValue([
+      { count: 0 },
+      { count: 0 },
+      { count: 0 },
+      { count: 0 },
+      { count: 0 },
+    ]);
+
+    const res = await GET(req("Bearer test-secret"));
+    expect(res.status).toBe(200);
+
+    const sweep = mockNeedUpdateMany.mock.calls[0][0];
+    expect(sweep.data).toEqual({ status: "archived" });
+    expect(sweep.where.status).toBe("open");
+    expect(sweep.where.deadline).toEqual({ lt: expect.any(Date) });
+    expect(sweep.where.acceptances).toEqual({
+      none: { status: { in: ["accepted", "selected", "contracted"] } },
+    });
+    expect(sweep.where.contracts).toEqual({ none: { status: { notIn: ["cancelled"] } } });
   });
 });

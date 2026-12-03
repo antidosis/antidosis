@@ -613,7 +613,14 @@ export default function CreateNeedPage() {
                 {type === "item" && <Package className="h-5 w-5" />}
                 {type === "money" && <CircleDollarSign className="h-5 w-5" />}
                 {type === "nothing" && <HandHeart className="h-5 w-5" />}
-                <span className="text-sm font-medium capitalize">
+                <span
+                  className={cn(
+                    "font-medium",
+                    type === "nothing"
+                      ? "whitespace-normal text-center text-xs leading-tight"
+                      : "text-sm capitalize"
+                  )}
+                >
                   {type === "item"
                     ? "Goods"
                     : type === "nothing"
@@ -776,28 +783,28 @@ export default function CreateNeedPage() {
                     </Label>
                     <Input id="need-deadline" type="date" {...register("deadline")} />
                     <p className="text-xs text-ash">
-                      When should this giveaway expire? Leave blank and it stays up until claimed.
+                      When should this giveaway come down? Leave blank and it runs for 30 days.
                     </p>
                   </div>
                 </div>
               ) : (
                 <div className="vessel rounded-lg p-5 sm:p-6">
                   <h2 className="mb-5 text-base font-medium text-gold">
-                    {isCommunityAsk ? "Valid until and skills" : "Deadline and skills"}
+                    {isCommunityAsk ? "Skills" : "Deadline and skills"}
                   </h2>
-                  <div className="space-y-2">
-                    <Label htmlFor="need-deadline" className="inline-flex items-center gap-2">
-                      <Calendar className="h-4 w-4 text-ash" />{" "}
-                      {isCommunityAsk ? "Valid until" : "Deadline"}
-                    </Label>
-                    <Input id="need-deadline" type="date" {...register("deadline")} />
-                    {isCommunityAsk && (
-                      <p className="text-xs text-ash">
-                        When should this ask expire? Leave blank and it stays up until someone
-                        helps.
-                      </p>
-                    )}
-                  </div>
+                  {isCommunityAsk ? (
+                    <p className="text-xs text-ash">
+                      Asks run for 14 days, then expire on their own — once someone accepts, it
+                      stays up until you&apos;re done.
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      <Label htmlFor="need-deadline" className="inline-flex items-center gap-2">
+                        <Calendar className="h-4 w-4 text-ash" /> Deadline
+                      </Label>
+                      <Input id="need-deadline" type="date" {...register("deadline")} />
+                    </div>
+                  )}
                   <div className="mt-5 space-y-2">
                     <Label>Required skills (optional)</Label>
                     <Controller
@@ -825,34 +832,42 @@ export default function CreateNeedPage() {
 
               <div className="vessel rounded-lg p-5 sm:p-6">
                 <h2 className="mb-5 text-base font-medium text-gold">Photos</h2>
-                <Controller
-                  name="images"
-                  control={control}
-                  render={({ field }) => (
-                    <ImageGallery
-                      images={field.value ?? []}
-                      onChange={field.onChange}
-                      folder="needs"
-                      maxImages={5}
-                      label="Photos of the need (optional)"
-                    />
-                  )}
-                />
-                <div className="mt-5">
+                {!isGiveaway && (
                   <Controller
-                    name="offerImages"
+                    name="images"
                     control={control}
                     render={({ field }) => (
                       <ImageGallery
                         images={field.value ?? []}
                         onChange={field.onChange}
-                        folder="offers"
+                        folder="needs"
                         maxImages={5}
-                        label="Photos of your offer (optional)"
+                        label="Photos of the need (optional)"
                       />
                     )}
                   />
-                </div>
+                )}
+                {!isCommunityAsk && (
+                  <div className={isGiveaway ? "" : "mt-5"}>
+                    <Controller
+                      name="offerImages"
+                      control={control}
+                      render={({ field }) => (
+                        <ImageGallery
+                          images={field.value ?? []}
+                          onChange={field.onChange}
+                          folder="offers"
+                          maxImages={5}
+                          label={
+                            isGiveaway
+                              ? "Photos of what you're giving away (optional)"
+                              : "Photos of your offer (optional)"
+                          }
+                        />
+                      )}
+                    />
+                  </div>
+                )}
               </div>
             </section>
 
@@ -920,7 +935,7 @@ export default function CreateNeedPage() {
             {isGiveaway
               ? "Add photos or a valid-until date"
               : isCommunityAsk
-                ? "Add photos, skills or a valid-until date"
+                ? "Add photos or skills"
                 : "Add days, timing, photos, skills or written terms"}
           </button>
         )}

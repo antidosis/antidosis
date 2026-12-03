@@ -8,9 +8,54 @@ import {
   deriveNeedType,
   exchangeNeedSide,
   getExchangeMode,
+  GIFT_REQUEST_EXPIRY_DAYS,
+  giftRequestExpiry,
+  GIVEAWAY_DEFAULT_EXPIRY_DAYS,
+  GIVEAWAY_MAX_EXPIRY_DAYS,
+  giveawayExpiry,
   INCOMPATIBLE_EXCHANGE_MODES,
   type NeedTypeChoice,
 } from "./categories";
+
+const DAY_MS = 24 * 60 * 60_000;
+
+describe("generosity expiry", () => {
+  it("community asks expire on a fixed server clock", () => {
+    const expiry = giftRequestExpiry().getTime();
+    expect(expiry).toBeGreaterThan(Date.now() + (GIFT_REQUEST_EXPIRY_DAYS - 1) * DAY_MS);
+    expect(expiry).toBeLessThanOrEqual(Date.now() + GIFT_REQUEST_EXPIRY_DAYS * DAY_MS);
+  });
+
+  it("giveaways default to 30 days when no valid-until is given", () => {
+    const expiry = giveawayExpiry(null).getTime();
+    expect(expiry).toBeGreaterThan(Date.now() + (GIVEAWAY_DEFAULT_EXPIRY_DAYS - 1) * DAY_MS);
+    expect(expiry).toBeLessThanOrEqual(Date.now() + GIVEAWAY_DEFAULT_EXPIRY_DAYS * DAY_MS);
+  });
+
+  it("giveaways keep a member-picked valid-until inside the window", () => {
+    const inTenDays = new Date(Date.now() + 10 * DAY_MS);
+    expect(giveawayExpiry(inTenDays.toISOString()).getTime()).toBe(inTenDays.getTime());
+  });
+
+  it("giveaway valid-until is clamped to the 90-day maximum", () => {
+    const inTwoYears = new Date(Date.now() + 730 * DAY_MS);
+    const expiry = giveawayExpiry(inTwoYears.toISOString()).getTime();
+    expect(expiry).toBeLessThanOrEqual(Date.now() + GIVEAWAY_MAX_EXPIRY_DAYS * DAY_MS);
+    expect(expiry).toBeGreaterThan(Date.now() + (GIVEAWAY_MAX_EXPIRY_DAYS - 1) * DAY_MS);
+  });
+
+  it("giveaway valid-until in the past snaps to tomorrow", () => {
+    const expiry = giveawayExpiry("2020-01-01").getTime();
+    expect(expiry).toBeGreaterThan(Date.now());
+    expect(expiry).toBeLessThanOrEqual(Date.now() + DAY_MS);
+  });
+
+  it("an unparseable valid-until snaps to tomorrow", () => {
+    const expiry = giveawayExpiry("not-a-date").getTime();
+    expect(expiry).toBeGreaterThan(Date.now());
+    expect(expiry).toBeLessThanOrEqual(Date.now() + DAY_MS);
+  });
+});
 
 describe("EXCHANGE_MODES", () => {
   it("contains all expected categories", () => {

@@ -980,8 +980,18 @@ describe("giveaway round-trip", () => {
     expect(fields).not.toContain("requiresContract");
     expect(fields).not.toContain("offerValue");
     expect(fields).not.toContain("needValue");
+    // A giveaway's need side is "nothing" — no need-photos step — but the
+    // member-picked valid-until date and offer photos stay (checked in
+    // detailed mode, which asks every option).
+    const detailedFields = getSteps("post", { ...wizard.data, postMode: "detailed" }).map(
+      (s) => s.field
+    );
+    expect(detailedFields).not.toContain("images");
+    expect(detailedFields).toContain("deadline");
+    expect(detailedFields).toContain("offerImages");
     // The review names the giveaway instead of showing a contract question.
     expect(wizard.prompt).toContain("Free — nothing in return, no contract");
+    expect(wizard.prompt).toContain("runs until the valid-until date (default 30 days)");
     expect(advanceWizard(wizard, "/yes").done).toBe(true);
 
     const body = buildNeedSubmitBody("post", wizard.data);
@@ -1000,7 +1010,8 @@ describe("giveaway round-trip", () => {
       "Free couch",
       "A decent couch, free to a good home",
       "", // needValue
-      "", // deadline
+      "2026-12-01", // deadline — answered before the category is known; a
+      // giveaway keeps it as the member-picked valid-until date
       "", // timeRange
       "", // images
       "item", // offerType
@@ -1020,6 +1031,8 @@ describe("giveaway round-trip", () => {
     const body = buildNeedSubmitBody("post", atReview.data);
     expect(body.needCategory).toBe("free-giveaway");
     expect(body.requiresContract).toBe(false);
+    // Giveaways keep the member-picked valid-until date (server clamps/defaults).
+    expect(body.deadline).toBe("2026-12-01");
     expectSafeParse(createNeedSchema.safeParse(body), "mid-wizard giveaway body");
     assertCompatiblePair(body);
   });
@@ -1038,8 +1051,20 @@ describe("community ask round-trip", () => {
     expect(fields).not.toContain("requiresContract");
     expect(fields).not.toContain("offerValue");
     expect(fields).not.toContain("needValue");
+    // Asks expire on a fixed 14-day server clock — no deadline or time
+    // estimate — and nothing is offered, so no offer photos. Photos of what
+    // they need help with stay (checked in detailed mode, which asks every
+    // option).
+    const detailedFields = getSteps("post", { ...wizard.data, postMode: "detailed" }).map(
+      (s) => s.field
+    );
+    expect(detailedFields).not.toContain("deadline");
+    expect(detailedFields).not.toContain("timeRange");
+    expect(detailedFields).not.toContain("offerImages");
+    expect(detailedFields).toContain("images");
     // The review names the ask instead of showing a contract question.
     expect(wizard.prompt).toContain("Community ask — nothing offered in return, no contract");
+    expect(wizard.prompt).toContain("expires in 14 days");
     expect(advanceWizard(wizard, "/yes").done).toBe(true);
 
     const body = buildNeedSubmitBody("post", wizard.data);
@@ -1048,6 +1073,8 @@ describe("community ask round-trip", () => {
     expect(body.requiresContract).toBe(false);
     expect(body.offerValue).toBeUndefined();
     expect(body.needValue).toBeUndefined();
+    expect(body.deadline).toBeUndefined();
+    expect(body.timeRange).toBeUndefined();
     expectSafeParse(createNeedSchema.safeParse(body), "community ask body");
     assertCompatiblePair(body);
   });
@@ -1059,8 +1086,9 @@ describe("community ask round-trip", () => {
       "Free help moving",
       "I need free help moving a couch this weekend",
       "", // needValue
-      "", // deadline
-      "", // timeRange
+      "2026-12-01", // deadline — answered before the category is known; an
+      // ask must never submit it (fixed 14-day server clock)
+      "2 hours", // timeRange — same
       "", // images
       "nothing", // offerType
     ]) {
@@ -1068,15 +1096,21 @@ describe("community ask round-trip", () => {
     }
     expect(w.data.needCategory).toBe("gift-request");
     expect(w.data.requiresContract).toBe(false);
+    // The answered date and estimate were dropped with the category snap.
+    expect(w.data.deadline).toBeUndefined();
+    expect(w.data.timeRange).toBeUndefined();
 
     const atReview = driveToReview(w);
     expect(getSteps("post", atReview.data)[atReview.step].type).toBe("review");
     expect(atReview.prompt).toContain("Community ask — nothing offered in return, no contract");
+    expect(atReview.prompt).toContain("expires in 14 days");
 
     const body = buildNeedSubmitBody("post", atReview.data);
     expect(body.needCategory).toBe("gift-request");
     expect(body.offerType).toBe("nothing");
     expect(body.requiresContract).toBe(false);
+    expect(body.deadline).toBeUndefined();
+    expect(body.timeRange).toBeUndefined();
     expectSafeParse(createNeedSchema.safeParse(body), "mid-wizard ask body");
     assertCompatiblePair(body);
   });

@@ -1060,6 +1060,7 @@ describe("giveaway drafts", () => {
     expect(wizard.prompt).toContain("Ready to Post?");
     expect(wizard.prompt).toContain("Free / Giveaway");
     expect(wizard.prompt).toContain("Free — nothing in return, no contract");
+    expect(wizard.prompt).toContain("runs until the valid-until date (default 30 days)");
     expect(wizard.prompt).not.toContain("Contract");
   });
 
@@ -1086,10 +1087,72 @@ describe("giveaway drafts", () => {
     expect(fields).toContain("offerType");
   });
 
+  it("drops the need-photos step but keeps the valid-until and offer-photos steps", () => {
+    const fields = getSteps("post", {
+      postMode: "detailed",
+      needCategory: "free-giveaway",
+    }).map((s) => s.field);
+    // The need side of a giveaway is "nothing" — no need-photos question.
+    expect(fields).not.toContain("images");
+    // The member-picked valid-until date and photos of the thing given away stay.
+    expect(fields).toContain("deadline");
+    expect(fields).toContain("offerImages");
+  });
+
+  it("rewords the deadline and offer-photos prompts for a giveaway", () => {
+    const steps = getSteps("post", { postMode: "detailed", needCategory: "free-giveaway" });
+    expect(steps.find((s) => s.field === "deadline")?.prompt).toBe(
+      "When should this giveaway come down? (optional — blank means it runs for 30 days)"
+    );
+    expect(steps.find((s) => s.field === "offerImages")?.prompt).toContain(
+      "Photos of what you're giving away"
+    );
+  });
+
+  it("asks the valid-until question with the giveaway wording mid-wizard", () => {
+    let wizard = createWizard("post", { needCategory: "free-giveaway" });
+    wizard = advanceWizard(wizard, "detailed").state;
+    wizard = advanceWizard(wizard, "Free couch").state;
+    wizard = advanceWizard(wizard, "A decent couch, free to a good home").state;
+    // needValue and images are dropped for giveaways — the next question is
+    // the valid-until date, in giveaway wording.
+    expect(wizard.prompt).toContain(
+      "When should this giveaway come down? (optional — blank means it runs for 30 days)"
+    );
+  });
+
+  it("keeps a member-picked valid-until date on a giveaway draft", () => {
+    let wizard = createWizard("post", { needCategory: "free-giveaway" });
+    const inputs = [
+      "detailed",
+      "Free couch",
+      "A decent couch, free to a good home",
+      "2026-12-01", // deadline (valid until)
+      "", // timeRange
+      "item", // offerType
+      "", // needCategory — pre-answered, Enter keeps it
+      "A decent two-seater couch", // offerDescription
+      "", // offerImages
+      "", // requiredSkills
+      "1", // postedAs -> personal
+      "Gosford", // locationName
+    ];
+    for (const input of inputs) {
+      wizard = advanceWizard(wizard, input).state;
+    }
+    expect(wizard.data.deadline).toBe("2026-12-01");
+    expect(wizard.prompt).toContain("Ready to Post?");
+    // The review row labels the date as the giveaway's valid-until.
+    expect(wizard.prompt).toContain("Valid until");
+    expect(wizard.prompt).toContain("2026-12-01");
+  });
+
   it("never asks the contract question when editing a giveaway need", () => {
     const fields = getSteps("edit_need", { needCategory: "free-giveaway" }).map((s) => s.field);
     expect(fields).not.toContain("requiresContract");
     expect(fields).not.toContain("offerValue");
+    // The valid-until date stays editable on a giveaway.
+    expect(fields).toContain("deadline");
   });
 
   it("drops money from the offer-type choices for a giveaway", () => {
@@ -1122,7 +1185,7 @@ describe("giveaway drafts", () => {
       "", // needValue
       "", // deadline
       "", // timeRange
-      "", // images
+      "https://cdn.example.com/couch.jpg", // images — answered before the category pick
       "money", // offerType
       "free-giveaway", // needCategory
     ];
@@ -1131,6 +1194,9 @@ describe("giveaway drafts", () => {
     }
     expect(wizard.data.offerType).toBe("item");
     expect(wizard.data.requiresContract).toBe(false);
+    // The need side of a giveaway is "nothing" — need-photos answered before
+    // the category pick are dropped from the draft.
+    expect(wizard.data.images).toBeUndefined();
     // The very next question is the offer description — the dollar-value and
     // contract steps are gone from the flow.
     expect(wizard.prompt).toContain("Describe what you're offering");
@@ -1167,6 +1233,7 @@ describe("community ask drafts", () => {
     expect(complete).toBe(true);
     expect(wizard.prompt).toContain("Ready to Post?");
     expect(wizard.prompt).toContain("Community ask — nothing offered in return, no contract");
+    expect(wizard.prompt).toContain("expires in 14 days");
     expect(wizard.prompt).not.toContain("Contract");
   });
 
@@ -1193,10 +1260,66 @@ describe("community ask drafts", () => {
     expect(fields).toContain("offerType");
   });
 
-  it("never asks the contract question when editing an ask", () => {
+  it("never asks deadline, time estimate or offer photos — asks expire on a fixed 14-day clock", () => {
+    const fields = getSteps("post", {
+      postMode: "detailed",
+      needCategory: "gift-request",
+    }).map((s) => s.field);
+    expect(fields).not.toContain("deadline");
+    expect(fields).not.toContain("timeRange");
+    // Nothing is offered, so there are no offer photos…
+    expect(fields).not.toContain("offerImages");
+    // …but photos of what they need help with stay.
+    expect(fields).toContain("images");
+  });
+
+  it("never asks the contract, deadline or time-estimate questions when editing an ask", () => {
     const fields = getSteps("edit_need", { needCategory: "gift-request" }).map((s) => s.field);
     expect(fields).not.toContain("requiresContract");
     expect(fields).not.toContain("offerValue");
+    expect(fields).not.toContain("deadline");
+    expect(fields).not.toContain("timeRange");
+  });
+
+  it("drops a deadline answered before the ask category was picked", () => {
+    let wizard = createWizard("post");
+    const inputs = [
+      "detailed",
+      "Free help moving",
+      "I need free help moving a couch this weekend",
+      "", // needValue
+      "2026-12-01", // deadline — answered before the category is known
+      "2 hours", // timeRange — same
+      "", // images
+      "nothing", // offerType -> snaps the draft into the ask flow
+    ];
+    for (const input of inputs) {
+      wizard = advanceWizard(wizard, input).state;
+    }
+    expect(wizard.data.needCategory).toBe("gift-request");
+    // The fixed 14-day server clock means the answered date/estimate must
+    // never reach the API.
+    expect(wizard.data.deadline).toBeUndefined();
+    expect(wizard.data.timeRange).toBeUndefined();
+  });
+
+  it("drops a deadline from an ask edit so the PATCH never resubmits it", () => {
+    const wizard = createEditNeedWizard({
+      id: "n1",
+      status: "open",
+      title: "Free help moving",
+      description: "I need free help moving a couch",
+      needCategory: "gift-request",
+      offerType: "nothing",
+      offerDescription: "Nothing in return",
+      locationName: "Woy Woy",
+      deadline: "2026-06-01T00:00:00Z",
+      timeRange: "2 hours",
+      requiredSkills: [],
+      requiresContract: false,
+    });
+    expect(wizard.data.deadline).toBeUndefined();
+    expect(wizard.data.timeRange).toBeUndefined();
   });
 
   it("pins the offer type to nothing with an explaining prompt", () => {
@@ -1258,8 +1381,7 @@ describe("community ask drafts", () => {
     expect(wizard.prompt).toContain("Describe what you're offering");
     for (const input of [
       "Nothing in return — asking for a hand from the community",
-      "", // offerImages
-      "", // requiredSkills
+      "", // requiredSkills (offer photos are gone for asks)
       "1", // postedAs -> personal
       "Gosford", // locationName
     ]) {
@@ -1267,7 +1389,10 @@ describe("community ask drafts", () => {
     }
     expect(wizard.prompt).toContain("Ready to Post?");
     expect(wizard.prompt).toContain("Community ask — nothing offered in return, no contract");
+    expect(wizard.prompt).toContain("expires in 14 days");
     expect(wizard.prompt).not.toContain("Contract");
     expect(wizard.data.offerType).toBe("nothing");
+    expect(wizard.data.deadline).toBeUndefined();
+    expect(wizard.data.timeRange).toBeUndefined();
   });
 });

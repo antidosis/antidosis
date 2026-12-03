@@ -751,7 +751,12 @@ describe("POST /api/v1/needs (community asks)", () => {
     expect(res.status).toBe(400);
     expect(body.error).toContain("giving is unlimited, asking is rationed");
     expect(mockCount).toHaveBeenCalledWith({
-      where: { posterId: "profile-1", status: "open", needCategory: "gift-request" },
+      where: expect.objectContaining({
+        posterId: "profile-1",
+        status: "open",
+        needCategory: "gift-request",
+        OR: [{ deadline: null }, { deadline: { gte: expect.any(Date) } }],
+      }),
     });
     expect(mockNeedCreate).not.toHaveBeenCalled();
   });
@@ -763,6 +768,51 @@ describe("POST /api/v1/needs (community asks)", () => {
 
     expect(res.status).toBe(201);
     expect(mockNeedCreate).toHaveBeenCalledOnce();
+  });
+
+  it("assigns asks a fixed 14-day server expiry and ignores any client deadline", async () => {
+    mockCount.mockResolvedValue(0);
+
+    const res = await POST(makePost({ ...askBody, deadline: "2030-01-01" }));
+
+    expect(res.status).toBe(201);
+    const deadline = mockNeedCreate.mock.calls[0][0].data.deadline as Date;
+    expect(deadline.getTime()).toBeGreaterThan(Date.now() + 13 * 24 * 60 * 60_000);
+    expect(deadline.getTime()).toBeLessThanOrEqual(Date.now() + 14 * 24 * 60 * 60_000);
+  });
+
+  it("gives giveaways a 30-day default expiry and keeps a picked valid-until", async () => {
+    const giveawayBody = {
+      title: "Free lemon tree — just come grab it",
+      description: "Healthy lemon tree, digging it out this weekend, pickup only.",
+      offerType: "item",
+      offerDescription: "Free — pickup Terrigal",
+      needCategory: "free-giveaway",
+      isLocal: true,
+      locationName: "terrigal_2260",
+      requiredSkills: [],
+      images: ["https://cdn.example.com/need-photo.jpg"],
+      offerImages: ["https://cdn.example.com/lemons.jpg"],
+    };
+
+    const res = await POST(makePost(giveawayBody));
+    expect(res.status).toBe(201);
+    const defaultDeadline = mockNeedCreate.mock.calls[0][0].data.deadline as Date;
+    expect(defaultDeadline.getTime()).toBeGreaterThan(Date.now() + 29 * 24 * 60 * 60_000);
+    expect(defaultDeadline.getTime()).toBeLessThanOrEqual(Date.now() + 30 * 24 * 60 * 60_000);
+    // A giveaway's need side is "nothing" — need-photos are stripped, offer
+    // photos (the thing given away) survive.
+    expect(mockNeedCreate.mock.calls[0][0].data.images).toEqual([]);
+    expect(mockNeedCreate.mock.calls[0][0].data.offerImages).toEqual([
+      "https://cdn.example.com/lemons.jpg",
+    ]);
+
+    const picked = new Date(Date.now() + 10 * 24 * 60 * 60_000);
+    const res2 = await POST(makePost({ ...giveawayBody, deadline: picked.toISOString() }));
+    expect(res2.status).toBe(201);
+    expect((mockNeedCreate.mock.calls[1][0].data.deadline as Date).getTime()).toBe(
+      picked.getTime()
+    );
   });
 
   it("rejects a giveaway with offerType nothing — a giveaway needs something to give", async () => {

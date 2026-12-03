@@ -166,6 +166,8 @@ export function NeedContent({
         {need.deadline && (
           <span className="px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider border border-line text-ash bg-raise rounded flex items-center gap-1">
             <Calendar className="h-3 w-3" />
+            {need.needCategory === "gift-request" ? "ask expires " : ""}
+            {need.needCategory === "free-giveaway" ? "gone by " : ""}
             {new Date(need.deadline).toLocaleDateString("en-AU", {
               day: "numeric",
               month: "short",
