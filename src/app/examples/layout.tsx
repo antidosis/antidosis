@@ -5,7 +5,7 @@ const siteUrl = "https://antidosis.com";
 export const metadata: Metadata = {
   title: "Exchange Examples",
   description:
-    "Real-world examples of exchanges on antidosis: skills, goods, services and favours traded between verified locals on the Central Coast, NSW.",
+    "Real-world examples of exchanges on antidosis: skills, goods, services and favours traded between verified locals on the Central Coast, NSW — plus free giveaways and community asks where help flows for free.",
   alternates: { canonical: `${siteUrl}/examples` },
   openGraph: {
     type: "website",
@@ -14,7 +14,7 @@ export const metadata: Metadata = {
     siteName: "antidosis",
     title: "Exchange Examples — antidosis",
     description:
-      "Skills, goods, services and favours traded between verified locals on the Central Coast.",
+      "Skills, goods, services and favours traded between verified locals on the Central Coast — plus free giveaways and community asks.",
     images: [
       {
         url: "/images/social-card.png",

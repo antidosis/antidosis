@@ -361,6 +361,9 @@ export function PostNeedScreen() {
               </label>
               <div className="flex flex-wrap gap-1.5">
                 {EXCHANGE_MODES.filter((m) => {
+                  // Community asks need offerType "nothing", which this form
+                  // doesn't offer — the API rejects the pairing.
+                  if (m.value === "gift-request") return false;
                   const incompatible = INCOMPATIBLE_EXCHANGE_MODES[form.offerType] ?? [];
                   return !incompatible.includes(m.value);
                 }).map((mode) => (

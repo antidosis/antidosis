@@ -203,6 +203,16 @@ export const EXCHANGE_MODES = [
     twBgSolid: "bg-ember",
   },
   {
+    value: "gift-request",
+    label: "Community Ask",
+    example: "e.g. Can't afford a plumber — anyone able to help for free?",
+    color: "var(--x-f57633)",
+    twText: "text-ember",
+    twBorder: "border-ember/30",
+    twBg: "bg-ember/5",
+    twBgSolid: "bg-ember",
+  },
+  {
     value: "borrow-lend",
     label: "Borrow / Lend",
     example: "e.g. Borrow a ladder for the weekend",
@@ -363,6 +373,37 @@ export const INCOMPATIBLE_EXCHANGE_MODES: Record<string, string[]> = {
     "hire-for-money",
     "free-giveaway",
   ],
+  // Offering nothing in return is the community-ask flow — every other mode
+  // implies the poster gives something, so all of them are incompatible.
+  nothing: [
+    "goods-swap",
+    "goods-for-service",
+    "goods-for-skills",
+    "goods-for-money",
+    "hire-for-money",
+    "skill-swap",
+    "service-for-goods",
+    "skills-for-goods",
+    "service-for-money",
+    "money-for-anything",
+    "paid-work",
+    "money-for-service",
+    "money-for-goods",
+    "money-for-hire",
+    "iou",
+    "community-help",
+    "free-giveaway",
+    "borrow-lend",
+    "rideshare",
+    "errands-delivery",
+    "care-support",
+    "learning-mentoring",
+    "creative",
+    "experiences",
+    "backpacker-life",
+    "promotion",
+    "eccentric",
+  ],
 };
 
 /** What the poster is asking for in the need form's first section.
@@ -393,6 +434,10 @@ const NEED_SIDE: Record<string, ExchangeSide> = {
   // Giveaways pin the need side to "nothing" — they only surface when the
   // poster says they want nothing back (or hasn't picked a need side yet).
   "free-giveaway": "nothing",
+  // Community asks stay open: the asker can need a service or goods, so the
+  // mode surfaces for either need side. The offer side is pinned to "nothing"
+  // instead (see INCOMPATIBLE_EXCHANGE_MODES / compatibleExchangeModes).
+  "gift-request": "open",
   "borrow-lend": "goods",
   rideshare: "service",
   "errands-delivery": "service",
@@ -441,6 +486,12 @@ export function compatibleExchangeModes(
       (mode) => mode.value === "free-giveaway"
     ) as unknown as typeof EXCHANGE_MODES;
   }
+  // The community-ask flow (offering nothing in return) has exactly one mode.
+  if (offerType === "nothing") {
+    return EXCHANGE_MODES.filter(
+      (mode) => mode.value === "gift-request"
+    ) as unknown as typeof EXCHANGE_MODES;
+  }
   const incompatible = INCOMPATIBLE_EXCHANGE_MODES[offerType] || [];
   const needSide = needType ? NEED_TYPE_TO_SIDE[needType] : null;
   return EXCHANGE_MODES.filter(
@@ -466,4 +517,10 @@ export const AUTO_EXCHANGE_MODE: Record<string, ExchangeMode> = {
   "money+money": "iou",
   "service+nothing": "free-giveaway",
   "item+nothing": "free-giveaway",
+  "nothing+service": "gift-request",
+  "nothing+item": "gift-request",
 };
+
+/** Max simultaneously-open Community asks per member — giving is unlimited,
+ *  asking is rationed. Enforced server-side in the needs API. */
+export const GIFT_REQUEST_OPEN_LIMIT = 3;

@@ -863,6 +863,45 @@ const CALLOUT_BATTERY: CallOutCase[] = [
     expect: { offerType: "money", offerValue: "50", needCategory: undefined },
     complete: false,
   },
+  {
+    // Community ask: need-side free phrasing, nothing offered in return.
+    text: "I need free help moving a couch",
+    expect: {
+      offerType: "nothing",
+      needCategory: "gift-request",
+      offerValue: undefined,
+    },
+    complete: false, // no location in the broadcast
+  },
+  {
+    // "can't afford" opens a call-out in its own right — no "I need".
+    text: "can't afford a plumber in Gosford",
+    expect: {
+      offerType: "nothing",
+      needCategory: "gift-request",
+      locationName: "gosford_2250",
+    },
+    complete: true,
+  },
+  {
+    text: "looking for someone to fix my fence for free in Terrigal",
+    expect: {
+      offerType: "nothing",
+      needCategory: "gift-request",
+      locationName: "terrigal_2260",
+    },
+    complete: true,
+  },
+  {
+    // Giver-side "for free" still wins — a giveaway, never an ask.
+    text: "Giving away my old kayak for free, pickup in Gosford",
+    expect: {
+      offerType: "item",
+      needCategory: "free-giveaway",
+      locationName: "gosford_2250",
+    },
+    complete: true,
+  },
 ];
 
 describe("parser → wizard → schema round-trip battery", () => {
@@ -982,6 +1021,63 @@ describe("giveaway round-trip", () => {
     expect(body.needCategory).toBe("free-giveaway");
     expect(body.requiresContract).toBe(false);
     expectSafeParse(createNeedSchema.safeParse(body), "mid-wizard giveaway body");
+    assertCompatiblePair(body);
+  });
+});
+
+describe("community ask round-trip", () => {
+  it("an ask broadcast posts free-form: nothing offered, no contract question", () => {
+    const draft = parseCallOut("I can't afford a plumber in Gosford", CENTRAL_COAST_SUBURBS);
+    expect(draft, "ask broadcast should parse into a draft").not.toBeNull();
+    if (!draft) return;
+    const { wizard, complete } = createCallOutWizard(draft);
+    expect(complete).toBe(true);
+
+    // The flow never contains the contract or dollar-value steps.
+    const fields = getSteps("post", wizard.data).map((s) => s.field);
+    expect(fields).not.toContain("requiresContract");
+    expect(fields).not.toContain("offerValue");
+    expect(fields).not.toContain("needValue");
+    // The review names the ask instead of showing a contract question.
+    expect(wizard.prompt).toContain("Community ask — nothing offered in return, no contract");
+    expect(advanceWizard(wizard, "/yes").done).toBe(true);
+
+    const body = buildNeedSubmitBody("post", wizard.data);
+    expect(body.needCategory).toBe("gift-request");
+    expect(body.offerType).toBe("nothing");
+    expect(body.requiresContract).toBe(false);
+    expect(body.offerValue).toBeUndefined();
+    expect(body.needValue).toBeUndefined();
+    expectSafeParse(createNeedSchema.safeParse(body), "community ask body");
+    assertCompatiblePair(body);
+  });
+
+  it("picking 'nothing' as the offer type mid-wizard skips the contract question", () => {
+    let w = createWizard("post");
+    for (const input of [
+      "detailed",
+      "Free help moving",
+      "I need free help moving a couch this weekend",
+      "", // needValue
+      "", // deadline
+      "", // timeRange
+      "", // images
+      "nothing", // offerType
+    ]) {
+      w = advanceWizard(w, input).state;
+    }
+    expect(w.data.needCategory).toBe("gift-request");
+    expect(w.data.requiresContract).toBe(false);
+
+    const atReview = driveToReview(w);
+    expect(getSteps("post", atReview.data)[atReview.step].type).toBe("review");
+    expect(atReview.prompt).toContain("Community ask — nothing offered in return, no contract");
+
+    const body = buildNeedSubmitBody("post", atReview.data);
+    expect(body.needCategory).toBe("gift-request");
+    expect(body.offerType).toBe("nothing");
+    expect(body.requiresContract).toBe(false);
+    expectSafeParse(createNeedSchema.safeParse(body), "mid-wizard ask body");
     assertCompatiblePair(body);
   });
 });

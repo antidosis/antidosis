@@ -388,3 +388,90 @@ describe("parseCallOut — giveaways", () => {
     expect(parseCallOut("hello everyone, good morning", suburbs)).toBeNull();
   });
 });
+
+describe("parseCallOut — community asks", () => {
+  const suburbs = [
+    { name: "Gosford", formatted: "gosford_2250" },
+    { name: "Woy Woy", formatted: "woy_woy_2256" },
+    { name: "Terrigal", formatted: "terrigal_2260" },
+  ];
+
+  it("drafts an ask from 'I need free help'", () => {
+    const draft = parseCallOut("I need free help moving", suburbs);
+    expect(draft).not.toBeNull();
+    expect(draft!.needCategory).toBe("gift-request");
+    expect(draft!.offerType).toBe("nothing");
+    expect(draft!.offerValue).toBeUndefined();
+    expect(draft!.offerDescription).toBe(
+      "Nothing in return — asking for a hand from the community"
+    );
+  });
+
+  it("drafts an ask from a bare 'can't afford' broadcast", () => {
+    const draft = parseCallOut("can't afford a plumber", suburbs);
+    expect(draft).not.toBeNull();
+    expect(draft!.needCategory).toBe("gift-request");
+    expect(draft!.offerType).toBe("nothing");
+  });
+
+  it("keeps the location on a 'can't afford' ask", () => {
+    const draft = parseCallOut("I can't afford a plumber in Gosford", suburbs);
+    expect(draft).not.toBeNull();
+    expect(draft!.needCategory).toBe("gift-request");
+    expect(draft!.offerType).toBe("nothing");
+    expect(draft!.locationName).toBe("gosford_2250");
+  });
+
+  it("drafts an ask from 'no money for' phrasing", () => {
+    const draft = parseCallOut("I need help with my garden, no money for a gardener", suburbs);
+    expect(draft).not.toBeNull();
+    expect(draft!.needCategory).toBe("gift-request");
+    expect(draft!.offerType).toBe("nothing");
+  });
+
+  it("drafts an ask from need-side 'for free' phrasing", () => {
+    const draft = parseCallOut("looking for someone to fix my fence for free", suburbs);
+    expect(draft).not.toBeNull();
+    expect(draft!.needCategory).toBe("gift-request");
+    expect(draft!.offerType).toBe("nothing");
+  });
+
+  it("accepts 'anyone able' and 'could someone' ask openers", () => {
+    const able = parseCallOut("anyone able to help me move house for free?", suburbs);
+    expect(able).not.toBeNull();
+    expect(able!.needCategory).toBe("gift-request");
+    const could = parseCallOut("could someone fix my leaking tap for free?", suburbs);
+    expect(could).not.toBeNull();
+    expect(could!.needCategory).toBe("gift-request");
+  });
+
+  it("giver-side 'for free' still classifies as a giveaway, never an ask", () => {
+    const draft = parseCallOut("Giving away my old kayak for free, pickup in Gosford", suburbs);
+    expect(draft).not.toBeNull();
+    expect(draft!.needCategory).toBe("free-giveaway");
+    expect(draft!.offerType).toBe("item");
+  });
+
+  it("giver phrasing around 'for free' stays a giveaway", () => {
+    const draft = parseCallOut(
+      "I need someone to take my old mattress for free, pickup in Terrigal",
+      suburbs
+    );
+    expect(draft).not.toBeNull();
+    expect(draft!.needCategory).toBe("free-giveaway");
+    expect(draft!.offerType).toBe("item");
+  });
+
+  it("offering money means it's a request, not an ask", () => {
+    const draft = parseCallOut("I need free help moving, offering $50", suburbs);
+    expect(draft).not.toBeNull();
+    expect(draft!.offerType).toBe("money");
+    expect(draft!.offerValue).toBe("50");
+    expect(draft!.needCategory).toBeUndefined();
+  });
+
+  it("'can't afford' small talk is not a call-out", () => {
+    expect(parseCallOut("i can't afford to go out tonight", suburbs)).toBeNull();
+    expect(parseCallOut("can't afford anything these days, sigh", suburbs)).toBeNull();
+  });
+});

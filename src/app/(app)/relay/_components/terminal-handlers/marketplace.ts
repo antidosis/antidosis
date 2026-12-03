@@ -13,7 +13,7 @@ import {
   contractPipeline,
   fmtTable,
   fmtStatus,
-  fmtExchangeMode,
+  fmtNeedType,
   fmtRating,
   truncate,
   shortId,
@@ -199,12 +199,7 @@ export async function handleNeeds(ctx: HandlerContext): Promise<HandlerResult> {
           ["ID", "Title", "Type", "Status"],
           needs
             .slice(0, 15)
-            .map((n) => [
-              shortId(n.id),
-              truncate(n.title, 36),
-              fmtExchangeMode(n.needCategory),
-              fmtStatus(n.status),
-            ])
+            .map((n) => [shortId(n.id), truncate(n.title, 36), fmtNeedType(n), fmtStatus(n.status)])
         ) +
         `\n\n💡 /need <id> for details  |  /accept <id> to express interest` +
         (queryText
@@ -260,9 +255,7 @@ export async function handleRecommended(ctx: HandlerContext): Promise<HandlerRes
       `📋 Recommended For You (${needs.length})\n` +
         fmtTable(
           ["ID", "Title", "Type"],
-          needs
-            .slice(0, 10)
-            .map((n) => [shortId(n.id), truncate(n.title, 36), fmtExchangeMode(n.needCategory)])
+          needs.slice(0, 10).map((n) => [shortId(n.id), truncate(n.title, 36), fmtNeedType(n)])
         ) +
         `\n\n💡 /accept <id> to express interest`,
       "info"

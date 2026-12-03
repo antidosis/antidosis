@@ -46,7 +46,7 @@ export type Example = {
   id: number;
   needTitle: string;
   needDescription: string;
-  offerType: "service" | "item" | "money";
+  offerType: "service" | "item" | "money" | "nothing";
   offerDescription: string;
   location: string;
   category: ExchangeMode;
@@ -4112,5 +4112,221 @@ export const examples: Example[] = [
     location: "Saratoga",
     category: "money-for-hire",
     icon: <Sprout className="h-4 w-4" />,
+  },
+
+  // ── Community Asks ──
+  {
+    id: 362,
+    needTitle: "Can't afford a plumber — hot water system acting up",
+    needDescription:
+      "Hot water system is rumbling and only giving lukewarm water, and there's no room in the budget this month. If someone handy could take a look and tell me what's going on, I'd be so grateful. Happy to put the kettle on.",
+    offerType: "nothing",
+    offerDescription: "Nothing offered — a genuine thank you",
+    location: "Woy Woy",
+    category: "gift-request",
+    icon: <Wrench className="h-4 w-4" />,
+  },
+  {
+    id: 363,
+    needTitle: "Single parent needing a hand assembling flat-pack furniture",
+    needDescription:
+      "Two kids, one Allen key, and zero spare hands. Bought flat-pack beds for both kids and the instructions might as well be in another language. Anyone willing to give an hour or two on a weekend?",
+    offerType: "nothing",
+    offerDescription: "Nothing offered — just sincere gratitude",
+    location: "Kincumber",
+    category: "gift-request",
+    icon: <Armchair className="h-4 w-4" />,
+  },
+  {
+    id: 364,
+    needTitle: "Student asking for help moving a bookshelf",
+    needDescription:
+      "University student here — a solid timber bookshelf is too heavy for me alone and I have no money to offer for a mover. It's a ten-minute job for two people, same building, ground floor to first floor.",
+    offerType: "nothing",
+    offerDescription: "Nothing offered — no money to give, just thanks",
+    location: "Gosford",
+    category: "gift-request",
+    icon: <BookOpen className="h-4 w-4" />,
+  },
+  {
+    id: 365,
+    needTitle: "Elderly neighbour needs a hand changing a smoke alarm battery",
+    needDescription:
+      "Posting for my neighbour, 82, who can't get up a ladder anymore. The smoke alarm is chirping at 3am every night. Five minutes with a ladder and a fresh battery — I have both, just no one steady on their feet to do it.",
+    offerType: "nothing",
+    offerDescription: "Nothing offered — battery and ladder supplied",
+    location: "Macmasters Beach",
+    category: "gift-request",
+    icon: <Heart className="h-4 w-4" />,
+  },
+  {
+    id: 366,
+    needTitle: "Ask for a lift to a medical appointment",
+    needDescription:
+      "Car's in the shop for a week and I have a specialist appointment in Gosford on Thursday at 10am. Looking for a lift there and back — it's the one appointment I can't miss and there's no bus route that works.",
+    offerType: "nothing",
+    offerDescription: "Nothing offered — just appreciation",
+    location: "Umina Beach → Gosford",
+    category: "gift-request",
+    icon: <Car className="h-4 w-4" />,
+  },
+  {
+    id: 367,
+    needTitle: "New arrival asking for help understanding a Centrelink form",
+    needDescription:
+      "Recently arrived in Australia and my English is still basic. There's a form I need to lodge and I'm scared of getting it wrong. Could someone patient sit with me for half an hour and explain it? Tea and biscuits on me.",
+    offerType: "nothing",
+    offerDescription: "Nothing offered — tea and biscuits only",
+    location: "Erina",
+    category: "gift-request",
+    icon: <Globe className="h-4 w-4" />,
+  },
+  {
+    id: 368,
+    needTitle: "Need a hand getting the bins out after surgery",
+    needDescription:
+      "Hip surgery last week and I'm on crutches for another fortnight. The wheelie bins are too heavy for me to wrestle to the curb. Tuesday nights, two bins, thirty seconds of work for anyone able.",
+    offerType: "nothing",
+    offerDescription: "Nothing offered — a wave from the verandah",
+    location: "Avoca Beach",
+    category: "gift-request",
+    icon: <Home className="h-4 w-4" />,
+  },
+  {
+    id: 369,
+    needTitle: "First-time parent asking for help fitting a baby capsule",
+    needDescription:
+      "Baby due any day and I've read the capsule manual three times but I don't trust myself to get the straps right. Could someone experienced show me how to fit it properly in the car? Just want to know it's safe.",
+    offerType: "nothing",
+    offerDescription: "Nothing offered — peace of mind is the reward",
+    location: "Terrigal",
+    category: "gift-request",
+    icon: <Baby className="h-4 w-4" />,
+  },
+  {
+    id: 370,
+    needTitle: "Ask for a hand planting out my veggie garden",
+    needDescription:
+      "Bad knees mean I can't kneel anymore, but the seedlings are ready and the beds are prepped. After someone with an hour to spare to put them in the ground with me. I'd love the company as much as the help.",
+    offerType: "nothing",
+    offerDescription: "Nothing offered — first harvest shared, of course",
+    location: "Kincumber",
+    category: "gift-request",
+    icon: <Sprout className="h-4 w-4" />,
+  },
+  {
+    id: 371,
+    needTitle: "Anyone able to look at a washing machine that won't drain?",
+    needDescription:
+      "Machine fills and washes fine but won't drain — likely a blocked pump, but I've pulled the filter and found nothing. No budget for a callout fee right now. If you know appliances, ten minutes of your know-how would save my week.",
+    offerType: "nothing",
+    offerDescription: "Nothing offered — just honest thanks",
+    location: "Copacabana",
+    category: "gift-request",
+    icon: <Wrench className="h-4 w-4" />,
+  },
+  {
+    id: 372,
+    needTitle: "Could someone read over a rental lease with me?",
+    needDescription:
+      "First lease on my own and the document is twenty pages of legal language. Looking for someone who's rented a lot — or works in property — to sit down for twenty minutes and flag anything I should ask about before signing.",
+    offerType: "nothing",
+    offerDescription: "Nothing offered — a coffee if you'd like one",
+    location: "Gosford",
+    category: "gift-request",
+    icon: <GraduationCap className="h-4 w-4" />,
+  },
+  {
+    id: 373,
+    needTitle: "Need a hand getting a couch through a tricky stairwell",
+    needDescription:
+      "Second-hand couch arrives Saturday but the stairwell turns sharply and I can't pivot it alone. One extra pair of hands for fifteen minutes — that's the whole job. I'm on the ground floor with the tricky turn at the entry.",
+    offerType: "nothing",
+    offerDescription: "Nothing offered — just gratitude",
+    location: "The Entrance",
+    category: "gift-request",
+    icon: <Armchair className="h-4 w-4" />,
+  },
+  {
+    id: 374,
+    needTitle: "After a hand walking my dog while my ankle heals",
+    needDescription:
+      "Rolled my ankle badly and the vet says my kelpie still needs her morning walk. She's friendly, pulls a bit, loves everyone. Ten days of morning walks while I heal — any takers?",
+    offerType: "nothing",
+    offerDescription: "Nothing offered — one very grateful kelpie",
+    location: "Saratoga",
+    category: "gift-request",
+    icon: <Dog className="h-4 w-4" />,
+  },
+];
+
+export type Spotlight = {
+  title: string;
+  description: string;
+};
+
+export const giveawaySpotlights: Spotlight[] = [
+  {
+    title: "Free lemon tree — just come grab it",
+    description:
+      "Planted in the wrong spot and it's shading the veggie beds. Healthy, fruiting, about a metre tall — dig it out with the root ball and it's yours. Bring a tarp and a mate.",
+  },
+  {
+    title: "Free sourdough starter, established culture",
+    description:
+      "My five-year-old starter is too vigorous for one household — I split it monthly. Take a jar of active culture with a week of feeding notes. No catch, just don't let it die.",
+  },
+  {
+    title: "Free haircut practice — I'm a trainee barber",
+    description:
+      "Third-year apprentice needing heads for clipper-over-comb practice. Free cut at the training salon, supervised by my instructor. Bring patience and leave with a tidy fade.",
+  },
+  {
+    title: "Free guitar lesson for a beginner kid",
+    description:
+      "Retired music teacher offering one free lesson to a local kid who's never touched a guitar. I have a spare nylon-string here to learn on. Parents welcome to sit in.",
+  },
+  {
+    title: "Free moving boxes after our interstate move",
+    description:
+      "Forty-odd sturdy boxes, all flattened, plus bubble wrap and packing paper. All free to whoever wants to save them from the recycling bin. Ute or trailer recommended.",
+  },
+  {
+    title: "Free web-design consult for a local charity",
+    description:
+      "Web designer donating an hour to any local charity or sports club whose site is holding them back. Plain-English advice, no invoice, no upsell — just a better website.",
+  },
+];
+
+export const askSpotlights: Spotlight[] = [
+  {
+    title: "Can't afford a plumber — hot water system acting up",
+    description:
+      "The system's rumbling and the water's barely warm, but there's no room in the budget this month. If someone handy could take a look and tell me what's failing, I'd be so grateful.",
+  },
+  {
+    title: "Single parent needing a hand assembling flat-pack furniture",
+    description:
+      "Two kids, one Allen key, zero spare hands. The beds arrived flat-packed and the instructions might as well be in another language. An hour or two on a weekend would change everything.",
+  },
+  {
+    title: "Student asking for help moving a bookshelf",
+    description:
+      "A solid timber bookshelf is too heavy for me alone and there's no money to offer a mover. It's ten minutes of lifting for two people — that's the whole ask.",
+  },
+  {
+    title: "Elderly neighbour needs a hand changing a smoke alarm battery",
+    description:
+      "She can't get up a ladder anymore and the alarm chirps all night. Five minutes with a ladder and a fresh battery — both supplied, just no one steady on their feet to do it.",
+  },
+  {
+    title: "A lift to a medical appointment while the car's in the shop",
+    description:
+      "The car's off the road for a week and there's a specialist appointment I can't miss. A lift there and back — there's no bus route that gets me there on time.",
+  },
+  {
+    title: "New arrival asking for help understanding a Centrelink form",
+    description:
+      "Recently arrived and my English is still basic. There's a form I need to lodge and I'm scared of getting it wrong. Half an hour of patient explanation, and tea and biscuits on me.",
   },
 ];

@@ -14,6 +14,7 @@ import {
   Info,
   ShieldAlert,
   Gift,
+  HandHeart,
 } from "lucide-react";
 
 import { ReportButton } from "@/components/report-button";
@@ -51,9 +52,19 @@ interface NeedContentProps {
   };
   descExpanded: boolean;
   onToggleDesc: () => void;
+  /** Viewer is the poster — community-ask notices change voice accordingly. */
+  isPoster?: boolean;
+  /** Asker's display name for the community-ask viewer notice. */
+  posterName?: string | null;
 }
 
-export function NeedContent({ need, descExpanded, onToggleDesc }: NeedContentProps) {
+export function NeedContent({
+  need,
+  descExpanded,
+  onToggleDesc,
+  isPoster = false,
+  posterName,
+}: NeedContentProps) {
   const descTooLong = need.description.length > 500;
   const displayDesc =
     descTooLong && !descExpanded ? need.description.slice(0, 500) + "..." : need.description;
@@ -64,6 +75,8 @@ export function NeedContent({ need, descExpanded, onToggleDesc }: NeedContentPro
       <CircleDollarSign className="h-4 w-4 text-sun" />
     ) : need.offerType === "item" ? (
       <Package className="h-4 w-4 text-mercury" />
+    ) : need.offerType === "nothing" ? (
+      <HandHeart className="h-4 w-4 text-ember" />
     ) : (
       <Wrench className="h-4 w-4 text-ok" />
     );
@@ -238,6 +251,27 @@ export function NeedContent({ need, descExpanded, onToggleDesc }: NeedContentPro
         </div>
       )}
 
+      {/* ========== COMMUNITY-ASK NOTICE ========== */}
+      {need.needCategory === "gift-request" && (
+        <div className="bg-ember/10 border border-ember/30 p-3 mb-6">
+          <div className="flex items-start gap-2">
+            <HandHeart className="h-3.5 w-3.5 text-ember mt-0.5 flex-shrink-0" />
+            {isPoster ? (
+              <p className="text-xs text-parchment">
+                This is your community ask. Whoever helps builds their Giving back record — star
+                ratings don&apos;t move on asks.
+              </p>
+            ) : (
+              <p className="text-xs text-parchment">
+                {posterName || "This member"} is asking for a hand with nothing offered in return.
+                Helping builds your Giving back record — never your star rating. Never ask them for
+                payment, and they should never send you money for &ldquo;help&rdquo;.
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* ========== DESCRIPTION ========== */}
       <div className="mb-6">
         <p className="text-sm text-parchment leading-relaxed whitespace-pre-line">{displayDesc}</p>
@@ -291,11 +325,15 @@ export function NeedContent({ need, descExpanded, onToggleDesc }: NeedContentPro
       <div className="vessel p-4 mb-6">
         <div className="flex items-center gap-2 mb-2">
           {offerIcon}
-          <span className="text-xs text-ash uppercase tracking-wider">offering in exchange</span>
+          <span className="text-xs text-ash uppercase tracking-wider">
+            {need.offerType === "nothing" ? "offering in return" : "offering in exchange"}
+          </span>
         </div>
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <p className="text-sm font-medium text-gold">{need.offerDescription}</p>
-          {need.offerValue != null && (
+          <p className="text-sm font-medium text-gold">
+            {need.offerType === "nothing" ? "Nothing in return" : need.offerDescription}
+          </p>
+          {need.offerValue != null && need.offerType !== "nothing" && (
             <span className="text-xs text-parchment">
               est. value ${need.offerValue.toLocaleString()}
             </span>

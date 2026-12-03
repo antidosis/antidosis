@@ -9,6 +9,7 @@ import {
   CircleDollarSign,
   Wrench,
   Package,
+  HandHeart,
   Search,
   Loader2,
   X,
@@ -60,6 +61,8 @@ const offerTypes = [
   { value: "service", label: "Service" },
   { value: "item", label: "Item" },
   { value: "money", label: "Money" },
+  // Community asks are filtered via the dedicated "Community asks" toggle
+  // (category=gift-request), not an offer-type chip.
 ];
 
 const PAGE_SIZE = 12;
@@ -152,7 +155,11 @@ export default function NeedsPage({ embedded = false, initialData }: NeedsListCl
     service: <Wrench className="h-3 w-3" />,
     item: <Package className="h-3 w-3" />,
     money: <CircleDollarSign className="h-3 w-3" />,
+    nothing: <HandHeart className="h-3 w-3" />,
   };
+
+  /** Community asks offer nothing in return — say so, never render raw "nothing". */
+  const isAsk = (need: NeedItem) => need.offerType === "nothing";
 
   const startItem = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
   const endItem = Math.min(page * PAGE_SIZE, total);
@@ -246,8 +253,17 @@ export default function NeedsPage({ embedded = false, initialData }: NeedsListCl
                       {need.poster.fullName || "anonymous"}
                     </span>
                     <span className="text-[10px] text-ash ml-auto flex items-center gap-1">
-                      {offerIcons[need.offerType as keyof typeof offerIcons]}
-                      {need.offerType}
+                      {isAsk(need) ? (
+                        <>
+                          <HandHeart className="h-3 w-3 text-ember" />
+                          Nothing in return
+                        </>
+                      ) : (
+                        <>
+                          {offerIcons[need.offerType as keyof typeof offerIcons]}
+                          {need.offerType}
+                        </>
+                      )}
                     </span>
                   </div>
                 </Link>
@@ -337,6 +353,22 @@ export default function NeedsPage({ embedded = false, initialData }: NeedsListCl
                 {type.label}
               </Button>
             ))}
+            {/* Community asks offer nothing in return, so the toggle clears any
+                offer-type filter (which would exclude them) rather than combining. */}
+            <Button
+              variant={categoryFilter === "gift-request" ? "default" : "outline"}
+              size="sm"
+              onClick={() => {
+                if (categoryFilter === "gift-request") {
+                  setCategoryFilter("");
+                } else {
+                  setTypeFilter("");
+                  setCategoryFilter("gift-request");
+                }
+              }}
+            >
+              <HandHeart className="mr-1 h-3.5 w-3.5" /> Community asks
+            </Button>
           </div>
         </div>
 
@@ -369,7 +401,10 @@ export default function NeedsPage({ embedded = false, initialData }: NeedsListCl
             )}
             {typeFilter && (
               <span className="inline-flex items-center gap-1 text-xs text-gold bg-raise border border-line rounded px-2 py-0.5">
-                type: {typeFilter}
+                type:{" "}
+                {(
+                  offerTypes.find((t) => t.value === typeFilter)?.label ?? typeFilter
+                ).toLowerCase()}
                 <button onClick={() => setTypeFilter("")} className="text-ash hover:text-bad">
                   <X className="h-3 w-3" />
                 </button>
@@ -377,7 +412,7 @@ export default function NeedsPage({ embedded = false, initialData }: NeedsListCl
             )}
             {categoryFilter && (
               <span className="inline-flex items-center gap-1 text-xs text-gold bg-raise border border-line rounded px-2 py-0.5">
-                category: {categoryFilter}
+                category: {categoryFilter === "gift-request" ? "community asks" : categoryFilter}
                 <button onClick={() => setCategoryFilter("")} className="text-ash hover:text-bad">
                   <X className="h-3 w-3" />
                 </button>
@@ -466,6 +501,11 @@ export default function NeedsPage({ embedded = false, initialData }: NeedsListCl
                   {isBoosted(need) && (
                     <p className="mb-2.5 flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.2em] text-sun">
                       <Megaphone className="h-3 w-3" /> top listing
+                    </p>
+                  )}
+                  {need.needCategory === "gift-request" && (
+                    <p className="mb-2.5 flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.2em] text-ember">
+                      <HandHeart className="h-3 w-3" /> Asking for a hand
                     </p>
                   )}
                   <Link href={`/needs/${need.id}`} className="group flex flex-1 flex-col">
@@ -598,11 +638,20 @@ export default function NeedsPage({ embedded = false, initialData }: NeedsListCl
                         </span>
                       </Link>
                       <span
-                        title={need.offerDescription}
+                        title={isAsk(need) ? "Nothing in return" : need.offerDescription}
                         className="flex max-w-[45%] shrink-0 items-center gap-1 text-[10px] text-ash md:text-xs"
                       >
-                        {offerIcons[need.offerType as keyof typeof offerIcons]}
-                        <span className="truncate">{need.offerDescription}</span>
+                        {isAsk(need) ? (
+                          <>
+                            <HandHeart className="h-3 w-3 shrink-0 text-ember" />
+                            <span className="truncate">Nothing in return</span>
+                          </>
+                        ) : (
+                          <>
+                            {offerIcons[need.offerType as keyof typeof offerIcons]}
+                            <span className="truncate">{need.offerDescription}</span>
+                          </>
+                        )}
                       </span>
                     </div>
                   </Link>

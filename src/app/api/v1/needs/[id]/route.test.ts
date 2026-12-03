@@ -8,6 +8,7 @@ import { GET, PATCH, DELETE } from "./route";
 const mockNeedFindUnique = vi.fn();
 const mockNeedUpdate = vi.fn();
 const mockNeedDelete = vi.fn();
+const mockNeedCount = vi.fn();
 const mockProfileFindUnique = vi.fn();
 const mockTransaction = vi.fn();
 const mockNeedSkillDeleteMany = vi.fn();
@@ -23,6 +24,7 @@ vi.mock("@/lib/prisma", () => ({
       findUnique: (...args: unknown[]) => mockNeedFindUnique(...args),
       update: (...args: unknown[]) => mockNeedUpdate(...args),
       delete: (...args: unknown[]) => mockNeedDelete(...args),
+      count: (...args: unknown[]) => mockNeedCount(...args),
     },
     needWatch: {
       findUnique: (...args: unknown[]) => mockNeedWatchFindUnique(...args),
@@ -226,6 +228,7 @@ describe("PATCH /api/v1/needs/[id]", () => {
     vi.clearAllMocks();
     mockNeedFindUnique.mockReset();
     mockNeedUpdate.mockReset();
+    mockNeedCount.mockReset();
     mockProfileFindUnique.mockReset();
     mockTransaction.mockReset();
     mockNeedSkillDeleteMany.mockReset();
@@ -464,6 +467,196 @@ describe("PATCH /api/v1/needs/[id]", () => {
     expect(res.status).toBe(200);
     const updateData = mockNeedUpdate.mock.calls[0][0].data;
     expect(updateData.requiresContract).toBe(false);
+  });
+
+  it("coerces and enforces community-ask rules when patching a need into gift-request", async () => {
+    mockGetUser.mockResolvedValue({ data: { user: makeAuthUser() }, error: null });
+    mockProfileFindUnique.mockResolvedValue({
+      id: "profile-1",
+      mobileVerified: true,
+      bannedAt: null,
+    });
+    mockNeedFindUnique.mockResolvedValue({
+      posterId: "profile-1",
+      status: "open",
+      isLocal: true,
+      postedAs: "personal",
+      needCategory: "home",
+      offerType: "service",
+      urgency: 0,
+    });
+    mockNeedCount.mockResolvedValue(1);
+    mockNeedUpdate.mockResolvedValue({
+      id: "b1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+      needCategory: "gift-request",
+      poster: { id: "profile-1", fullName: "Test", avatarUrl: null },
+      requiredSkills: [],
+    });
+
+    const res = await PATCH(
+      makeRequest("http://localhost/api/v1/needs/need-1", {
+        method: "PATCH",
+        body: JSON.stringify({
+          needCategory: "gift-request",
+          offerType: "nothing",
+          requiresContract: true,
+          offerValue: 50,
+          needValue: 100,
+        }),
+      }),
+      { params: { id: "b1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d" } }
+    );
+
+    expect(res.status).toBe(200);
+    const updateData = mockNeedUpdate.mock.calls[0][0].data;
+    expect(updateData.needCategory).toBe("gift-request");
+    expect(updateData.requiresContract).toBe(false);
+    expect(updateData.offerValue).toBeNull();
+    expect(updateData.needValue).toBeNull();
+    expect(mockNeedCount).toHaveBeenCalledWith({
+      where: {
+        posterId: "profile-1",
+        status: "open",
+        needCategory: "gift-request",
+        id: { not: "b1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d" },
+      },
+    });
+  });
+
+  it("rejects patching into gift-request when the member is already at the open-ask limit", async () => {
+    mockGetUser.mockResolvedValue({ data: { user: makeAuthUser() }, error: null });
+    mockProfileFindUnique.mockResolvedValue({
+      id: "profile-1",
+      mobileVerified: true,
+      bannedAt: null,
+    });
+    mockNeedFindUnique.mockResolvedValue({
+      posterId: "profile-1",
+      status: "open",
+      isLocal: true,
+      postedAs: "personal",
+      needCategory: "home",
+      offerType: "service",
+      urgency: 0,
+    });
+    mockNeedCount.mockResolvedValue(3);
+
+    const res = await PATCH(
+      makeRequest("http://localhost/api/v1/needs/need-1", {
+        method: "PATCH",
+        body: JSON.stringify({ needCategory: "gift-request", offerType: "nothing" }),
+      }),
+      { params: { id: "b1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d" } }
+    );
+    const body = await res.json();
+
+    expect(res.status).toBe(400);
+    expect(body.error).toContain("giving is unlimited, asking is rationed");
+    expect(mockNeedUpdate).not.toHaveBeenCalled();
+  });
+
+  it("editing an existing ask does not count against its own quota", async () => {
+    mockGetUser.mockResolvedValue({ data: { user: makeAuthUser() }, error: null });
+    mockProfileFindUnique.mockResolvedValue({
+      id: "profile-1",
+      mobileVerified: true,
+      bannedAt: null,
+    });
+    mockNeedFindUnique.mockResolvedValue({
+      posterId: "profile-1",
+      status: "open",
+      isLocal: true,
+      postedAs: "personal",
+      needCategory: "gift-request",
+      offerType: "nothing",
+      urgency: 0,
+    });
+    mockNeedUpdate.mockResolvedValue({
+      id: "b1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+      needCategory: "gift-request",
+      poster: { id: "profile-1", fullName: "Test", avatarUrl: null },
+      requiredSkills: [],
+    });
+
+    const res = await PATCH(
+      makeRequest("http://localhost/api/v1/needs/need-1", {
+        method: "PATCH",
+        body: JSON.stringify({
+          title: "Still leaking — anyone able to help?",
+          requiresContract: true,
+        }),
+      }),
+      { params: { id: "b1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d" } }
+    );
+
+    expect(res.status).toBe(200);
+    expect(mockNeedCount).not.toHaveBeenCalled();
+    const updateData = mockNeedUpdate.mock.calls[0][0].data;
+    expect(updateData.requiresContract).toBe(false);
+    expect(updateData.offerValue).toBeNull();
+    expect(updateData.needValue).toBeNull();
+  });
+
+  it("rejects adding an offer to an existing community ask", async () => {
+    mockGetUser.mockResolvedValue({ data: { user: makeAuthUser() }, error: null });
+    mockProfileFindUnique.mockResolvedValue({
+      id: "profile-1",
+      mobileVerified: true,
+      bannedAt: null,
+    });
+    mockNeedFindUnique.mockResolvedValue({
+      posterId: "profile-1",
+      status: "open",
+      isLocal: true,
+      postedAs: "personal",
+      needCategory: "gift-request",
+      offerType: "nothing",
+      urgency: 0,
+    });
+
+    const res = await PATCH(
+      makeRequest("http://localhost/api/v1/needs/need-1", {
+        method: "PATCH",
+        body: JSON.stringify({ offerType: "service" }),
+      }),
+      { params: { id: "b1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d" } }
+    );
+    const body = await res.json();
+
+    expect(res.status).toBe(400);
+    expect(body.error).toContain("offers nothing in return");
+    expect(mockNeedUpdate).not.toHaveBeenCalled();
+  });
+
+  it("rejects patching a giveaway to offerType nothing", async () => {
+    mockGetUser.mockResolvedValue({ data: { user: makeAuthUser() }, error: null });
+    mockProfileFindUnique.mockResolvedValue({
+      id: "profile-1",
+      mobileVerified: true,
+      bannedAt: null,
+    });
+    mockNeedFindUnique.mockResolvedValue({
+      posterId: "profile-1",
+      status: "open",
+      isLocal: true,
+      postedAs: "personal",
+      needCategory: "home",
+      offerType: "service",
+      urgency: 0,
+    });
+
+    const res = await PATCH(
+      makeRequest("http://localhost/api/v1/needs/need-1", {
+        method: "PATCH",
+        body: JSON.stringify({ needCategory: "free-giveaway", offerType: "nothing" }),
+      }),
+      { params: { id: "b1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d" } }
+    );
+    const body = await res.json();
+
+    expect(res.status).toBe(400);
+    expect(body.error).toContain("something to give");
+    expect(mockNeedUpdate).not.toHaveBeenCalled();
   });
 
   it("returns 400 for invalid schema", async () => {

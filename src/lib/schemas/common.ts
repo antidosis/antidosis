@@ -27,7 +27,7 @@ export const attachmentSchema = z.object({
   name: z.string(),
 });
 
-export const offerTypeSchema = z.enum(["service", "item", "money"]);
+export const offerTypeSchema = z.enum(["service", "item", "money", "nothing"]);
 
 export const needStatusSchema = z.enum(["open", "archived"]);
 

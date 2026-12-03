@@ -3,6 +3,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { withApiHandler } from "@/lib/api-handler";
 import { auditLog, getClientInfo } from "@/lib/audit";
 import { getBusinessPostingEligibility } from "@/lib/business-posting";
+import { GIFT_REQUEST_OPEN_LIMIT } from "@/lib/categories";
 import { isValidCentralCoastSuburb } from "@/lib/data/central-coast-suburbs";
 import { sendAdminAlert, sendRegulatedWorkEmail } from "@/lib/email";
 import { awardXp } from "@/lib/gamification";
@@ -192,7 +193,8 @@ export const POST = withApiHandler(async (req: NextRequest) => {
   // Giveaway integrity: a giveaway asks for nothing in return, so dollar
   // values are meaningless (and would pollute the SERR export, which reads
   // offerValue as consideration received) and there is no exchange to
-  // contract. A money offer contradicts the mode outright.
+  // contract. A money offer contradicts the mode outright, and offering
+  // nothing means there is nothing to give away.
   const isGiveaway = data.needCategory === "free-giveaway";
   if (isGiveaway && data.offerType === "money") {
     return NextResponse.json(
@@ -200,6 +202,39 @@ export const POST = withApiHandler(async (req: NextRequest) => {
       { status: 400 }
     );
   }
+  if (isGiveaway && data.offerType === "nothing") {
+    return NextResponse.json(
+      { error: "A giveaway needs something to give — choose a service or an item." },
+      { status: 400 }
+    );
+  }
+
+  // Community asks are the mirror of giveaways: the poster asks for help
+  // with nothing offered in return, so no contracts and no dollar values.
+  // Giving is unlimited, asking is rationed to GIFT_REQUEST_OPEN_LIMIT open
+  // asks per member.
+  const isGiftRequest = data.needCategory === "gift-request";
+  if (isGiftRequest) {
+    if (data.offerType !== "nothing") {
+      return NextResponse.json(
+        { error: "A community ask offers nothing in return — set the offer side to nothing." },
+        { status: 400 }
+      );
+    }
+    const openAsks = await prisma.need.count({
+      where: { posterId: profile.id, status: "open", needCategory: "gift-request" },
+    });
+    if (openAsks >= GIFT_REQUEST_OPEN_LIMIT) {
+      return NextResponse.json(
+        {
+          error: `You already have ${GIFT_REQUEST_OPEN_LIMIT} open community asks. Once one is resolved or expires, you can post another — giving is unlimited, asking is rationed.`,
+        },
+        { status: 400 }
+      );
+    }
+  }
+
+  const freeExchange = isGiveaway || isGiftRequest;
 
   const need = await prisma.need.create({
     data: {
@@ -212,8 +247,8 @@ export const POST = withApiHandler(async (req: NextRequest) => {
       needCategory: data.needCategory ? sanitizePlainText(data.needCategory) : undefined,
       offerType: data.offerType,
       offerDescription: sanitizePlainText(data.offerDescription),
-      offerValue: isGiveaway ? null : data.offerValue,
-      needValue: isGiveaway ? null : (data.needValue ?? null),
+      offerValue: freeExchange ? null : data.offerValue,
+      needValue: freeExchange ? null : (data.needValue ?? null),
       isLocal: data.isLocal,
       locationName: data.locationName ? sanitizePlainText(data.locationName) : undefined,
       destinationName: data.destinationName ? sanitizePlainText(data.destinationName) : null,
@@ -226,7 +261,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
       availableDays: data.availableDays ?? null,
       images: sanitizeUrlArray(data.images),
       offerImages: sanitizeUrlArray(data.offerImages),
-      requiresContract: isGiveaway ? false : data.requiresContract,
+      requiresContract: freeExchange ? false : data.requiresContract,
       requiredSkills: {
         create: data.requiredSkills.map((name) => ({ name: sanitizePlainText(name) })),
       },

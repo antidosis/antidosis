@@ -21,6 +21,7 @@ const OFFER_LABELS: Record<string, string> = {
   service: "offers a service",
   item: "offers goods",
   money: "offers money",
+  nothing: "asking for a hand",
 };
 
 function timeAgo(iso: string): string {

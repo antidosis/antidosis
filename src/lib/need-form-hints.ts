@@ -3,7 +3,8 @@ import type { NeedTypeChoice } from "./categories";
 /**
  * Contextual placeholder copy for the need post form. The suggestions a
  * member sees should match what they're actually posting — a giveaway asks
- * for pickup details, a money request asks for terms, and so on.
+ * for pickup details, a community ask asks for context, a money request asks
+ * for terms, and so on.
  */
 export interface NeedFormHints {
   title: string;
@@ -45,10 +46,20 @@ const DEFAULT_HINTS: NeedFormHints = {
   offer: "e.g. Two hours of gardening, or $40",
 };
 
+// Community asks (offering nothing in return) speak ask-flavoured copy no
+// matter which need side the member picked.
+const ASK_HINTS: NeedFormHints = {
+  title: "e.g. Could someone help me move a couch this weekend?",
+  description:
+    "What do you need a hand with, and why? Genuine asks get genuine help — a little context goes a long way.",
+  offer: "e.g. Nothing in return — just my thanks (and a good review)",
+};
+
 export function needFormHints(
   needType: NeedTypeChoice | null,
   offerType: string | undefined
 ): NeedFormHints {
+  if (offerType === "nothing") return ASK_HINTS;
   if (!needType && !offerType) return DEFAULT_HINTS;
   return {
     title: needType ? TITLE_HINTS[needType] : DEFAULT_HINTS.title,

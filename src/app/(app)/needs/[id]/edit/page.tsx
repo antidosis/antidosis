@@ -12,6 +12,7 @@ import {
   Package,
   CircleDollarSign,
   Gift,
+  HandHeart,
   Camera,
   ImageIcon,
   Loader2,
@@ -35,6 +36,7 @@ import { SkillAutocomplete } from "@/components/ui/skill-autocomplete";
 import { Textarea } from "@/components/ui/textarea";
 import {
   AUTO_EXCHANGE_MODE,
+  GIFT_REQUEST_OPEN_LIMIT,
   compatibleExchangeModes,
   deriveNeedType,
   type NeedTypeChoice,
@@ -63,6 +65,7 @@ export default function EditNeedPage() {
     control,
     watch,
     setValue,
+    getValues,
     reset,
     setError,
     formState: { errors, isSubmitting },
@@ -90,6 +93,7 @@ export default function EditNeedPage() {
   // What the poster is asking FOR — pairs with offerType to cascade the
   // exchange-type pills. Pre-filled from the need's existing exchange mode.
   const [needType, setNeedType] = useState<NeedTypeChoice | null>(null);
+  const isCommunityAsk = offerType === "nothing";
   const hints = needFormHints(needType, offerType);
   const lastAutoModeRef = useRef<string | null>(null);
 
@@ -178,7 +182,14 @@ export default function EditNeedPage() {
           requiresContract: need.requiresContract ?? false,
           status: need.status || undefined,
         });
-        setNeedType(deriveNeedType(need.needCategory));
+        if (need.needCategory === "gift-request") {
+          // Community asks derive no need type (the mode's need side is
+          // open) — restore the ask state directly; the member can switch
+          // the need side to goods.
+          setNeedType("service");
+        } else {
+          setNeedType(deriveNeedType(need.needCategory));
+        }
       } catch (err) {
         console.error(err);
         setError("root", { message: "failed to load need" });
@@ -190,8 +201,14 @@ export default function EditNeedPage() {
   }, [needId]);
 
   async function onSubmit(data: FormData) {
-    // Belt-and-braces: a giveaway never goes out with the written-contract flow.
-    if (needType === "nothing" || data.needCategory === "free-giveaway") {
+    // Belt-and-braces: neither lane of generosity goes out with the
+    // written-contract flow.
+    if (
+      needType === "nothing" ||
+      data.offerType === "nothing" ||
+      data.needCategory === "free-giveaway" ||
+      data.needCategory === "gift-request"
+    ) {
       data.requiresContract = false;
     }
     const res = await fetch(`/api/v1/needs/${needId}`, {
@@ -244,7 +261,20 @@ export default function EditNeedPage() {
       <p className="text-xs text-ash mt-3">$ nano edit_need.conf</p>
       <p className="text-sm text-parchment mb-8">update your need details</p>
 
-      <form onSubmit={handleSubmit(onSubmit)} className="space-y-8">
+      <form
+        onSubmit={(e) => {
+          // Asks may leave the offer blank — fill the honest default before
+          // the schema (min 3 chars) validates.
+          if (isCommunityAsk && !getValues("offerDescription")?.trim()) {
+            setValue(
+              "offerDescription",
+              "Nothing in return — asking for a hand from the community"
+            );
+          }
+          handleSubmit(onSubmit)(e);
+        }}
+        className="space-y-8"
+      >
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
           <section className="vessel-need p-5">
             <p className="text-xs text-aero uppercase tracking-wide font-medium mb-1">
@@ -277,6 +307,12 @@ export default function EditNeedPage() {
                           if (offerType === "money") {
                             setValue("offerType", "item");
                           }
+                        }
+                        if (next !== "service" && next !== "item" && offerType === "nothing") {
+                          // The nothing-offer chip only exists for
+                          // service/goods needs — snap back to goods so the
+                          // pair stays valid.
+                          setValue("offerType", "item");
                         }
                       }}
                       aria-pressed={needType === value}
@@ -350,9 +386,17 @@ export default function EditNeedPage() {
                     <div className="space-y-2">
                       <div className="flex items-center gap-2 mb-1">
                         <Calendar className="h-4 w-4 text-ash" />
-                        <Label>Deadline (Optional)</Label>
+                        <Label>
+                          {isCommunityAsk ? "Valid until (Optional)" : "Deadline (Optional)"}
+                        </Label>
                       </div>
                       <Input type="date" {...register("deadline")} />
+                      {isCommunityAsk && (
+                        <p className="text-[11px] text-ash">
+                          when should this ask expire? leave blank and it stays up until someone
+                          helps
+                        </p>
+                      )}
                     </div>
                     <div className="space-y-2">
                       <div className="flex items-center gap-2 mb-1">
@@ -419,17 +463,31 @@ export default function EditNeedPage() {
             </p>
             <div className="space-y-5">
               <div
-                className={`grid gap-2 ${needType === "nothing" ? "grid-cols-2" : "grid-cols-3"}`}
+                className={`grid gap-2 ${
+                  needType === "nothing"
+                    ? "grid-cols-2"
+                    : needType === "service" || needType === "item"
+                      ? "grid-cols-2 sm:grid-cols-4"
+                      : "grid-cols-3"
+                }`}
               >
                 {(needType === "nothing"
                   ? (["service", "item"] as const)
-                  : (["service", "item", "money"] as const)
+                  : needType === "service" || needType === "item"
+                    ? (["service", "item", "money", "nothing"] as const)
+                    : (["service", "item", "money"] as const)
                 ).map((type) => (
                   <Button
                     key={type}
                     type="button"
                     variant="outline"
-                    onClick={() => setValue("offerType", type)}
+                    onClick={() => {
+                      setValue("offerType", type);
+                      if (type === "nothing") {
+                        // Community asks never use the written-contract flow.
+                        setValue("requiresContract", false);
+                      }
+                    }}
                     aria-pressed={offerType === type}
                     className={`flex flex-col items-center gap-2 h-auto py-4 px-2 ${
                       offerType === type
@@ -440,8 +498,13 @@ export default function EditNeedPage() {
                     {type === "service" && <Wrench className="h-5 w-5" />}
                     {type === "item" && <Package className="h-5 w-5" />}
                     {type === "money" && <CircleDollarSign className="h-5 w-5" />}
+                    {type === "nothing" && <HandHeart className="h-5 w-5" />}
                     <span className="text-sm font-medium capitalize">
-                      {type === "item" ? "Goods" : type}
+                      {type === "item"
+                        ? "Goods"
+                        : type === "nothing"
+                          ? "Nothing — asking for a hand"
+                          : type}
                     </span>
                   </Button>
                 ))}
@@ -453,6 +516,16 @@ export default function EditNeedPage() {
                     In-person hand-over only — never ask for postage money, deposits or
                     &ldquo;fees&rdquo;. Members can report free-plus-fees listings, and completed
                     giveaways build your Giving back record rather than your star rating.
+                  </p>
+                </div>
+              )}
+              {isCommunityAsk && (
+                <div className="rounded border border-ember/30 bg-ember/[0.06] p-3.5 text-xs leading-relaxed text-ash">
+                  <p className="font-medium text-parchment">Community asks are for genuine need.</p>
+                  <p className="mt-1">
+                    You can have up to {GIFT_REQUEST_OPEN_LIMIT} open at a time. Helping with an ask
+                    builds the helper&apos;s Giving back record, never star ratings. Never send
+                    money to someone offering to &ldquo;help&rdquo;.
                   </p>
                 </div>
               )}
@@ -479,13 +552,15 @@ export default function EditNeedPage() {
                 </div>
               </div>
               <div className="space-y-2">
-                <Label>Offer Description</Label>
+                <Label>
+                  {isCommunityAsk ? "Anything you'd like to add (optional)" : "Offer Description"}
+                </Label>
                 <Textarea placeholder={hints.offer} rows={3} {...register("offerDescription")} />
                 {errors.offerDescription && (
                   <p className="text-xs text-bad">{errors.offerDescription.message}</p>
                 )}
               </div>
-              {needType !== "nothing" && (
+              {needType !== "nothing" && !isCommunityAsk && (
                 <div className="space-y-2">
                   <Label>Estimated Value (Optional)</Label>
                   <Input
@@ -521,7 +596,7 @@ export default function EditNeedPage() {
           </section>
         </div>
 
-        {needType !== "nothing" && (
+        {needType !== "nothing" && !isCommunityAsk && (
           <section className="space-y-3">
             <p className="text-xs text-ash uppercase tracking-wide font-medium">[deal type]</p>
             <p className="text-xs text-ash">choose how you want to structure this exchange</p>

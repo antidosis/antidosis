@@ -552,6 +552,8 @@ export default function NeedDetailClient({ needId }: { needId: string }) {
           need={need}
           descExpanded={descExpanded}
           onToggleDesc={() => setDescExpanded(!descExpanded)}
+          isPoster={isPoster}
+          posterName={need.poster.fullName}
         />
 
         {need.urgency >= 7 && (

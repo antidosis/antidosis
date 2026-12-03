@@ -3,6 +3,22 @@ import { describe, expect, it } from "vitest";
 import { needFormHints } from "./need-form-hints";
 
 describe("needFormHints", () => {
+  it("speaks community-ask when nothing is offered in return", () => {
+    const hints = needFormHints("service", "nothing");
+    expect(hints.title).toContain("move a couch");
+    expect(hints.description).toContain("Genuine asks");
+    expect(hints.offer).toContain("Nothing in return");
+  });
+
+  it("keeps ask copy regardless of the need side", () => {
+    for (const needType of ["service", "item", null] as const) {
+      const hints = needFormHints(needType, "nothing");
+      expect(hints.title).toContain("move a couch");
+      expect(hints.description).toContain("Genuine asks");
+      expect(hints.offer).toContain("Nothing in return");
+    }
+  });
+
   it("falls back to the generic copy when nothing is selected", () => {
     const hints = needFormHints(null, undefined);
     expect(hints.title).toContain("Help move a sofa");
@@ -47,6 +63,9 @@ describe("needFormHints", () => {
       ["money", "money", /\$40 cash/i],
       ["nothing", "service", /haircut/i],
       ["nothing", "item", /succulents/i],
+      ["service", "nothing", /Nothing in return/i],
+      ["item", "nothing", /Nothing in return/i],
+      [null, "nothing", /Nothing in return/i],
       [null, "service", /gardening/i],
       [null, "item", /Weber BBQ/i],
       [null, "money", /\$40 cash/i],

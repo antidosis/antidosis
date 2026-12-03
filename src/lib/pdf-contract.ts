@@ -316,7 +316,11 @@ export async function generateContractPdf(data: ContractPdfData): Promise<Uint8A
     color: rgb(0.2, 0.2, 0.2),
   });
   y -= 18;
-  drawText(isDirect ? "Form: direct private agreement" : `Type: ${data.offerType.toUpperCase()}`, {
+  // Community asks are contract-free by design; "nothing" is handled
+  // defensively so a stray record never prints the raw enum value.
+  const offerTypeLine =
+    data.offerType === "nothing" ? "NOTHING IN RETURN" : data.offerType.toUpperCase();
+  drawText(isDirect ? "Form: direct private agreement" : `Type: ${offerTypeLine}`, {
     size: 10,
   });
   y -= 14;

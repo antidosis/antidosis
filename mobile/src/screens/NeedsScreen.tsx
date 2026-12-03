@@ -14,6 +14,7 @@ import {
   Wrench,
   Package,
   CircleDollarSign,
+  HandHeart,
 } from "lucide-react";
 import { Vessel, Badge, Button, Input, Divider, Skeleton } from "@mobile/components/ui";
 
@@ -26,18 +27,21 @@ const OFFER_TYPE_LABELS: Record<string, string> = {
   service: "Service",
   item: "Item",
   money: "Money",
+  nothing: "Nothing in return",
 };
 
 const OFFER_TYPE_ICONS: Record<string, React.ReactNode> = {
   service: <Wrench size={12} />,
   item: <Package size={12} />,
   money: <CircleDollarSign size={12} />,
+  nothing: <HandHeart size={12} />,
 };
 
 const OFFER_TYPE_COLORS: Record<string, string> = {
   service: "text-[var(--mercury)] border-[var(--mercury)]/30 bg-[var(--mercury)]/5",
   item: "text-[var(--quintessence)] border-[var(--quintessence)]/30 bg-[var(--quintessence)]/5",
   money: "text-[var(--sun)] border-[var(--sun)]/30 bg-[var(--sun)]/5",
+  nothing: "text-[var(--ember)] border-[var(--ember)]/30 bg-[var(--ember)]/5",
 };
 
 const CATEGORY_COLORS: Record<string, string> = {

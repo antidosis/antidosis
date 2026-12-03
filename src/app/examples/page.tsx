@@ -12,6 +12,8 @@ import {
   ArrowRight,
   Shuffle,
   Heart,
+  Gift,
+  HandHeart,
 } from "lucide-react";
 
 import { Footer } from "@/components/layout/footer";
@@ -19,12 +21,13 @@ import { Navbar } from "@/components/layout/navbar";
 import { Button } from "@/components/ui/button";
 import { EXCHANGE_MODES, getExchangeMode } from "@/lib/categories";
 
-import { examples } from "./examples-data";
+import { askSpotlights, examples, giveawaySpotlights } from "./examples-data";
 
 const offerIcons = {
   service: <Wrench className="h-3.5 w-3.5" />,
   item: <Package className="h-3.5 w-3.5" />,
   money: <CircleDollarSign className="h-3.5 w-3.5" />,
+  nothing: <HandHeart className="h-3.5 w-3.5" />,
 };
 
 const categoryFilters = [
@@ -179,9 +182,15 @@ export default function ExamplesPage() {
                         </div>
                         <div>
                           <p className="text-sm text-parchment">{example.offerDescription}</p>
-                          <span className="text-[10px] text-ash uppercase tracking-wide mt-0.5 inline-block">
-                            {example.offerType}
-                          </span>
+                          {example.offerType === "nothing" ? (
+                            <span className="text-[10px] text-ember uppercase tracking-wide mt-0.5 inline-block">
+                              Asking for a hand — nothing offered in return
+                            </span>
+                          ) : (
+                            <span className="text-[10px] text-ash uppercase tracking-wide mt-0.5 inline-block">
+                              {example.offerType}
+                            </span>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -195,6 +204,79 @@ export default function ExamplesPage() {
                 <p className="text-sm text-ash">No examples in this category yet.</p>
               </div>
             )}
+          </div>
+        </section>
+
+        {/* Lane One — Giveaways */}
+        <section id="giveaways" className="chapter scene-ember py-16 md:py-24">
+          <div className="max-w-6xl mx-auto px-4 md:px-8">
+            <p className="text-xs text-ash mb-8 font-mono">» LANE ONE — GIVING FOR FREE</p>
+            <div className="flex items-center gap-4 mb-6">
+              <div className="inline-flex bg-raise p-3 rounded-md text-ember shrink-0">
+                <Gift className="h-5 w-5" />
+              </div>
+              <h2 className="heading-display text-2xl md:text-4xl text-gold">
+                Giveaways — <span className="text-sun">Giving for Free</span>
+              </h2>
+            </div>
+            <p className="text-sm text-ash max-w-2xl leading-relaxed mb-10">
+              Not everything on the coast needs a price or a swap. A giveaway is goods or a service
+              handed over for free — nothing asked in return, no contract, no dollar figures. Giving
+              is unlimited: every giveaway builds the giver&apos;s Giving back record, a public
+              reputation for generosity that can never be bought and never becomes a star rating.
+            </p>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 sm:gap-4">
+              {giveawaySpotlights.map((item) => (
+                <div key={item.title} className="vessel p-5">
+                  <span className="text-[10px] uppercase tracking-wider font-medium text-ember">
+                    Free / Giveaway
+                  </span>
+                  <h3 className="text-base font-medium text-gold mt-2 mb-1">{item.title}</h3>
+                  <p className="text-sm text-parchment leading-relaxed">{item.description}</p>
+                  <p className="text-[11px] text-ash leading-relaxed mt-3 pt-3 border-t border-line">
+                    Nothing in return · in-person handover · builds the giver&apos;s Giving back
+                    record — never star ratings.
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Lane Two — Community Asks */}
+        <section id="community-asks" className="chapter scene-sonar py-16 md:py-24">
+          <div className="max-w-6xl mx-auto px-4 md:px-8">
+            <p className="text-xs text-ash mb-8 font-mono">» LANE TWO — ASKING FOR A HAND</p>
+            <div className="flex items-center gap-4 mb-6">
+              <div className="inline-flex bg-raise p-3 rounded-md text-ember shrink-0">
+                <HandHeart className="h-5 w-5" />
+              </div>
+              <h2 className="heading-display text-2xl md:text-4xl text-gold">
+                Community Asks — <span className="text-sun">Asking for a Hand</span>
+              </h2>
+            </div>
+            <p className="text-sm text-ash max-w-2xl leading-relaxed mb-10">
+              The mirror lane: sometimes you genuinely can&apos;t pay or trade, and that&apos;s
+              okay. A community ask lets you ask for help with nothing offered in return. Because
+              help is a shared resource, asking is rationed — three open asks per member — while
+              giving stays unlimited. Helpers earn Giving back credit, the same reputation giveaways
+              build: generosity is reputation, never purchasable stars.
+            </p>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 sm:gap-4">
+              {askSpotlights.map((item) => (
+                <div key={item.title} className="vessel p-5">
+                  <span className="text-[10px] uppercase tracking-wider font-medium text-ember">
+                    Community Ask
+                  </span>
+                  <h3 className="text-base font-medium text-gold mt-2 mb-1">{item.title}</h3>
+                  <p className="text-sm text-parchment leading-relaxed">{item.description}</p>
+                  <p className="text-[11px] text-ash leading-relaxed mt-3 pt-3 border-t border-line">
+                    Genuine need · up to 3 open asks per member · helpers earn Giving back credit,
+                    not stars · never send money to someone offering help.
+                  </p>
+                </div>
+              ))}
+            </div>
           </div>
         </section>
 

@@ -240,6 +240,20 @@ export function fmtExchangeMode(value: string | null | undefined): string {
   return `${mode.color} ${mode.label}`;
 }
 
+/**
+ * Type cell for need tables. A community ask (offerType "nothing") labels
+ * honestly even when the row carries no exchange category — never the raw
+ * "nothing" value.
+ */
+export function fmtNeedType(need: {
+  needCategory?: string | null;
+  offerType?: string | null;
+}): string {
+  if (need.needCategory) return fmtExchangeMode(need.needCategory);
+  if (need.offerType === "nothing") return "🤝 Community ask";
+  return "—";
+}
+
 // ─── Card & List Formatting ──────────────────────────────────
 
 export function fmtCard(data: Record<string, string | number | null | undefined>): string {

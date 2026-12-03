@@ -18,6 +18,7 @@ vi.mock("@/lib/categories", () => ({
     { value: "money", label: "Money" },
     { value: "rideshare", label: "Rideshare / Lifts" },
     { value: "free-giveaway", label: "Free / Giveaway" },
+    { value: "gift-request", label: "Community Ask" },
   ],
   INCOMPATIBLE_EXCHANGE_MODES: {} as Record<string, string[]>,
   getExchangeMode: ((v: string) =>
@@ -28,6 +29,7 @@ vi.mock("@/lib/categories", () => ({
         money: { label: "Money" },
         rideshare: { label: "Rideshare / Lifts" },
         "free-giveaway": { label: "Free / Giveaway" },
+        "gift-request": { label: "Community Ask" },
       }) as Record<string, { label: string }>
     )[v]) as unknown as (
     value: string | null | undefined
@@ -1147,5 +1149,125 @@ describe("giveaway drafts", () => {
     wizard = advanceWizard(wizard, "The fence palings are falling off").state;
     expect(wizard.prompt).toContain("What are you offering in return?");
     expect(wizard.prompt).toContain("Money (I'll pay cash)");
+  });
+});
+
+describe("community ask drafts", () => {
+  const askDraft = {
+    title: "Free help moving",
+    description: "I need free help moving a couch this weekend",
+    offerType: "nothing" as const,
+    offerDescription: "Nothing in return — asking for a hand from the community",
+    locationName: "gosford_2250",
+    needCategory: "gift-request",
+  };
+
+  it("lands a complete ask draft on a review that names the community ask", () => {
+    const { wizard, complete } = createCallOutWizard(askDraft);
+    expect(complete).toBe(true);
+    expect(wizard.prompt).toContain("Ready to Post?");
+    expect(wizard.prompt).toContain("Community ask — nothing offered in return, no contract");
+    expect(wizard.prompt).not.toContain("Contract");
+  });
+
+  it("coerces a money-offering ask draft to nothing instead of rejecting it", () => {
+    const { wizard, complete } = createCallOutWizard({
+      ...askDraft,
+      offerType: "money" as const,
+      offerValue: "50",
+    });
+    expect(complete).toBe(true);
+    expect(wizard.data.offerType).toBe("nothing");
+    expect(wizard.data.offerValue).toBeUndefined();
+    expect(wizard.data.requiresContract).toBe(false);
+  });
+
+  it("never asks the contract or dollar-value questions, even in detailed mode", () => {
+    const fields = getSteps("post", {
+      postMode: "detailed",
+      needCategory: "gift-request",
+    }).map((s) => s.field);
+    expect(fields).not.toContain("requiresContract");
+    expect(fields).not.toContain("offerValue");
+    expect(fields).not.toContain("needValue");
+    expect(fields).toContain("offerType");
+  });
+
+  it("never asks the contract question when editing an ask", () => {
+    const fields = getSteps("edit_need", { needCategory: "gift-request" }).map((s) => s.field);
+    expect(fields).not.toContain("requiresContract");
+    expect(fields).not.toContain("offerValue");
+  });
+
+  it("pins the offer type to nothing with an explaining prompt", () => {
+    let wizard = createWizard("post", { needCategory: "gift-request" });
+    wizard = advanceWizard(wizard, "quick").state;
+    wizard = advanceWizard(wizard, "Free help moving").state;
+    wizard = advanceWizard(wizard, "I need free help moving a couch").state;
+    expect(wizard.prompt).toContain(
+      "A community ask offers nothing in return — helpers earn Giving back credit, not stars."
+    );
+    expect(wizard.prompt).toContain("Nothing — I'm asking for a hand");
+    expect(wizard.prompt).not.toContain("A service");
+    expect(wizard.prompt).not.toContain("An item");
+    expect(wizard.prompt).not.toContain("Money (I'll pay cash)");
+  });
+
+  it("rejects a service or money offer typed into an ask", () => {
+    let wizard = createWizard("post", { needCategory: "gift-request" });
+    wizard = advanceWizard(wizard, "quick").state;
+    wizard = advanceWizard(wizard, "Free help moving").state;
+    wizard = advanceWizard(wizard, "I need free help moving a couch").state;
+    const result = advanceWizard(wizard, "money");
+    expect(result.state.prompt).toContain("Please choose one of: nothing");
+    expect(result.state.data.offerType).toBeUndefined();
+  });
+
+  it("accepting the pinned choice stores offerType nothing", () => {
+    let wizard = createWizard("post", { needCategory: "gift-request" });
+    wizard = advanceWizard(wizard, "quick").state;
+    wizard = advanceWizard(wizard, "Free help moving").state;
+    wizard = advanceWizard(wizard, "I need free help moving a couch").state;
+    const ok = advanceWizard(wizard, "nothing");
+    expect(ok.state.data.offerType).toBe("nothing");
+    // The contract and dollar-value questions are gone from the flow.
+    expect(ok.state.prompt).toContain("Describe what you're offering");
+  });
+
+  it("picking 'nothing' as the offer type snaps the draft into the ask flow", () => {
+    let wizard = createWizard("post");
+    const inputs = [
+      "detailed",
+      "Free help moving",
+      "I need free help moving a couch this weekend",
+      "", // needValue
+      "", // deadline
+      "", // timeRange
+      "", // images
+      "nothing", // offerType
+    ];
+    for (const input of inputs) {
+      wizard = advanceWizard(wizard, input).state;
+    }
+    expect(wizard.data.needCategory).toBe("gift-request");
+    expect(wizard.data.requiresContract).toBe(false);
+    // The category comes pre-answered — Enter keeps it and moves on.
+    expect(wizard.prompt).toContain("What kind of exchange");
+    wizard = advanceWizard(wizard, "").state;
+    expect(wizard.data.needCategory).toBe("gift-request");
+    expect(wizard.prompt).toContain("Describe what you're offering");
+    for (const input of [
+      "Nothing in return — asking for a hand from the community",
+      "", // offerImages
+      "", // requiredSkills
+      "1", // postedAs -> personal
+      "Gosford", // locationName
+    ]) {
+      wizard = advanceWizard(wizard, input).state;
+    }
+    expect(wizard.prompt).toContain("Ready to Post?");
+    expect(wizard.prompt).toContain("Community ask — nothing offered in return, no contract");
+    expect(wizard.prompt).not.toContain("Contract");
+    expect(wizard.data.offerType).toBe("nothing");
   });
 });

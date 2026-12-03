@@ -263,13 +263,21 @@ describe("POST /api/v1/reviews", () => {
       mockProfileUpdate.mockResolvedValue({ id: PROF2 });
       const res = await POST(makeRequest({ contractId: C1, receiverId: PROF2, rating: 5 }));
       expect(res.status).toBe(201);
-      // Both aggregates must carry the giveaway exclusion — a giveaway vouch
-      // never moves the star rating.
+      // Both aggregates must carry the generosity-lane exclusion — a
+      // giveaway or community-ask vouch never moves the star rating.
       expect(mockReviewAggregate).toHaveBeenCalledTimes(2);
       for (const call of mockReviewAggregate.mock.calls) {
         expect(call[0].where.NOT).toEqual([
-          { contract: { need: { needCategory: "free-giveaway" } } },
-          { acceptance: { need: { needCategory: "free-giveaway" } } },
+          {
+            contract: {
+              need: { needCategory: { in: ["free-giveaway", "gift-request"] } },
+            },
+          },
+          {
+            acceptance: {
+              need: { needCategory: { in: ["free-giveaway", "gift-request"] } },
+            },
+          },
         ]);
       }
     });
@@ -560,6 +568,45 @@ describe("POST /api/v1/reviews", () => {
       const res = await POST(makeRequest({ acceptanceId: A1, receiverId: PROF2, rating: 4 }));
       expect(res.status).toBe(201);
       expect(mockAwardXp).toHaveBeenCalledWith(PROF1, "leave_review", "rev-1");
+    });
+
+    it("excludes gift-request-linked reviews from both rating buckets", async () => {
+      mockAcceptanceFindUnique.mockResolvedValue({
+        id: A1,
+        need: {
+          requiresContract: false,
+          posterId: PROF2,
+          postedAs: "personal",
+          needCategory: "gift-request",
+        },
+        userId: PROF1,
+        status: "completed",
+        reviews: [],
+      });
+      mockReviewCreate.mockResolvedValue({ id: "rev-1" });
+      mockReviewAggregate
+        .mockResolvedValueOnce({ _avg: { rating: null }, _count: { rating: 0 } })
+        .mockResolvedValueOnce({ _avg: { rating: null }, _count: { rating: 0 } });
+      mockProfileUpdate.mockResolvedValue({ id: PROF2 });
+      // PROF1 (fulfiller) reviews PROF2 (ask poster) — the review is created
+      // but must be excluded from both star-rating aggregates.
+      const res = await POST(makeRequest({ acceptanceId: A1, receiverId: PROF2, rating: 5 }));
+      expect(res.status).toBe(201);
+      expect(mockReviewAggregate).toHaveBeenCalledTimes(2);
+      for (const call of mockReviewAggregate.mock.calls) {
+        expect(call[0].where.NOT).toEqual([
+          {
+            contract: {
+              need: { needCategory: { in: ["free-giveaway", "gift-request"] } },
+            },
+          },
+          {
+            acceptance: {
+              need: { needCategory: { in: ["free-giveaway", "gift-request"] } },
+            },
+          },
+        ]);
+      }
     });
 
     it("attributes acceptance reviews of a business poster to the business bucket", async () => {

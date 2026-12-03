@@ -54,6 +54,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const category = need.needCategory ?? "General";
   const location = need.isLocal ? (need.locationName ?? "Central Coast, NSW") : "Online / Remote";
   const posterName = need.poster?.fullName ?? "Someone";
+  const offerLabel =
+    need.offerType === "nothing" ? "community ask" : `${need.offerType ?? "open"} exchange`;
 
   const description =
     need.description.length > 160 ? need.description.slice(0, 157) + "..." : need.description;
@@ -62,7 +64,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
   return {
     title,
-    description: `${description} — Posted by ${posterName} in ${location}. ${category} · ${need.offerType} exchange on antidosis.`,
+    description: `${description} — Posted by ${posterName} in ${location}. ${category} · ${offerLabel} on antidosis.`,
     openGraph: {
       type: "article",
       locale: "en_AU",

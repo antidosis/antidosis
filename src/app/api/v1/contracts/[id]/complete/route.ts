@@ -104,20 +104,24 @@ export const POST = withApiHandler(
 
       if (fresh.aMarkedComplete && fresh.bMarkedComplete && fresh.status !== "completed") {
         if (!fresh.partyBId) throw new Error("Cannot complete an unclaimed direct agreement");
-        let giveawayPosterId: string | null = null;
+        let generosityCreditId: string | null = null;
         if (fresh.needId) {
           const need = await tx.need.update({
             where: { id: fresh.needId },
             data: { status: "completed" },
             select: { posterId: true, needCategory: true },
           });
-          if (need.needCategory === "free-giveaway") giveawayPosterId = need.posterId;
+          if (need.needCategory === "free-giveaway") generosityCreditId = need.posterId;
+          if (need.needCategory === "gift-request") {
+            generosityCreditId = need.posterId === fresh.partyAId ? fresh.partyBId : fresh.partyAId;
+          }
         }
-        if (giveawayPosterId) {
-          // A giveaway isn't a job — the giver builds their Giving back
-          // record, and neither side's trade count moves.
+        if (generosityCreditId) {
+          // Generosity lanes aren't jobs — the giver builds their Giving
+          // back record, and neither side's trade count moves. A giveaway
+          // credits the poster; a community ask credits the fulfiller.
           await tx.profile.update({
-            where: { id: giveawayPosterId },
+            where: { id: generosityCreditId },
             data: { giveawaysCompleted: { increment: 1 } },
           });
         } else {

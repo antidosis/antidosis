@@ -165,6 +165,45 @@ describe("marketplace handlers", () => {
       expect(ctx.addSys).toHaveBeenCalledWith(expect.stringContaining("Goods ↔ Goods"), "info");
     });
 
+    it("labels gift-request needs as Community Ask in the type column", async () => {
+      mockRoutes({
+        "/api/v1/needs": {
+          needs: [
+            {
+              id: NEED_ID,
+              title: "Can't afford a plumber",
+              needCategory: "gift-request",
+              offerType: "nothing",
+              status: "open",
+            },
+          ],
+        },
+      });
+      const ctx = makeCtx();
+      await handleNeeds(ctx);
+      expect(ctx.addSys).toHaveBeenCalledWith(expect.stringContaining("Community Ask"), "info");
+    });
+
+    it("labels an offerType-nothing need with no category as a community ask", async () => {
+      mockRoutes({
+        "/api/v1/needs": {
+          needs: [
+            {
+              id: NEED_ID,
+              title: "Free help moving",
+              needCategory: null,
+              offerType: "nothing",
+              status: "open",
+            },
+          ],
+        },
+      });
+      const ctx = makeCtx();
+      await handleNeeds(ctx);
+      expect(ctx.addSys).toHaveBeenCalledWith(expect.stringContaining("Community ask"), "info");
+      expect(ctx.addSys).not.toHaveBeenCalledWith(expect.stringContaining("nothing"), "info");
+    });
+
     it("lists my needs from the bare array returned by /needs/mine", async () => {
       mockRoutes({
         "/api/v1/needs/mine": [

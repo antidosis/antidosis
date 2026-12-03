@@ -4,6 +4,7 @@ import { type Prisma } from "@prisma/client";
 
 import { withApiHandler } from "@/lib/api-handler";
 import { getBusinessPostingEligibility } from "@/lib/business-posting";
+import { GIFT_REQUEST_OPEN_LIMIT } from "@/lib/categories";
 import { isValidCentralCoastSuburb } from "@/lib/data/central-coast-suburbs";
 import { requireVerifiedParticipation } from "@/lib/participation";
 import { prisma } from "@/lib/prisma";
@@ -303,14 +304,53 @@ export const PATCH = withApiHandler(
     // exchange to formalise.
     const effectiveCategory =
       data.needCategory !== undefined ? data.needCategory : existingNeed.needCategory;
+    const effectiveOfferType =
+      data.offerType !== undefined ? data.offerType : existingNeed.offerType;
     if (effectiveCategory === "free-giveaway") {
-      const effectiveOfferType =
-        data.offerType !== undefined ? data.offerType : existingNeed.offerType;
       if (effectiveOfferType === "money") {
         return NextResponse.json(
           { error: "A giveaway can't offer money — choose goods or a service you're giving away." },
           { status: 400 }
         );
+      }
+      if (effectiveOfferType === "nothing") {
+        return NextResponse.json(
+          { error: "A giveaway needs something to give — choose a service or an item." },
+          { status: 400 }
+        );
+      }
+      updateData.offerValue = null;
+      updateData.needValue = null;
+      updateData.requiresContract = false;
+    }
+    // Community asks mirror giveaways (nothing offered in return, no contracts,
+    // no dollar values), and asking is rationed — the open-ask limit is only
+    // checked when a need is being turned into an ask, and the need being
+    // edited never counts against its own quota.
+    if (effectiveCategory === "gift-request") {
+      if (effectiveOfferType !== "nothing") {
+        return NextResponse.json(
+          { error: "A community ask offers nothing in return — set the offer side to nothing." },
+          { status: 400 }
+        );
+      }
+      if (existingNeed.needCategory !== "gift-request") {
+        const openAsks = await prisma.need.count({
+          where: {
+            posterId: participation.profileId,
+            status: "open",
+            needCategory: "gift-request",
+            id: { not: needId },
+          },
+        });
+        if (openAsks >= GIFT_REQUEST_OPEN_LIMIT) {
+          return NextResponse.json(
+            {
+              error: `You already have ${GIFT_REQUEST_OPEN_LIMIT} open community asks. Once one is resolved or expires, you can post another — giving is unlimited, asking is rationed.`,
+            },
+            { status: 400 }
+          );
+        }
       }
       updateData.offerValue = null;
       updateData.needValue = null;
@@ -329,7 +369,11 @@ export const PATCH = withApiHandler(
     if (data.availableDays !== undefined) updateData.availableDays = data.availableDays;
     if (data.images !== undefined) updateData.images = sanitizeUrlArray(data.images);
     if (data.offerImages !== undefined) updateData.offerImages = sanitizeUrlArray(data.offerImages);
-    if (data.requiresContract !== undefined && effectiveCategory !== "free-giveaway")
+    if (
+      data.requiresContract !== undefined &&
+      effectiveCategory !== "free-giveaway" &&
+      effectiveCategory !== "gift-request"
+    )
       updateData.requiresContract = data.requiresContract;
     if (data.status !== undefined) updateData.status = data.status;
     if (postedAsUpdate) {

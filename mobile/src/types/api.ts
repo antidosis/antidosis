@@ -85,7 +85,7 @@ export interface Need {
   description: string;
   needCategory: string | null;
   category?: { name: string; slug: string } | null;
-  offerType: "service" | "item" | "money";
+  offerType: "service" | "item" | "money" | "nothing";
   offerDescription: string;
   offerValue: number | null;
   /** Assumed dollar value of the ask (optional fairness signal). */

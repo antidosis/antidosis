@@ -374,7 +374,9 @@ export function ProfileDetailScreen() {
                       </Badge>
                     </div>
                     <div className="flex items-center gap-3 mt-2 text-[10px] text-[var(--leather)]">
-                      <span className="capitalize">{need.offerType}</span>
+                      <span className="first-letter:uppercase">
+                        {need.offerType === "nothing" ? "Nothing in return" : need.offerType}
+                      </span>
                       <span>·</span>
                       <span>{new Date(need.createdAt).toLocaleDateString()}</span>
                     </div>

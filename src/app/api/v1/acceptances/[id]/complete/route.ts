@@ -108,11 +108,15 @@ export const POST = withApiHandler(
           where: { id: fresh.needId },
           data: { status: "completed" },
         });
-        if (acceptance.need.needCategory === "free-giveaway") {
-          // A giveaway isn't a job — the giver builds their Giving back
-          // record, and neither side's trade count moves.
+        const needCategory = acceptance.need.needCategory;
+        if (needCategory === "free-giveaway" || needCategory === "gift-request") {
+          // Generosity lanes aren't jobs — the giver builds their Giving
+          // back record, and neither side's trade count moves. A giveaway
+          // credits the poster; a community ask credits the fulfiller.
           await tx.profile.update({
-            where: { id: acceptance.need.posterId },
+            where: {
+              id: needCategory === "free-giveaway" ? acceptance.need.posterId : fresh.userId,
+            },
             data: { giveawaysCompleted: { increment: 1 } },
           });
         } else {

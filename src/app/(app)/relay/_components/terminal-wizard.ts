@@ -118,16 +118,22 @@ const OFFER_TYPE_CHOICES = [
   { value: "service", label: "A service (I'll do something for you)" },
   { value: "item", label: "An item (I'll give you something)" },
   { value: "money", label: "Money (I'll pay cash)" },
+  { value: "nothing", label: "Nothing — I'm asking for a hand (community ask)" },
 ];
 
 /**
  * Offer-type choices for the current draft. A giveaway gives something away
- * free — money is never an offer there, so the choice drops out (mirrors the
- * web form snapping a giveaway's offer side off "money").
+ * free — money (and offering nothing) drop out, mirroring the web form
+ * snapping a giveaway's offer side off "money". A community ask is pinned to
+ * "nothing" — helpers earn Giving back credit, not stars.
  */
 function getOfferTypeChoices(data: WizardData) {
-  if (str(data.needCategory) === "free-giveaway") {
-    return OFFER_TYPE_CHOICES.filter((c) => c.value !== "money");
+  const category = str(data.needCategory);
+  if (category === "gift-request") {
+    return OFFER_TYPE_CHOICES.filter((c) => c.value === "nothing");
+  }
+  if (category === "free-giveaway") {
+    return OFFER_TYPE_CHOICES.filter((c) => c.value === "service" || c.value === "item");
   }
   return OFFER_TYPE_CHOICES;
 }
@@ -588,6 +594,14 @@ export function createCallOutWizard(draft: CallOutDraft): {
     data.needValue = undefined;
     if (str(data.offerType) === "money") data.offerType = "item";
   }
+  // A community ask is the mirror: the offer side is pinned to "nothing" and
+  // the draft is free-form — no contract, no dollar values.
+  if (str(data.needCategory) === "gift-request") {
+    data.requiresContract = false;
+    data.offerValue = undefined;
+    data.needValue = undefined;
+    data.offerType = "nothing";
+  }
   for (const step of POST_WIZARD_STEPS) {
     const value = data[step.field];
     if (typeof value !== "string" || !value) continue;
@@ -659,7 +673,9 @@ export function getPrompt(type: WizardState["type"], step: number, data: WizardD
   const stepPrompt =
     s.field === "offerType" && str(data.needCategory) === "free-giveaway"
       ? "What are you giving away? A giveaway is free — nothing in return, so money isn't an option."
-      : s.prompt;
+      : s.field === "offerType" && str(data.needCategory) === "gift-request"
+        ? "A community ask offers nothing in return — helpers earn Giving back credit, not stars."
+        : s.prompt;
   let prompt = `🧙 ${getWizardTitle(type)} (Step ${step + 1}/${getTotalSteps(type, data)})\n\n${stepPrompt}`;
   if (s.optional) prompt += " (optional, press Enter to skip)";
   if (s.placeholder) prompt += `\n[${s.placeholder}]`;
@@ -722,6 +738,16 @@ function withoutGiveawaySteps(steps: WizardStep[], data: WizardData): WizardStep
   return steps.filter((s) => !["requiresContract", "offerValue", "needValue"].includes(s.field));
 }
 
+/**
+ * Community asks are always free-form too: the offer side is pinned to
+ * "nothing", so the contract question and the dollar-value prompts never
+ * apply (no contracts, no dollar values on asks).
+ */
+function withoutAskSteps(steps: WizardStep[], data: WizardData): WizardStep[] {
+  if (str(data.needCategory) !== "gift-request") return steps;
+  return steps.filter((s) => !["requiresContract", "offerValue", "needValue"].includes(s.field));
+}
+
 export function getSteps(type: WizardState["type"], data: WizardData): WizardStep[] {
   switch (type) {
     case "post": {
@@ -737,7 +763,7 @@ export function getSteps(type: WizardState["type"], data: WizardData): WizardSte
         const hidden = POST_WIZARD_STEPS.find((s) => s.field === editField && s.type !== "review");
         if (hidden) steps = insertBeforeReview(steps, hidden);
       }
-      return withDestinationStep(withoutGiveawaySteps(steps, data), data);
+      return withDestinationStep(withoutAskSteps(withoutGiveawaySteps(steps, data), data), data);
     }
     case "review":
       return REVIEW_WIZARD_STEPS;
@@ -749,9 +775,13 @@ export function getSteps(type: WizardState["type"], data: WizardData): WizardSte
       // posted-as identity) — those never ship in a PATCH (see
       // buildNeedSubmitBody), same rule as images.
       return withDestinationStep(
-        withoutGiveawaySteps(
-          POST_WIZARD_STEPS.filter(
-            (s) => !["postMode", "postedAs", "images", "offerImages", "needValue"].includes(s.field)
+        withoutAskSteps(
+          withoutGiveawaySteps(
+            POST_WIZARD_STEPS.filter(
+              (s) =>
+                !["postMode", "postedAs", "images", "offerImages", "needValue"].includes(s.field)
+            ),
+            data
           ),
           data
         ),
@@ -975,6 +1005,22 @@ export function advanceWizard(
     delete newData.needValue;
     if (newData.offerType === "money") newData.offerType = "item";
   }
+  // Picking the community-ask category pins the offer side to "nothing" —
+  // asks are free-form: no contract, no dollar values.
+  if (effectiveStep.field === "needCategory" && value === "gift-request") {
+    newData.requiresContract = false;
+    delete newData.offerValue;
+    delete newData.needValue;
+    newData.offerType = "nothing";
+  }
+  // Offering nothing in return IS the community-ask flow — snap the category
+  // and drop the contract/value questions with it.
+  if (effectiveStep.field === "offerType" && value === "nothing") {
+    newData.needCategory = "gift-request";
+    newData.requiresContract = false;
+    delete newData.offerValue;
+    delete newData.needValue;
+  }
 
   // The step list can reshape with the answer just stored (a giveaway pick
   // drops the contract/value steps, a rideshare pick splices the destination
@@ -1049,6 +1095,11 @@ function formatPostField(field: string, data: WizardData): string {
       return str(data.offerValue) ? `$${str(data.offerValue)}` : "—";
     case "needValue":
       return str(data.needValue) ? `$${str(data.needValue)}` : "—";
+    case "offerType":
+      // "nothing" reads as a raw value — name the ask instead.
+      return str(data.offerType) === "nothing"
+        ? "Nothing — community ask"
+        : truncate(str(data.offerType) || "—", 40);
     case "requiredSkills": {
       const skills = Array.isArray(data.requiredSkills) ? (data.requiredSkills as string[]) : [];
       return skills.length > 0 ? truncate(skills.join(", "), 40) : "—";
@@ -1084,6 +1135,12 @@ function buildPostReview(data: WizardData): string {
   // review should say why rather than read like something's missing.
   if (str(data.needCategory) === "free-giveaway") {
     lines.push(`  │  ·  ${"Giveaway".padEnd(12)} Free — nothing in return, no contract`);
+  }
+  // Same for a community ask — the badge is the honesty: nothing offered.
+  if (str(data.needCategory) === "gift-request") {
+    lines.push(
+      `  │  ·  ${"Ask".padEnd(12)} Community ask — nothing offered in return, no contract`
+    );
   }
   return (
     `🧙 Review — Ready to Post?\n\n` +
@@ -1140,11 +1197,17 @@ function buildCredentialReview(data: WizardData): string {
 
 function buildEditNeedReview(data: WizardData): string {
   const giveaway = str(data.needCategory) === "free-giveaway";
+  const ask = str(data.needCategory) === "gift-request";
+  const offerLabel = giveaway
+    ? "giveaway — free, nothing in return"
+    : ask
+      ? "community ask — nothing offered in return, no contract"
+      : str(data.offerType);
   return (
     `🧙 Review — Save Changes?\n\n` +
     `  Title: ${str(data.title)}\n` +
     `  Description: ${truncate(str(data.description), 60)}\n` +
-    `  Offer: ${truncate(str(data.offerDescription), 60)} (${giveaway ? "giveaway — free, nothing in return" : str(data.offerType)})\n` +
+    `  Offer: ${truncate(str(data.offerDescription), 60)} (${offerLabel})\n` +
     `  ${str(data.offerValue) ? `Value: $${str(data.offerValue)}\n` : ""}` +
     `  Location: ${str(data.locationName)}\n\n` +
     `  Save changes? /yes to confirm, /back to edit, /cancel to abort.`

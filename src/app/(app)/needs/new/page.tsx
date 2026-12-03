@@ -12,6 +12,7 @@ import {
   Calendar,
   CircleDollarSign,
   Gift,
+  HandHeart,
   Handshake,
   Info,
   Package,
@@ -36,6 +37,7 @@ import { SkillAutocomplete } from "@/components/ui/skill-autocomplete";
 import { Textarea } from "@/components/ui/textarea";
 import {
   AUTO_EXCHANGE_MODE,
+  GIFT_REQUEST_OPEN_LIMIT,
   compatibleExchangeModes,
   getExchangeMode,
   type NeedTypeChoice,
@@ -114,6 +116,7 @@ export default function CreateNeedPage() {
   // exchange-type list. UI-level only; the chosen exchange mode is what saves.
   const [needType, setNeedType] = useState<NeedTypeChoice | null>(null);
   const isGiveaway = needType === "nothing";
+  const isCommunityAsk = offerType === "nothing";
   const hints = needFormHints(needType, offerType);
   const lastAutoModeRef = useRef<string | null>(null);
 
@@ -202,8 +205,15 @@ export default function CreateNeedPage() {
       });
       return;
     }
-    // Belt-and-braces: a giveaway never goes out with the written-contract flow.
-    if (isGiveaway || data.needCategory === "free-giveaway") {
+    // Belt-and-braces: neither lane of generosity goes out with the
+    // written-contract flow.
+    if (
+      isGiveaway ||
+      isCommunityAsk ||
+      data.offerType === "nothing" ||
+      data.needCategory === "free-giveaway" ||
+      data.needCategory === "gift-request"
+    ) {
       data.requiresContract = false;
     }
     const {
@@ -387,7 +397,20 @@ export default function CreateNeedPage() {
         </div>
       )}
 
-      <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
+      <form
+        onSubmit={(e) => {
+          // Asks may leave the offer blank — fill the honest default before
+          // the schema (min 3 chars) validates.
+          if (isCommunityAsk && !getValues("offerDescription")?.trim()) {
+            setValue(
+              "offerDescription",
+              "Nothing in return — asking for a hand from the community"
+            );
+          }
+          handleSubmit(onSubmit)(e);
+        }}
+        className="space-y-5"
+      >
         <input type="hidden" {...register("postedAs")} />
         <section className="vessel-need rounded-lg p-5 sm:p-6">
           <div className="mb-5">
@@ -422,6 +445,16 @@ export default function CreateNeedPage() {
                         if (getValues("offerType") === "money") {
                           setValue("offerType", "item", { shouldDirty: true });
                         }
+                      }
+                      if (
+                        next !== "service" &&
+                        next !== "item" &&
+                        getValues("offerType") === "nothing"
+                      ) {
+                        // The nothing-offer chip only exists for service/goods
+                        // needs — a money need can't beg for free help, and
+                        // "nothing" is the giveaway flow. Snap back to goods.
+                        setValue("offerType", "item", { shouldDirty: true });
                       }
                     }}
                     aria-pressed={needType === value}
@@ -464,7 +497,7 @@ export default function CreateNeedPage() {
                 <p className="text-sm text-bad">{errors.description.message}</p>
               )}
             </div>
-            {mode === "detailed" && !isGiveaway && (
+            {mode === "detailed" && !isGiveaway && !isCommunityAsk && (
               <div className="space-y-2 sm:max-w-xs">
                 <Label htmlFor="need-value">What&apos;s your ask worth? ($) — optional</Label>
                 <Input
@@ -543,16 +576,33 @@ export default function CreateNeedPage() {
                 : "A service, goods, cash, or a simple thank-you."}
             </p>
           </div>
-          <div className={cn("grid gap-2", isGiveaway ? "grid-cols-2" : "grid-cols-3")}>
+          <div
+            className={cn(
+              "grid gap-2",
+              isGiveaway
+                ? "grid-cols-2"
+                : needType === "service" || needType === "item"
+                  ? "grid-cols-2 sm:grid-cols-4"
+                  : "grid-cols-3"
+            )}
+          >
             {(isGiveaway
               ? (["service", "item"] as const)
-              : (["service", "item", "money"] as const)
+              : needType === "service" || needType === "item"
+                ? (["service", "item", "money", "nothing"] as const)
+                : (["service", "item", "money"] as const)
             ).map((type) => (
               <Button
                 key={type}
                 type="button"
                 variant="outline"
-                onClick={() => setValue("offerType", type, { shouldDirty: true })}
+                onClick={() => {
+                  setValue("offerType", type, { shouldDirty: true });
+                  if (type === "nothing") {
+                    // Community asks never use the written-contract flow.
+                    setValue("requiresContract", false);
+                  }
+                }}
                 aria-pressed={offerType === type}
                 className={cn(
                   "h-auto flex-col gap-2 px-2 py-3",
@@ -562,8 +612,13 @@ export default function CreateNeedPage() {
                 {type === "service" && <Wrench className="h-5 w-5" />}
                 {type === "item" && <Package className="h-5 w-5" />}
                 {type === "money" && <CircleDollarSign className="h-5 w-5" />}
+                {type === "nothing" && <HandHeart className="h-5 w-5" />}
                 <span className="text-sm font-medium capitalize">
-                  {type === "item" ? "Goods" : type}
+                  {type === "item"
+                    ? "Goods"
+                    : type === "nothing"
+                      ? "Nothing — asking for a hand"
+                      : type}
                 </span>
               </Button>
             ))}
@@ -578,12 +633,26 @@ export default function CreateNeedPage() {
               </p>
             </div>
           )}
+          {isCommunityAsk && (
+            <div className="mt-4 rounded border border-ember/30 bg-ember/[0.06] p-3.5 text-xs leading-relaxed text-ash">
+              <p className="font-medium text-parchment">Community asks are for genuine need.</p>
+              <p className="mt-1">
+                You can have up to {GIFT_REQUEST_OPEN_LIMIT} open at a time. Helping with an ask
+                builds the helper&apos;s Giving back record, never star ratings. Never send money to
+                someone offering to &ldquo;help&rdquo;.
+              </p>
+            </div>
+          )}
           <div className="mt-5 grid gap-5 sm:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
             <div className="space-y-2">
               <Label htmlFor="need-category">Exchange type (optional)</Label>
               {isGiveaway ? (
                 <div className="flex h-10 items-center rounded border border-ember/40 bg-ember/[0.06] px-3 text-base text-ember">
                   Free / Giveaway
+                </div>
+              ) : isCommunityAsk ? (
+                <div className="flex h-10 items-center rounded border border-ember/40 bg-ember/[0.06] px-3 text-base text-ember">
+                  Community Ask
                 </div>
               ) : (
                 <select
@@ -602,14 +671,16 @@ export default function CreateNeedPage() {
               {exchangeMode && getExchangeMode(exchangeMode)?.example && (
                 <p className="text-xs text-ash">{getExchangeMode(exchangeMode)?.example}</p>
               )}
-              {!exchangeMode && needType && !isGiveaway && (
+              {!exchangeMode && needType && !isGiveaway && !isCommunityAsk && (
                 <p className="text-xs text-ash">
                   Narrowed to match what you need and what you offer.
                 </p>
               )}
             </div>
             <div className="space-y-2">
-              <Label htmlFor="offer-description">Offer</Label>
+              <Label htmlFor="offer-description">
+                {isCommunityAsk ? "Anything you'd like to add (optional)" : "Offer"}
+              </Label>
               <Input
                 id="offer-description"
                 className="text-base"
@@ -620,7 +691,7 @@ export default function CreateNeedPage() {
                 <p className="text-sm text-bad">{errors.offerDescription.message}</p>
               )}
             </div>
-            {mode === "detailed" && !isGiveaway && (
+            {mode === "detailed" && !isGiveaway && !isCommunityAsk && (
               <div className="space-y-2 sm:col-span-2 sm:max-w-xs">
                 <Label htmlFor="offer-value">Value of your offer ($) — optional</Label>
                 <Input
@@ -711,12 +782,21 @@ export default function CreateNeedPage() {
                 </div>
               ) : (
                 <div className="vessel rounded-lg p-5 sm:p-6">
-                  <h2 className="mb-5 text-base font-medium text-gold">Deadline and skills</h2>
+                  <h2 className="mb-5 text-base font-medium text-gold">
+                    {isCommunityAsk ? "Valid until and skills" : "Deadline and skills"}
+                  </h2>
                   <div className="space-y-2">
                     <Label htmlFor="need-deadline" className="inline-flex items-center gap-2">
-                      <Calendar className="h-4 w-4 text-ash" /> Deadline
+                      <Calendar className="h-4 w-4 text-ash" />{" "}
+                      {isCommunityAsk ? "Valid until" : "Deadline"}
                     </Label>
                     <Input id="need-deadline" type="date" {...register("deadline")} />
+                    {isCommunityAsk && (
+                      <p className="text-xs text-ash">
+                        When should this ask expire? Leave blank and it stays up until someone
+                        helps.
+                      </p>
+                    )}
                   </div>
                   <div className="mt-5 space-y-2">
                     <Label>Required skills (optional)</Label>
@@ -776,7 +856,7 @@ export default function CreateNeedPage() {
               </div>
             </section>
 
-            {!isGiveaway && (
+            {!isGiveaway && !isCommunityAsk && (
               <section className="vessel rounded-lg p-5 sm:p-6">
                 <h2 className="text-base font-medium text-gold">How do you want to proceed?</h2>
                 <p className="mt-1 text-sm text-ash">
@@ -839,7 +919,9 @@ export default function CreateNeedPage() {
             <SlidersHorizontal className="h-4 w-4" />{" "}
             {isGiveaway
               ? "Add photos or a valid-until date"
-              : "Add days, timing, photos, skills or written terms"}
+              : isCommunityAsk
+                ? "Add photos, skills or a valid-until date"
+                : "Add days, timing, photos, skills or written terms"}
           </button>
         )}
 

@@ -90,10 +90,13 @@ describe("INCOMPATIBLE_EXCHANGE_MODES", () => {
     expect(INCOMPATIBLE_EXCHANGE_MODES.money).toContain("skill-swap");
   });
 
-  it("promotion mode is available for every offer type", () => {
-    for (const modes of Object.values(INCOMPATIBLE_EXCHANGE_MODES)) {
-      expect(modes).not.toContain("promotion");
+  it("promotion mode is available for every giving offer type", () => {
+    for (const offerType of ["service", "item", "money"]) {
+      expect(INCOMPATIBLE_EXCHANGE_MODES[offerType]).not.toContain("promotion");
     }
+    // Offering nothing in return is the community-ask flow — promo is itself
+    // an offer, so it can't be given for nothing.
+    expect(INCOMPATIBLE_EXCHANGE_MODES.nothing).toContain("promotion");
   });
 
   it("iou is a money-side mode: hidden for service/item offers, kept for money", () => {

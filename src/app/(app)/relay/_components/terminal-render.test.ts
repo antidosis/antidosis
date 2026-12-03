@@ -7,6 +7,7 @@ import {
   contractPipeline,
   getThemeColors,
   formatTime,
+  fmtNeedType,
   truncate,
   THEMES,
 } from "./terminal-render";
@@ -184,5 +185,29 @@ describe("getThemeColors", () => {
 
   it("returns matrix theme", () => {
     expect(getThemeColors("matrix").accent).toBe("#00ff41");
+  });
+});
+
+describe("fmtNeedType", () => {
+  it("labels a gift-request category as Community Ask", () => {
+    expect(fmtNeedType({ needCategory: "gift-request", offerType: "nothing" })).toContain(
+      "Community Ask"
+    );
+  });
+
+  it("labels an offerType-nothing need with no category as a community ask", () => {
+    const result = fmtNeedType({ needCategory: null, offerType: "nothing" });
+    expect(result).toContain("Community ask");
+    expect(result).not.toBe("nothing");
+  });
+
+  it("falls back to the exchange-mode label for categorised needs", () => {
+    expect(fmtNeedType({ needCategory: "goods-swap", offerType: "item" })).toContain(
+      "Goods ↔ Goods"
+    );
+  });
+
+  it("renders a dash when neither category nor ask is present", () => {
+    expect(fmtNeedType({ needCategory: null, offerType: "money" })).toBe("—");
   });
 });

@@ -670,6 +670,124 @@ describe("POST /api/v1/needs (business posting)", () => {
   });
 });
 
+describe("POST /api/v1/needs (community asks)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockCount.mockReset();
+    mockDetectRegulatedWork.mockReturnValue(null);
+    mockGetUser.mockResolvedValue({
+      data: {
+        user: { id: "user-1", email: "test@example.com", email_confirmed_at: "2024-01-01" },
+      },
+      error: null,
+    });
+    mockRateLimit.mockResolvedValue({ allowed: true });
+    mockProfileFindUnique.mockResolvedValue({
+      id: "profile-1",
+      mobileVerified: true,
+      bannedAt: null,
+      mobile: "+61400000000",
+    });
+    mockNeedCreate.mockImplementation(({ data }) => ({
+      id: "need-1",
+      ...data,
+      requiredSkills: [],
+    }));
+  });
+
+  function makePost(body: Record<string, unknown>): NextRequest {
+    return new Request("http://localhost/api/v1/needs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }) as NextRequest;
+  }
+
+  const askBody = {
+    title: "Can't afford a plumber — leaking tap",
+    description: "Single parent, the kitchen tap won't stop dripping and I can't pay a plumber.",
+    offerType: "nothing",
+    offerDescription: "Nothing offered in return — asking for a hand",
+    needCategory: "gift-request",
+    isLocal: true,
+    locationName: "terrigal_2260",
+    requiredSkills: [],
+    images: [],
+    offerImages: [],
+  };
+
+  it("creates an ask with contracts coerced off and dollar values stripped", async () => {
+    mockCount.mockResolvedValue(0);
+
+    const res = await POST(
+      makePost({ ...askBody, requiresContract: true, offerValue: 50, needValue: 80 })
+    );
+
+    expect(res.status).toBe(201);
+    const createData = mockNeedCreate.mock.calls[0][0].data;
+    expect(createData.needCategory).toBe("gift-request");
+    expect(createData.offerType).toBe("nothing");
+    expect(createData.requiresContract).toBe(false);
+    expect(createData.offerValue).toBeNull();
+    expect(createData.needValue).toBeNull();
+  });
+
+  it("rejects an ask that offers something in return", async () => {
+    const res = await POST(makePost({ ...askBody, offerType: "service" }));
+    const body = await res.json();
+
+    expect(res.status).toBe(400);
+    expect(body.error).toContain("offers nothing in return");
+    expect(mockNeedCreate).not.toHaveBeenCalled();
+    expect(mockCount).not.toHaveBeenCalled();
+  });
+
+  it("rejects an ask once the member has 3 open community asks", async () => {
+    mockCount.mockResolvedValue(3);
+
+    const res = await POST(makePost(askBody));
+    const body = await res.json();
+
+    expect(res.status).toBe(400);
+    expect(body.error).toContain("giving is unlimited, asking is rationed");
+    expect(mockCount).toHaveBeenCalledWith({
+      where: { posterId: "profile-1", status: "open", needCategory: "gift-request" },
+    });
+    expect(mockNeedCreate).not.toHaveBeenCalled();
+  });
+
+  it("creates an ask under the open-ask limit", async () => {
+    mockCount.mockResolvedValue(2);
+
+    const res = await POST(makePost(askBody));
+
+    expect(res.status).toBe(201);
+    expect(mockNeedCreate).toHaveBeenCalledOnce();
+  });
+
+  it("rejects a giveaway with offerType nothing — a giveaway needs something to give", async () => {
+    const res = await POST(
+      makePost({
+        title: "Free plants — just come grab them",
+        description: "Healthy potted plants, moving house and can't take them.",
+        offerType: "nothing",
+        offerDescription: "Free — pickup Terrigal",
+        needCategory: "free-giveaway",
+        isLocal: true,
+        locationName: "terrigal_2260",
+        requiredSkills: [],
+        images: [],
+        offerImages: [],
+      })
+    );
+    const body = await res.json();
+
+    expect(res.status).toBe(400);
+    expect(body.error).toContain("something to give");
+    expect(mockNeedCreate).not.toHaveBeenCalled();
+  });
+});
+
 describe("POST /api/v1/needs (regulated work gate)", () => {
   beforeEach(() => {
     vi.clearAllMocks();

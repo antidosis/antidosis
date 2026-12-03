@@ -187,7 +187,11 @@ export default function ProfilePage() {
             <ProfileStat value={String(profile.ratingCount)} label="reviews" />
             <ProfileStat value={String(profile.jobsCompleted)} label="completed" />
             {profile.giveawaysCompleted > 0 && (
-              <ProfileStat value={String(profile.giveawaysCompleted)} label="giving back" />
+              <ProfileStat
+                value={String(profile.giveawaysCompleted)}
+                label="giving back"
+                hint="giveaways & community help"
+              />
             )}
           </div>
         </div>
@@ -374,11 +378,12 @@ export default function ProfilePage() {
   );
 }
 
-function ProfileStat({ value, label }: { value: string; label: string }) {
+function ProfileStat({ value, label, hint }: { value: string; label: string; hint?: string }) {
   return (
     <div className="px-2">
       <p className="font-mono text-xl text-gold">{value}</p>
       <p className="mt-1 text-[11px] leading-tight text-ash sm:text-xs">{label}</p>
+      {hint && <p className="mt-0.5 text-[10px] leading-tight text-ash/70">{hint}</p>}
     </div>
   );
 }

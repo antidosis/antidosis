@@ -251,7 +251,7 @@ const INTENT_PATTERNS: { intent: Intent; patterns: RegExp[]; weight: number }[] 
 export interface CallOutDraft {
   title: string;
   description: string;
-  offerType: "service" | "item" | "money";
+  offerType: "service" | "item" | "money" | "nothing";
   offerDescription?: string;
   offerValue?: string;
   locationName?: string;
@@ -262,7 +262,7 @@ export interface CallOutDraft {
 }
 
 const CALL_OUT_TRIGGER =
-  /^(?:i need|i want|looking for|help me find|can someone|need|anyone have|does anyone|iso|after\s+(?:a|an|the|some)|who can|(?:i(?:'m| am)\s+)?giving\s+away|giveaway|free\s+to\s+a\s+good\s+home|free\s+(?:for\s+)?pick\s?-?up)\b/i;
+  /^(?:i need|i want|looking for|help me find|can someone|could someone|need|anyone have|anyone able|does anyone|iso|after\s+(?:a|an|the|some)|who can|(?:i(?:'m| am)\s+)?giving\s+away|giveaway|free\s+to\s+a\s+good\s+home|free\s+(?:for\s+)?pick\s?-?up)\b/i;
 
 /**
  * Giveaway phrasing — the poster is the GIVER ("giving away", "free to a good
@@ -271,6 +271,34 @@ const CALL_OUT_TRIGGER =
  */
 const GIVEAWAY_SIGNALS =
   /\b(giv(?:e|ing|es)\s+(?:it\s+|them\s+)?away|giveaway|free\s+to\s+a\s+good\s+home|free\s+(?:for\s+)?pick\s?-?up|for\s+free|freebies?|gratis)\b/i;
+
+/**
+ * Giver-side giveaway phrasing minus the ambiguous "for free" — these always
+ * mean the poster is giving, so they beat any ask reading of the same call.
+ */
+const STRONG_GIVEAWAY_SIGNALS =
+  /\b(giv(?:e|ing|es)\s+(?:it\s+|them\s+)?away|giveaway|free\s+to\s+a\s+good\s+home|free\s+(?:for\s+)?pick\s?-?up|freebies?|gratis)\b/i;
+
+/**
+ * Need-side free/help-seeking phrasing — the poster wants a hand and has
+ * nothing to offer back ("can't afford a plumber", "free help moving").
+ */
+const ASK_SIGNALS =
+  /\bcan(?:'t|\s+not|not)\s+(?:afford|pay)\b|\bno\s+money\s+for\b|\bfree\s+(?:help|hand|labou?r)\b|\bfor\s+free\b|\bfree\s+of\s+charge\b|\bneed\s+a\s+hand\b[^.!?]*\bfree\b/i;
+
+/** "can't afford a plumber" opens a call-out in its own right — no "I need". */
+const ASK_TRIGGER =
+  /^(?:i\s+)?can(?:'t|\s+not|not)\s+afford\s+(?:a|an|the|my)\b|^no\s+money\s+for\s+(?:a|an|the|my)\b/i;
+
+/**
+ * Giver phrasing that turns a bare "for free" back into a giveaway: the
+ * poster's own stuff is leaving ("take my old couch", "free pickup").
+ */
+const GIVER_PHRASING =
+  /\b(?:take\s+(?:my|the|this)|have\s+my|gone\b|come\s+(?:and\s+)?(?:grab|get|collect)|pick\s?-?up|good\s+home)\b/i;
+
+/** Default offer text for an ask whose broadcast has no offer half. */
+const ASK_DEFAULT_OFFER = "Nothing in return — asking for a hand from the community";
 
 // Chat that merely starts like a call-out ("I want to check my notifications")
 // is not a need. Checked against the opening words only, so a real broadcast
@@ -446,7 +474,7 @@ export function parseCallOut(
   suburbs: { name: string; formatted: string }[]
 ): CallOutDraft | null {
   const trimmed = text.trim();
-  if (!CALL_OUT_TRIGGER.test(trimmed)) return null;
+  if (!CALL_OUT_TRIGGER.test(trimmed) && !ASK_TRIGGER.test(trimmed)) return null;
   // Platform chat that merely opens like a call-out stays chat.
   if (CHAT_VERB_AFTER_TRIGGER.test(trimmed) || PLATFORM_CHAT.test(trimmed)) return null;
   // Selling or renting out your own stuff is a listing, not a need — drafting
@@ -466,11 +494,28 @@ export function parseCallOut(
     .trim();
   if (needCore.length < 4) return null;
 
-  const giveaway = GIVEAWAY_SIGNALS.test(trimmed);
+  // An offer of money means the poster is paying — never an ask.
+  const offerMoney = offerPart.length > 0 && MONEY_SIGNALS.test(offerPart);
+  // Ask classification fires only on need-side phrasing: strong giver signals
+  // ("giving away", "free to a good home") always win, giver phrasing around a
+  // bare "for free" ("take my old couch for free") stays a giveaway.
+  const ask =
+    !offerMoney &&
+    ASK_SIGNALS.test(trimmed) &&
+    !STRONG_GIVEAWAY_SIGNALS.test(trimmed) &&
+    !GIVER_PHRASING.test(needPart);
+  const giveaway = !ask && GIVEAWAY_SIGNALS.test(trimmed);
 
-  let offerType = offerPart ? inferOfferType(offerPart) : "money";
+  let offerType: "service" | "item" | "money" | "nothing" = offerPart
+    ? inferOfferType(offerPart)
+    : "money";
   let needCategory = inferNeedCategory(needCore);
-  if (giveaway) {
+  if (ask) {
+    // Community ask: the poster offers nothing in return — no money, no
+    // contract, and the Giving back record (not stars) rewards the helper.
+    needCategory = "gift-request";
+    offerType = "nothing";
+  } else if (giveaway) {
     needCategory = "free-giveaway";
     // A giveaway can't offer money in return — snap to goods, same as the
     // web form snapping a giveaway's offer side off "money".
@@ -498,9 +543,10 @@ export function parseCallOut(
     description: trimmed,
     offerType,
     // With no offer half, a giveaway's offer IS the thing being given away —
-    // the broadcast itself describes it.
-    offerDescription: offerPart || (giveaway ? title : undefined),
-    offerValue: !giveaway && offerPart ? valueMatch?.[1] : undefined,
+    // the broadcast itself describes it. An ask offers nothing, so it says so.
+    offerDescription:
+      offerPart || (giveaway ? title : undefined) || (ask ? ASK_DEFAULT_OFFER : undefined),
+    offerValue: !giveaway && !ask && offerPart ? valueMatch?.[1] : undefined,
     locationName: location?.formatted ?? location?.name,
     needCategory,
     destinationName: destination?.formatted ?? destination?.name,
