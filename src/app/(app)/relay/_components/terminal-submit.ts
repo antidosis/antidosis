@@ -4,6 +4,7 @@
  */
 
 import type { WizardData, WizardValue } from "./terminal-session";
+import { deriveGiveawayOfferDescription } from "./terminal-wizard";
 
 /** Coerce a wizard value to its string form. */
 export function str(value: WizardValue | undefined): string {
@@ -24,12 +25,18 @@ export function buildNeedSubmitBody(
   type: "post" | "edit_need",
   data: WizardData
 ): Record<string, unknown> {
+  // A giveaway never asks "what are you offering" — the offer line derives
+  // from the title so the body always satisfies the schema's minimum.
+  const offerDescription =
+    str(data.offerDescription).trim() || str(data.needCategory) !== "free-giveaway"
+      ? data.offerDescription
+      : deriveGiveawayOfferDescription(data);
   const body: Record<string, unknown> = {
     title: data.title,
     description: data.description,
     needCategory: data.needCategory || null,
     offerType: data.offerType,
-    offerDescription: data.offerDescription,
+    offerDescription,
     offerValue: data.offerValue ? Number(data.offerValue) : undefined,
     locationName: data.locationName,
     deadline: data.deadline || undefined,

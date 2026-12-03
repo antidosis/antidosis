@@ -420,6 +420,7 @@ describe("PATCH /api/v1/needs/[id]", () => {
           needCategory: "free-giveaway",
           offerType: "item",
           requiresContract: true,
+          urgency: 8,
         }),
       }),
       { params: { id: "b1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d" } }
@@ -431,6 +432,10 @@ describe("PATCH /api/v1/needs/[id]", () => {
     expect(updateData.requiresContract).toBe(false);
     expect(updateData.offerValue).toBeNull();
     expect(updateData.needValue).toBeNull();
+    // Giveaways run on a valid-until date, not the urgency meter — a
+    // client-sent urgency on a giveaway is coerced away.
+    expect(updateData.urgency).toBe(0);
+    expect(updateData.allowUrgentContact).toBe(false);
   });
 
   it("coerces requiresContract to false when the need is already a giveaway", async () => {

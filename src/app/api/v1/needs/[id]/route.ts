@@ -323,10 +323,13 @@ export const PATCH = withApiHandler(
       updateData.offerValue = null;
       updateData.needValue = null;
       updateData.requiresContract = false;
-      // Giveaways keep a member-picked valid-until (default 30 days, max 90).
+      // Giveaways keep a member-picked valid-until (default 30 days, max 90)
+      // instead of the urgency meter.
       updateData.deadline = giveawayExpiry(
         data.deadline !== undefined ? data.deadline : existingNeed.deadline?.toISOString()
       );
+      updateData.urgency = 0;
+      updateData.allowUrgentContact = false;
       // A giveaway's need side is "nothing" — need-photos never apply.
       if (data.images !== undefined) updateData.images = [];
     }
@@ -372,8 +375,9 @@ export const PATCH = withApiHandler(
     }
     if (data.latitude !== undefined) updateData.latitude = data.latitude;
     if (data.longitude !== undefined) updateData.longitude = data.longitude;
-    if (data.urgency !== undefined) updateData.urgency = data.urgency;
-    if (data.allowUrgentContact !== undefined)
+    if (data.urgency !== undefined && effectiveCategory !== "free-giveaway")
+      updateData.urgency = data.urgency;
+    if (data.allowUrgentContact !== undefined && effectiveCategory !== "free-giveaway")
       updateData.allowUrgentContact = data.allowUrgentContact;
     if (nextUrgency < 7) updateData.allowUrgentContact = false;
     if (

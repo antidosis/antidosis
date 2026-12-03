@@ -1131,7 +1131,6 @@ describe("giveaway drafts", () => {
       "", // timeRange
       "item", // offerType
       "", // needCategory — pre-answered, Enter keeps it
-      "A decent two-seater couch", // offerDescription
       "", // offerImages
       "", // requiredSkills
       "1", // postedAs -> personal
@@ -1145,6 +1144,57 @@ describe("giveaway drafts", () => {
     // The review row labels the date as the giveaway's valid-until.
     expect(wizard.prompt).toContain("Valid until");
     expect(wizard.prompt).toContain("2026-12-01");
+    // The Offer row shows the line derived from the title.
+    expect(wizard.prompt).toContain("Free couch");
+    expect(wizard.prompt).toContain("auto-filled from title");
+  });
+
+  it("never asks what you're offering — the offer line derives from the title", () => {
+    for (const postMode of ["quick", "detailed"]) {
+      const fields = getSteps("post", { postMode, needCategory: "free-giveaway" }).map(
+        (s) => s.field
+      );
+      expect(fields).not.toContain("offerDescription");
+      // Urgency contradicts the valid-until date — no such step for giveaways.
+      expect(fields).not.toContain("urgency");
+    }
+    const editFields = getSteps("edit_need", { needCategory: "free-giveaway" }).map((s) => s.field);
+    expect(editFields).not.toContain("offerDescription");
+    expect(editFields).not.toContain("urgency");
+  });
+
+  it("clears an urgency value carried into the giveaway category pick", () => {
+    let wizard = createWizard("post", { urgency: 5 });
+    const inputs = [
+      "detailed",
+      "Free couch",
+      "A decent couch, free to a good home",
+      "", // needValue
+      "", // deadline
+      "", // timeRange
+      "", // images
+      "item", // offerType
+      "free-giveaway", // needCategory
+    ];
+    for (const input of inputs) {
+      wizard = advanceWizard(wizard, input).state;
+    }
+    expect(wizard.data.needCategory).toBe("free-giveaway");
+    expect(wizard.data.urgency).toBeUndefined();
+  });
+
+  it("derives the offer line from the title when a giveaway draft has none", () => {
+    const { wizard, complete } = createCallOutWizard({
+      title: "Couch, free pickup",
+      description: "Giving away a couch, free pickup in Gosford",
+      offerType: "item" as const,
+      locationName: "gosford_2250",
+      needCategory: "free-giveaway",
+    });
+    // No offerDescription in the draft — the derived line completes it.
+    expect(complete).toBe(true);
+    expect(wizard.data.offerDescription).toBe("Couch, free pickup");
+    expect(wizard.prompt).toContain("Couch, free pickup");
   });
 
   it("never asks the contract question when editing a giveaway need", () => {
@@ -1197,14 +1247,17 @@ describe("giveaway drafts", () => {
     // The need side of a giveaway is "nothing" — need-photos answered before
     // the category pick are dropped from the draft.
     expect(wizard.data.images).toBeUndefined();
-    // The very next question is the offer description — the dollar-value and
-    // contract steps are gone from the flow.
-    expect(wizard.prompt).toContain("Describe what you're offering");
-    for (const input of ["A decent two-seater couch", "", "", "1", "Gosford"]) {
+    // The offer line derives from the title — the offer-description question
+    // is gone, along with the dollar-value and contract steps. The very next
+    // question is the offer photos.
+    expect(wizard.data.offerDescription).toBe("Free couch");
+    expect(wizard.prompt).toContain("Photos of what you're giving away");
+    for (const input of ["", "", "1", "Gosford"]) {
       wizard = advanceWizard(wizard, input).state;
     }
     expect(wizard.prompt).toContain("Ready to Post?");
     expect(wizard.prompt).toContain("Free — nothing in return, no contract");
+    expect(wizard.prompt).toContain("Free couch");
     expect(wizard.prompt).not.toContain("Contract");
   });
 

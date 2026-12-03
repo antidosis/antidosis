@@ -793,6 +793,8 @@ describe("POST /api/v1/needs (community asks)", () => {
       requiredSkills: [],
       images: ["https://cdn.example.com/need-photo.jpg"],
       offerImages: ["https://cdn.example.com/lemons.jpg"],
+      urgency: 9,
+      allowUrgentContact: true,
     };
 
     const res = await POST(makePost(giveawayBody));
@@ -806,6 +808,9 @@ describe("POST /api/v1/needs (community asks)", () => {
     expect(mockNeedCreate.mock.calls[0][0].data.offerImages).toEqual([
       "https://cdn.example.com/lemons.jpg",
     ]);
+    // Giveaways run on a valid-until date, not the urgency meter.
+    expect(mockNeedCreate.mock.calls[0][0].data.urgency).toBe(0);
+    expect(mockNeedCreate.mock.calls[0][0].data.allowUrgentContact).toBe(false);
 
     const picked = new Date(Date.now() + 10 * 24 * 60 * 60_000);
     const res2 = await POST(makePost({ ...giveawayBody, deadline: picked.toISOString() }));

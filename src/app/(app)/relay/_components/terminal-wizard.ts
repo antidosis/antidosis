@@ -586,8 +586,10 @@ export function createCallOutWizard(draft: CallOutDraft): {
   };
   // A giveaway draft is always free-form: no contract, no dollar values, and
   // a money offer snaps to goods — the wizard never asks about any of them
-  // (the API coerces the same server-side). Runs before the validation loop
-  // so the snapped values are what get validated.
+  // (the API coerces the same server-side). The offer description is derived
+  // from the title (the description already describes the thing given away)
+  // and urgency is dropped — it contradicts the valid-until date. Runs before
+  // the validation loop so the snapped values are what get validated.
   if (str(data.needCategory) === "free-giveaway") {
     data.requiresContract = false;
     data.offerValue = undefined;
@@ -595,6 +597,10 @@ export function createCallOutWizard(draft: CallOutDraft): {
     if (str(data.offerType) === "money") data.offerType = "item";
     // The need side of a giveaway is "nothing" — need-photos never apply.
     delete data.images;
+    if (!str(data.offerDescription).trim()) {
+      data.offerDescription = deriveGiveawayOfferDescription(data);
+    }
+    data.urgency = undefined;
   }
   // A community ask is the mirror: the offer side is pinned to "nothing" and
   // the draft is free-form — no contract, no dollar values. Asks run on a
@@ -736,17 +742,42 @@ function withDestinationStep(steps: WizardStep[], data: WizardData): WizardStep[
 }
 
 /**
+ * A giveaway's description already describes the thing being given away, so
+ * the wizard never asks "what are you offering" — the offer line is derived
+ * from the title (fallback: the description), which always satisfies the
+ * schema's 3-character minimum.
+ */
+export function deriveGiveawayOfferDescription(data: WizardData): string {
+  const title = str(data.title).trim();
+  if (title.length >= 3) return title;
+  return truncate(str(data.description).trim(), 60);
+}
+
+/**
  * Giveaways are always free-form: no contract question and no dollar-value
  * prompts (mirrors the web form hiding both once the giveaway chip is on).
  * The need side of a giveaway is "nothing", so the need-photos step drops
- * out; the deadline step stays as the member-picked "valid until" (blank =
+ * out, and the offer description is derived from the title rather than
+ * asked. The deadline step stays as the member-picked "valid until" (blank =
  * 30 days, server-assigned) and the offer-photos step becomes photos of the
- * thing given away — both reworded for the giveaway.
+ * thing given away — both reworded for the giveaway. Urgency contradicts the
+ * valid-until date, so it is filtered defensively (no urgency step exists
+ * today, and the server coerces urgency 0 for giveaways).
  */
 function withoutGiveawaySteps(steps: WizardStep[], data: WizardData): WizardStep[] {
   if (str(data.needCategory) !== "free-giveaway") return steps;
   return steps
-    .filter((s) => !["requiresContract", "offerValue", "needValue", "images"].includes(s.field))
+    .filter(
+      (s) =>
+        ![
+          "requiresContract",
+          "offerValue",
+          "needValue",
+          "images",
+          "offerDescription",
+          "urgency",
+        ].includes(s.field)
+    )
     .map((s) => {
       if (s.field === "deadline") {
         return {
@@ -1040,6 +1071,9 @@ export function advanceWizard(
   }
   // Picking the giveaway category snaps the draft to free-form: no contract,
   // no dollar values, and a money offer becomes goods (mirrors the web form).
+  // The offer description is derived from the title — the description already
+  // describes the thing given away — and urgency is dropped: it contradicts
+  // the valid-until date (the server coerces urgency 0 anyway).
   if (effectiveStep.field === "needCategory" && value === "free-giveaway") {
     newData.requiresContract = false;
     delete newData.offerValue;
@@ -1048,6 +1082,10 @@ export function advanceWizard(
     // The need side of a giveaway is "nothing" — need-photos answered before
     // the category pick must never reach the API.
     delete newData.images;
+    if (!str(newData.offerDescription).trim()) {
+      newData.offerDescription = deriveGiveawayOfferDescription(newData);
+    }
+    delete newData.urgency;
   }
   // Picking the community-ask category pins the offer side to "nothing" —
   // asks are free-form: no contract, no dollar values. Asks also expire on a
@@ -1192,6 +1230,13 @@ function buildPostReview(data: WizardData): string {
   // expiry note matches the valid-until question: member-picked, 30-day
   // server default when blank.
   if (str(data.needCategory) === "free-giveaway") {
+    // The offer question is never asked — the offer line is derived from the
+    // title — so show it here rather than reading like something's missing.
+    const filled = str(data.offerDescription).trim();
+    const offer = filled || deriveGiveawayOfferDescription(data);
+    lines.push(
+      `  │  ·  ${"Offer".padEnd(12)} ${truncate(offer, 40)}${filled ? "" : " (auto-filled from title)"}`
+    );
     lines.push(
       `  │  ·  ${"Giveaway".padEnd(12)} Free — nothing in return, no contract · runs until the valid-until date (default 30 days)`
     );
@@ -1264,11 +1309,15 @@ function buildEditNeedReview(data: WizardData): string {
     : ask
       ? "community ask — nothing offered in return, no contract · expires in 14 days"
       : str(data.offerType);
+  // A giveaway's offer question is never asked — fall back to the derived
+  // line so the review never shows an empty Offer.
+  const offerText =
+    str(data.offerDescription) || (giveaway ? deriveGiveawayOfferDescription(data) : "");
   return (
     `🧙 Review — Save Changes?\n\n` +
     `  Title: ${str(data.title)}\n` +
     `  Description: ${truncate(str(data.description), 60)}\n` +
-    `  Offer: ${truncate(str(data.offerDescription), 60)} (${offerLabel})\n` +
+    `  Offer: ${truncate(offerText, 60)} (${offerLabel})\n` +
     `  ${str(data.offerValue) ? `Value: $${str(data.offerValue)}\n` : ""}` +
     `  Location: ${str(data.locationName)}\n\n` +
     `  Save changes? /yes to confirm, /back to edit, /cancel to abort.`

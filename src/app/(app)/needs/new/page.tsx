@@ -271,49 +271,53 @@ export default function CreateNeedPage() {
         </p>
       </header>
 
-      <div className="mb-6 grid grid-cols-2 gap-2 rounded-lg border border-line bg-surface/40 p-2">
-        <button
-          type="button"
-          aria-pressed={mode === "quick"}
-          onClick={() => setMode("quick")}
-          className={cn(
-            "flex min-h-16 items-center justify-center gap-2 rounded-md border px-3 py-2 text-left sm:justify-start sm:px-4",
-            mode === "quick" ? "border-sun/40 bg-sun/[0.08]" : "border-transparent hover:bg-raise"
-          )}
-        >
-          <Zap className={cn("h-5 w-5 shrink-0", mode === "quick" ? "text-sun" : "text-ash")} />
-          <span>
-            <span className="block text-sm font-medium text-gold">Quick post</span>
-            <span className="hidden text-xs text-ash sm:block">Just the essentials</span>
-          </span>
-        </button>
-        <button
-          type="button"
-          aria-pressed={mode === "detailed"}
-          onClick={() => setMode("detailed")}
-          className={cn(
-            "flex min-h-16 items-center justify-center gap-2 rounded-md border px-3 py-2 text-left sm:justify-start sm:px-4",
-            mode === "detailed"
-              ? "border-mercury/40 bg-mercury/[0.08]"
-              : "border-transparent hover:bg-raise"
-          )}
-        >
-          <SlidersHorizontal
-            className={cn("h-5 w-5 shrink-0", mode === "detailed" ? "text-mercury" : "text-ash")}
-          />
-          <span className="min-w-0">
-            <span className="flex flex-wrap items-center gap-1.5 text-sm font-medium text-gold">
-              Detailed post
-              <span className="rounded-full border border-sun/40 bg-sun/10 px-2 py-0.5 text-[11px] font-semibold text-sun">
-                More responses
+      {/* Giveaways have no detailed mode — everything they need lives in the
+          giveaway section itself, so the toggle would be a dead switch. */}
+      {!isGiveaway && (
+        <div className="mb-6 grid grid-cols-2 gap-2 rounded-lg border border-line bg-surface/40 p-2">
+          <button
+            type="button"
+            aria-pressed={mode === "quick"}
+            onClick={() => setMode("quick")}
+            className={cn(
+              "flex min-h-16 items-center justify-center gap-2 rounded-md border px-3 py-2 text-left sm:justify-start sm:px-4",
+              mode === "quick" ? "border-sun/40 bg-sun/[0.08]" : "border-transparent hover:bg-raise"
+            )}
+          >
+            <Zap className={cn("h-5 w-5 shrink-0", mode === "quick" ? "text-sun" : "text-ash")} />
+            <span>
+              <span className="block text-sm font-medium text-gold">Quick post</span>
+              <span className="hidden text-xs text-ash sm:block">Just the essentials</span>
+            </span>
+          </button>
+          <button
+            type="button"
+            aria-pressed={mode === "detailed"}
+            onClick={() => setMode("detailed")}
+            className={cn(
+              "flex min-h-16 items-center justify-center gap-2 rounded-md border px-3 py-2 text-left sm:justify-start sm:px-4",
+              mode === "detailed"
+                ? "border-mercury/40 bg-mercury/[0.08]"
+                : "border-transparent hover:bg-raise"
+            )}
+          >
+            <SlidersHorizontal
+              className={cn("h-5 w-5 shrink-0", mode === "detailed" ? "text-mercury" : "text-ash")}
+            />
+            <span className="min-w-0">
+              <span className="flex flex-wrap items-center gap-1.5 text-sm font-medium text-gold">
+                Detailed post
+                <span className="rounded-full border border-sun/40 bg-sun/10 px-2 py-0.5 text-[11px] font-semibold text-sun">
+                  More responses
+                </span>
+              </span>
+              <span className="hidden text-xs text-ash sm:block">
+                Days, timing, photos, skills and terms
               </span>
             </span>
-            <span className="hidden text-xs text-ash sm:block">
-              Days, timing, photos, skills and terms
-            </span>
-          </span>
-        </button>
-      </div>
+          </button>
+        </div>
+      )}
 
       {profile?.businessPostingEligible && (
         <div className="mb-6 rounded-lg border border-line bg-surface/40 p-4">
@@ -407,6 +411,12 @@ export default function CreateNeedPage() {
               "Nothing in return — asking for a hand from the community"
             );
           }
+          // A giveaway has no separate offer box — its title already says
+          // what's being given away, so the offer derives from it.
+          if (isGiveaway && !getValues("offerDescription")?.trim()) {
+            const title = getValues("title")?.trim();
+            if (title) setValue("offerDescription", title);
+          }
           handleSubmit(onSubmit)(e);
         }}
         className="space-y-5"
@@ -439,9 +449,12 @@ export default function CreateNeedPage() {
                       const next = needType === value ? null : value;
                       setNeedType(next);
                       if (next === "nothing") {
-                        // Giveaways never use the written-contract flow, and
-                        // can't offer money in return — keep the pair coherent.
+                        // Giveaways never use the written-contract flow, can't
+                        // offer money in return, and run on a valid-until date
+                        // instead of the urgency meter — keep the pair coherent.
                         setValue("requiresContract", false);
+                        setValue("urgency", 0);
+                        setValue("allowUrgentContact", false);
                         if (getValues("offerType") === "money") {
                           setValue("offerType", "item", { shouldDirty: true });
                         }
@@ -515,14 +528,16 @@ export default function CreateNeedPage() {
                 </p>
               </div>
             )}
-            <Controller
-              name="urgency"
-              control={control}
-              render={({ field }) => (
-                <UrgencyField value={field.value ?? 0} onChange={field.onChange} />
-              )}
-            />
-            {urgency >= URGENT_CONTACT_MIN && (
+            {!isGiveaway && (
+              <Controller
+                name="urgency"
+                control={control}
+                render={({ field }) => (
+                  <UrgencyField value={field.value ?? 0} onChange={field.onChange} />
+                )}
+              />
+            )}
+            {!isGiveaway && urgency >= URGENT_CONTACT_MIN && (
               <div className="rounded-lg border border-alert/30 bg-alert/[0.04] p-4">
                 <div className="flex items-start gap-3">
                   <Phone className="mt-0.5 h-5 w-5 shrink-0 text-alert" />
@@ -572,7 +587,7 @@ export default function CreateNeedPage() {
             </h2>
             <p className="mt-1 text-sm text-ash">
               {isGiveaway
-                ? "Describe the free item or service — condition, size, pickup details."
+                ? "Goods or a service — the title and description above do the talking."
                 : "A service, goods, cash, or a simple thank-you."}
             </p>
           </div>
@@ -650,74 +665,108 @@ export default function CreateNeedPage() {
               </p>
             </div>
           )}
-          <div className="mt-5 grid gap-5 sm:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
-            <div className="space-y-2">
-              <Label htmlFor="need-category">Exchange type (optional)</Label>
-              {isGiveaway ? (
-                <div className="flex h-10 items-center rounded border border-ember/40 bg-ember/[0.06] px-3 text-base text-ember">
-                  Free / Giveaway
+          {isGiveaway ? (
+            <>
+              <div className="mt-5 grid gap-5 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="need-deadline" className="inline-flex items-center gap-2">
+                    <Calendar className="h-4 w-4 text-ash" /> Valid until
+                  </Label>
+                  <Input id="need-deadline" type="date" {...register("deadline")} />
+                  <p className="text-xs text-ash">
+                    When should this giveaway come down? Leave blank and it runs for 30 days.
+                  </p>
                 </div>
-              ) : isCommunityAsk ? (
-                <div className="flex h-10 items-center rounded border border-ember/40 bg-ember/[0.06] px-3 text-base text-ember">
-                  Community Ask
+                <div className="space-y-2">
+                  <Label htmlFor="need-category">Exchange type</Label>
+                  <div className="flex h-10 items-center rounded border border-ember/40 bg-ember/[0.06] px-3 text-base text-ember">
+                    Free / Giveaway
+                  </div>
                 </div>
-              ) : (
-                <select
-                  id="need-category"
-                  {...register("needCategory")}
-                  className="h-10 w-full rounded border border-line bg-inset px-3 text-base text-gold outline-none focus:border-sun"
-                >
-                  <option value="">Choose an exchange type</option>
-                  {compatibleExchangeModes(offerType, needType).map((modeItem) => (
-                    <option key={modeItem.value} value={modeItem.value}>
-                      {modeItem.label}
-                    </option>
-                  ))}
-                </select>
-              )}
-              {exchangeMode && getExchangeMode(exchangeMode)?.example && (
-                <p className="text-xs text-ash">{getExchangeMode(exchangeMode)?.example}</p>
-              )}
-              {!exchangeMode && needType && !isGiveaway && !isCommunityAsk && (
-                <p className="text-xs text-ash">
-                  Narrowed to match what you need and what you offer.
-                </p>
-              )}
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="offer-description">
-                {isCommunityAsk ? "Anything you'd like to add (optional)" : "Offer"}
-              </Label>
-              <Input
-                id="offer-description"
-                className="text-base"
-                placeholder={hints.offer}
-                {...register("offerDescription")}
-              />
-              {errors.offerDescription && (
-                <p className="text-sm text-bad">{errors.offerDescription.message}</p>
-              )}
-            </div>
-            {mode === "detailed" && !isGiveaway && !isCommunityAsk && (
-              <div className="space-y-2 sm:col-span-2 sm:max-w-xs">
-                <Label htmlFor="offer-value">Value of your offer ($) — optional</Label>
-                <Input
-                  id="offer-value"
-                  type="number"
-                  min="0"
-                  placeholder="0.00"
-                  className="text-base"
-                  {...register("offerValue", { valueAsNumber: true })}
-                />
-                {errors.offerValue && (
-                  <p className="text-sm text-bad">{errors.offerValue.message}</p>
-                )}
-                <p className="text-xs text-ash">
-                  A rough dollar figure for what you&apos;re offering — it keeps the exchange fair.
-                </p>
               </div>
-            )}
-          </div>
+              <div className="mt-5">
+                <Controller
+                  name="offerImages"
+                  control={control}
+                  render={({ field }) => (
+                    <ImageGallery
+                      images={field.value ?? []}
+                      onChange={field.onChange}
+                      folder="offers"
+                      maxImages={5}
+                      label="Photos of what you're giving away (optional)"
+                    />
+                  )}
+                />
+              </div>
+            </>
+          ) : (
+            <div className="mt-5 grid gap-5 sm:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
+              <div className="space-y-2">
+                <Label htmlFor="need-category">Exchange type (optional)</Label>
+                {isCommunityAsk ? (
+                  <div className="flex h-10 items-center rounded border border-ember/40 bg-ember/[0.06] px-3 text-base text-ember">
+                    Community Ask
+                  </div>
+                ) : (
+                  <select
+                    id="need-category"
+                    {...register("needCategory")}
+                    className="h-10 w-full rounded border border-line bg-inset px-3 text-base text-gold outline-none focus:border-sun"
+                  >
+                    <option value="">Choose an exchange type</option>
+                    {compatibleExchangeModes(offerType, needType).map((modeItem) => (
+                      <option key={modeItem.value} value={modeItem.value}>
+                        {modeItem.label}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                {exchangeMode && getExchangeMode(exchangeMode)?.example && (
+                  <p className="text-xs text-ash">{getExchangeMode(exchangeMode)?.example}</p>
+                )}
+                {!exchangeMode && needType && !isCommunityAsk && (
+                  <p className="text-xs text-ash">
+                    Narrowed to match what you need and what you offer.
+                  </p>
+                )}
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="offer-description">
+                  {isCommunityAsk ? "Anything you'd like to add (optional)" : "Offer"}
+                </Label>
+                <Input
+                  id="offer-description"
+                  className="text-base"
+                  placeholder={hints.offer}
+                  {...register("offerDescription")}
+                />
+                {errors.offerDescription && (
+                  <p className="text-sm text-bad">{errors.offerDescription.message}</p>
+                )}
+              </div>
+              {mode === "detailed" && !isCommunityAsk && (
+                <div className="space-y-2 sm:col-span-2 sm:max-w-xs">
+                  <Label htmlFor="offer-value">Value of your offer ($) — optional</Label>
+                  <Input
+                    id="offer-value"
+                    type="number"
+                    min="0"
+                    placeholder="0.00"
+                    className="text-base"
+                    {...register("offerValue", { valueAsNumber: true })}
+                  />
+                  {errors.offerValue && (
+                    <p className="text-sm text-bad">{errors.offerValue.message}</p>
+                  )}
+                  <p className="text-xs text-ash">
+                    A rough dollar figure for what you&apos;re offering — it keeps the exchange
+                    fair.
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
         </section>
 
         <section className="rounded-lg border border-mercury/25 bg-mercury/[0.035] p-5 sm:p-6">
@@ -771,84 +820,67 @@ export default function CreateNeedPage() {
           </div>
         </section>
 
-        {mode === "detailed" && (
+        {mode === "detailed" && !isGiveaway && (
           <div className="space-y-5">
             <section className="grid gap-5 lg:grid-cols-2">
-              {isGiveaway ? (
-                <div className="vessel rounded-lg p-5 sm:p-6">
-                  <h2 className="mb-5 text-base font-medium text-gold">Valid until</h2>
+              <div className="vessel rounded-lg p-5 sm:p-6">
+                <h2 className="mb-5 text-base font-medium text-gold">
+                  {isCommunityAsk ? "Skills" : "Deadline and skills"}
+                </h2>
+                {isCommunityAsk ? (
+                  <p className="text-xs text-ash">
+                    Asks run for 14 days, then expire on their own — once someone accepts, it stays
+                    up until you&apos;re done.
+                  </p>
+                ) : (
                   <div className="space-y-2">
                     <Label htmlFor="need-deadline" className="inline-flex items-center gap-2">
-                      <Calendar className="h-4 w-4 text-ash" /> Valid until
+                      <Calendar className="h-4 w-4 text-ash" /> Deadline
                     </Label>
                     <Input id="need-deadline" type="date" {...register("deadline")} />
-                    <p className="text-xs text-ash">
-                      When should this giveaway come down? Leave blank and it runs for 30 days.
-                    </p>
                   </div>
-                </div>
-              ) : (
-                <div className="vessel rounded-lg p-5 sm:p-6">
-                  <h2 className="mb-5 text-base font-medium text-gold">
-                    {isCommunityAsk ? "Skills" : "Deadline and skills"}
-                  </h2>
-                  {isCommunityAsk ? (
-                    <p className="text-xs text-ash">
-                      Asks run for 14 days, then expire on their own — once someone accepts, it
-                      stays up until you&apos;re done.
-                    </p>
-                  ) : (
-                    <div className="space-y-2">
-                      <Label htmlFor="need-deadline" className="inline-flex items-center gap-2">
-                        <Calendar className="h-4 w-4 text-ash" /> Deadline
-                      </Label>
-                      <Input id="need-deadline" type="date" {...register("deadline")} />
-                    </div>
-                  )}
-                  <div className="mt-5 space-y-2">
-                    <Label>Required skills (optional)</Label>
-                    <Controller
-                      name="requiredSkills"
-                      control={control}
-                      render={({ field }) => (
-                        <SkillAutocomplete
-                          value={field.value ?? []}
-                          onChange={field.onChange}
-                          placeholder="Search skills or add your own"
-                          maxSkills={8}
-                        />
-                      )}
-                    />
-                    {regulatedTrade && (
-                      <p className="flex items-start gap-1.5 text-xs text-alert">
-                        <Shield className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                        This looks like licensed {regulatedTrade.label} work. Only members with a
-                        verified {regulatedTrade.licenceLabel} can fulfil it in NSW.
-                      </p>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              <div className="vessel rounded-lg p-5 sm:p-6">
-                <h2 className="mb-5 text-base font-medium text-gold">Photos</h2>
-                {!isGiveaway && (
+                )}
+                <div className="mt-5 space-y-2">
+                  <Label>Required skills (optional)</Label>
                   <Controller
-                    name="images"
+                    name="requiredSkills"
                     control={control}
                     render={({ field }) => (
-                      <ImageGallery
-                        images={field.value ?? []}
+                      <SkillAutocomplete
+                        value={field.value ?? []}
                         onChange={field.onChange}
-                        folder="needs"
-                        maxImages={5}
-                        label="Photos of the need (optional)"
+                        placeholder="Search skills or add your own"
+                        maxSkills={8}
                       />
                     )}
                   />
-                )}
+                  {regulatedTrade && (
+                    <p className="flex items-start gap-1.5 text-xs text-alert">
+                      <Shield className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                      This looks like licensed {regulatedTrade.label} work. Only members with a
+                      verified {regulatedTrade.licenceLabel} can fulfil it in NSW.
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div className="vessel rounded-lg p-5 sm:p-6">
+                <h2 className="mb-5 text-base font-medium text-gold">Photos</h2>
+                <Controller
+                  name="images"
+                  control={control}
+                  render={({ field }) => (
+                    <ImageGallery
+                      images={field.value ?? []}
+                      onChange={field.onChange}
+                      folder="needs"
+                      maxImages={5}
+                      label="Photos of the need (optional)"
+                    />
+                  )}
+                />
                 {!isCommunityAsk && (
-                  <div className={isGiveaway ? "" : "mt-5"}>
+                  <div className="mt-5">
                     <Controller
                       name="offerImages"
                       control={control}
@@ -858,11 +890,7 @@ export default function CreateNeedPage() {
                           onChange={field.onChange}
                           folder="offers"
                           maxImages={5}
-                          label={
-                            isGiveaway
-                              ? "Photos of what you're giving away (optional)"
-                              : "Photos of your offer (optional)"
-                          }
+                          label="Photos of your offer (optional)"
                         />
                       )}
                     />
@@ -925,18 +953,16 @@ export default function CreateNeedPage() {
           </div>
         )}
 
-        {mode === "quick" && (
+        {mode === "quick" && !isGiveaway && (
           <button
             type="button"
             onClick={() => setMode("detailed")}
             className="flex w-full items-center justify-center gap-2 rounded-lg border border-dashed border-linehi px-4 py-3 text-sm text-ash hover:border-mercury/40 hover:text-gold"
           >
             <SlidersHorizontal className="h-4 w-4" />{" "}
-            {isGiveaway
-              ? "Add photos or a valid-until date"
-              : isCommunityAsk
-                ? "Add photos or skills"
-                : "Add days, timing, photos, skills or written terms"}
+            {isCommunityAsk
+              ? "Add photos or skills"
+              : "Add days, timing, photos, skills or written terms"}
           </button>
         )}
 

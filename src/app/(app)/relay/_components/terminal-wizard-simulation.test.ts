@@ -1020,9 +1020,11 @@ describe("giveaway round-trip", () => {
       w = advanceWizard(w, input).state;
     }
     expect(w.data.requiresContract).toBe(false);
-    // The very next question is the offer description — the dollar-value and
-    // contract steps are gone from the flow.
-    expect(w.prompt).toContain("Describe what you're offering");
+    // The offer line derives from the title — the offer-description question
+    // is gone, along with the dollar-value and contract steps. The very next
+    // question is the offer photos.
+    expect(w.data.offerDescription).toBe("Free couch");
+    expect(w.prompt).toContain("Photos of what you're giving away");
 
     const atReview = driveToReview(w);
     expect(getSteps("post", atReview.data)[atReview.step].type).toBe("review");
@@ -1033,7 +1035,32 @@ describe("giveaway round-trip", () => {
     expect(body.requiresContract).toBe(false);
     // Giveaways keep the member-picked valid-until date (server clamps/defaults).
     expect(body.deadline).toBe("2026-12-01");
+    // The derived offer line ships in the body.
+    expect(body.offerDescription).toBe("Free couch");
     expectSafeParse(createNeedSchema.safeParse(body), "mid-wizard giveaway body");
+    assertCompatiblePair(body);
+  });
+
+  it("a giveaway draft with no offer line submits one derived from the title", () => {
+    const { wizard, complete } = createCallOutWizard({
+      title: "Couch, free pickup",
+      description: "Giving away a couch, free pickup in Gosford",
+      offerType: "item",
+      locationName: "gosford_2250",
+      needCategory: "free-giveaway",
+    });
+    expect(complete).toBe(true);
+    // The offer-description step is never asked for a giveaway.
+    const fields = getSteps("post", { ...wizard.data, postMode: "detailed" }).map((s) => s.field);
+    expect(fields).not.toContain("offerDescription");
+    expect(fields).not.toContain("urgency");
+    // The review still shows the derived Offer row.
+    expect(wizard.prompt).toContain("Offer");
+    expect(wizard.prompt).toContain("Couch, free pickup");
+
+    const body = buildNeedSubmitBody("post", wizard.data);
+    expect(body.offerDescription).toBe("Couch, free pickup");
+    expectSafeParse(createNeedSchema.safeParse(body), "derived-offer giveaway body");
     assertCompatiblePair(body);
   });
 });

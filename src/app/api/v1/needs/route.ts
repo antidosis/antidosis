@@ -260,8 +260,8 @@ export const POST = withApiHandler(async (req: NextRequest) => {
       destinationName: data.destinationName ? sanitizePlainText(data.destinationName) : null,
       latitude: data.latitude,
       longitude: data.longitude,
-      urgency: data.urgency,
-      allowUrgentContact: data.allowUrgentContact,
+      urgency: isGiveaway ? 0 : data.urgency,
+      allowUrgentContact: isGiveaway ? false : data.allowUrgentContact,
       deadline: isGiftRequest
         ? giftRequestExpiry()
         : isGiveaway

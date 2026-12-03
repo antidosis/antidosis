@@ -271,6 +271,12 @@ export default function EditNeedPage() {
               "Nothing in return — asking for a hand from the community"
             );
           }
+          // Giveaways have no offer editor — the offer always mirrors the
+          // title (that's what says what's being given away).
+          if (needType === "nothing") {
+            const title = getValues("title")?.trim();
+            if (title) setValue("offerDescription", title);
+          }
           handleSubmit(onSubmit)(e);
         }}
         className="space-y-8"
@@ -345,18 +351,20 @@ export default function EditNeedPage() {
                   <p className="text-xs text-bad">{errors.description.message}</p>
                 )}
               </div>
-              <Controller
-                name="urgency"
-                control={control}
-                render={({ field }) => (
-                  <UrgencyField
-                    id="edit-need-urgency"
-                    value={field.value ?? 0}
-                    onChange={field.onChange}
-                  />
-                )}
-              />
-              {urgency >= URGENT_CONTACT_MIN && verifiedMobile && (
+              {needType !== "nothing" && (
+                <Controller
+                  name="urgency"
+                  control={control}
+                  render={({ field }) => (
+                    <UrgencyField
+                      id="edit-need-urgency"
+                      value={field.value ?? 0}
+                      onChange={field.onChange}
+                    />
+                  )}
+                />
+              )}
+              {needType !== "nothing" && urgency >= URGENT_CONTACT_MIN && verifiedMobile && (
                 <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded border border-alert/30 bg-alert/5 p-3">
                   <input
                     type="checkbox"
@@ -582,15 +590,17 @@ export default function EditNeedPage() {
                   })}
                 </div>
               </div>
-              <div className="space-y-2">
-                <Label>
-                  {isCommunityAsk ? "Anything you'd like to add (optional)" : "Offer Description"}
-                </Label>
-                <Textarea placeholder={hints.offer} rows={3} {...register("offerDescription")} />
-                {errors.offerDescription && (
-                  <p className="text-xs text-bad">{errors.offerDescription.message}</p>
-                )}
-              </div>
+              {needType !== "nothing" && (
+                <div className="space-y-2">
+                  <Label>
+                    {isCommunityAsk ? "Anything you'd like to add (optional)" : "Offer Description"}
+                  </Label>
+                  <Textarea placeholder={hints.offer} rows={3} {...register("offerDescription")} />
+                  {errors.offerDescription && (
+                    <p className="text-xs text-bad">{errors.offerDescription.message}</p>
+                  )}
+                </div>
+              )}
               {needType !== "nothing" && !isCommunityAsk && (
                 <div className="space-y-2">
                   <Label>Estimated Value (Optional)</Label>
