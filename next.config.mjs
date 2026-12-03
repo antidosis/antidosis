@@ -1,5 +1,10 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  env: {
+    // Baked into the client bundle at build time; /api/version reports the
+    // same value at runtime so long-lived sessions can detect a new deploy.
+    NEXT_PUBLIC_APP_VERSION: process.env.VERCEL_GIT_COMMIT_SHA || "dev",
+  },
   async redirects() {
     return [
       // The .com.au ccTLD consolidates onto the canonical .com — a permanent

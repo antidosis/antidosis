@@ -6,6 +6,7 @@ import "./globals.css";
 import { ErrorReporterInit } from "@/components/error-reporter-init";
 import { InstallPrompt } from "@/components/pwa/install-prompt";
 import { ServiceWorkerRegistrar } from "@/components/pwa/sw-registrar";
+import { UpdateNudge } from "@/components/pwa/update-nudge";
 import { ToastProvider } from "@/components/ui/toast";
 
 const inter = Inter({
@@ -204,6 +205,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className={`${inter.variable} ${jetbrainsMono.variable} antialiased bg-void text-gold`}>
         <ErrorReporterInit />
         <ServiceWorkerRegistrar />
+        <UpdateNudge />
         <ToastProvider>{children}</ToastProvider>
         <InstallPrompt />
       </body>
