@@ -61,6 +61,10 @@ model Profile {
   businessRatingAvg      Float     @default(0) @map("business_rating_avg")
   businessRatingCount    Int       @default(0) @map("business_rating_count")
   jobsCompleted          Int       @default(0) @map("jobs_completed")
+  // Completed giveaways (free-giveaway exchanges) where this member was the
+  // giver. Deliberately separate from jobsCompleted and the star rating so
+  // generosity can't farm trade reputation.
+  giveawaysCompleted     Int       @default(0) @map("giveaways_completed")
   abn                    String?
   accountType            String    @default("individual") @map("account_type")
   // How many directory specialty slots this account may use. 1 = free tier;

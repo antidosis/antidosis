@@ -104,20 +104,32 @@ export const POST = withApiHandler(
 
       if (fresh.aMarkedComplete && fresh.bMarkedComplete && fresh.status !== "completed") {
         if (!fresh.partyBId) throw new Error("Cannot complete an unclaimed direct agreement");
+        let giveawayPosterId: string | null = null;
         if (fresh.needId) {
-          await tx.need.update({
+          const need = await tx.need.update({
             where: { id: fresh.needId },
             data: { status: "completed" },
+            select: { posterId: true, needCategory: true },
+          });
+          if (need.needCategory === "free-giveaway") giveawayPosterId = need.posterId;
+        }
+        if (giveawayPosterId) {
+          // A giveaway isn't a job — the giver builds their Giving back
+          // record, and neither side's trade count moves.
+          await tx.profile.update({
+            where: { id: giveawayPosterId },
+            data: { giveawaysCompleted: { increment: 1 } },
+          });
+        } else {
+          await tx.profile.update({
+            where: { id: fresh.partyAId },
+            data: { jobsCompleted: { increment: 1 } },
+          });
+          await tx.profile.update({
+            where: { id: fresh.partyBId },
+            data: { jobsCompleted: { increment: 1 } },
           });
         }
-        await tx.profile.update({
-          where: { id: fresh.partyAId },
-          data: { jobsCompleted: { increment: 1 } },
-        });
-        await tx.profile.update({
-          where: { id: fresh.partyBId },
-          data: { jobsCompleted: { increment: 1 } },
-        });
         return await tx.contract.update({
           where: { id: params.id },
           data: { status: "completed", completedAt: new Date() },

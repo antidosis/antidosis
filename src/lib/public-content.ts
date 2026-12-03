@@ -175,6 +175,7 @@ export interface DirectoryProfile {
   ratingAvg: number;
   ratingCount: number;
   jobsCompleted: number;
+  giveawaysCompleted: number;
   isVerified: boolean;
   accountType: string;
   abn: string | null;
@@ -254,6 +255,7 @@ export async function getDirectoryProfiles(
       businessRatingAvg: true,
       businessRatingCount: true,
       jobsCompleted: true,
+      giveawaysCompleted: true,
       isVerified: true,
       accountType: true,
       listInPeople: true,
@@ -346,6 +348,7 @@ export async function getDirectoryProfile(id: string): Promise<DirectoryProfile 
       businessRatingAvg: true,
       businessRatingCount: true,
       jobsCompleted: true,
+      giveawaysCompleted: true,
       isVerified: true,
       accountType: true,
       abn: true,

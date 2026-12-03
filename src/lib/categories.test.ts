@@ -137,10 +137,13 @@ describe("INCOMPATIBLE_EXCHANGE_MODES", () => {
 describe("cascade helpers", () => {
   it("classifies every exchange mode's need side", () => {
     for (const mode of EXCHANGE_MODES) {
-      expect(["service", "goods", "money", "open"]).toContain(exchangeNeedSide(mode.value));
+      expect(["service", "goods", "money", "nothing", "open"]).toContain(
+        exchangeNeedSide(mode.value)
+      );
     }
     expect(exchangeNeedSide("goods-swap")).toBe("goods");
     expect(exchangeNeedSide("money-for-service")).toBe("service");
+    expect(exchangeNeedSide("free-giveaway")).toBe("nothing");
     expect(exchangeNeedSide("eccentric")).toBe("open");
     expect(exchangeNeedSide("nonexistent")).toBe("open");
     expect(exchangeNeedSide(null)).toBe("open");
@@ -150,6 +153,7 @@ describe("cascade helpers", () => {
     expect(deriveNeedType("goods-swap")).toBe("item");
     expect(deriveNeedType("skill-swap")).toBe("service");
     expect(deriveNeedType("goods-for-money")).toBe("money");
+    expect(deriveNeedType("free-giveaway")).toBe("nothing");
     expect(deriveNeedType("eccentric")).toBeNull();
     expect(deriveNeedType(undefined)).toBeNull();
   });
@@ -211,11 +215,32 @@ describe("cascade helpers", () => {
   it("every mode is reachable from at least one pair", () => {
     for (const mode of EXCHANGE_MODES) {
       const reachable = ["service", "item", "money"].some((offer) =>
-        (["service", "item", "money"] as NeedTypeChoice[]).some((need) =>
+        (["service", "item", "money", "nothing"] as NeedTypeChoice[]).some((need) =>
           compatibleExchangeModes(offer, need).some((m) => m.value === mode.value)
         )
       );
       expect(reachable, mode.value).toBe(true);
     }
+  });
+
+  it("the giveaway flow surfaces exactly one mode", () => {
+    for (const offer of ["service", "item"]) {
+      const values = compatibleExchangeModes(offer, "nothing").map((m) => m.value);
+      expect(values).toEqual(["free-giveaway"]);
+    }
+  });
+
+  it("free-giveaway never appears for a need side that wants something back", () => {
+    for (const offer of ["service", "item", "money"]) {
+      for (const need of ["service", "item", "money"] as NeedTypeChoice[]) {
+        const values = compatibleExchangeModes(offer, need).map((m) => m.value);
+        expect(values, `${offer}+${need}`).not.toContain("free-giveaway");
+      }
+    }
+  });
+
+  it("giveaway pairs auto-name themselves", () => {
+    expect(AUTO_EXCHANGE_MODE["service+nothing"]).toBe("free-giveaway");
+    expect(AUTO_EXCHANGE_MODE["item+nothing"]).toBe("free-giveaway");
   });
 });

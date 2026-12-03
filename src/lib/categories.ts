@@ -365,11 +365,13 @@ export const INCOMPATIBLE_EXCHANGE_MODES: Record<string, string[]> = {
   ],
 };
 
-/** What the poster is asking for in the need form's first section. */
-export type NeedTypeChoice = "service" | "item" | "money";
+/** What the poster is asking for in the need form's first section.
+ *  "nothing" is the giveaway flow — the poster wants nothing in return. */
+export type NeedTypeChoice = "service" | "item" | "money" | "nothing";
 
-/** Which side of the exchange a mode pins down — "open" pins neither. */
-export type ExchangeSide = "service" | "goods" | "money" | "open";
+/** Which side of the exchange a mode pins down — "open" pins neither.
+ *  "nothing" is the giveaway side: the poster asks for nothing back. */
+export type ExchangeSide = "service" | "goods" | "money" | "nothing" | "open";
 
 const NEED_SIDE: Record<string, ExchangeSide> = {
   "goods-swap": "goods",
@@ -388,7 +390,9 @@ const NEED_SIDE: Record<string, ExchangeSide> = {
   "money-for-hire": "goods",
   iou: "money",
   "community-help": "service",
-  "free-giveaway": "open",
+  // Giveaways pin the need side to "nothing" — they only surface when the
+  // poster says they want nothing back (or hasn't picked a need side yet).
+  "free-giveaway": "nothing",
   "borrow-lend": "goods",
   rideshare: "service",
   "errands-delivery": "service",
@@ -405,6 +409,7 @@ const NEED_TYPE_TO_SIDE: Record<NeedTypeChoice, ExchangeSide> = {
   service: "service",
   item: "goods",
   money: "money",
+  nothing: "nothing",
 };
 
 export function exchangeNeedSide(value: string | null | undefined): ExchangeSide {
@@ -417,6 +422,7 @@ export function deriveNeedType(modeValue: string | null | undefined): NeedTypeCh
   if (side === "service") return "service";
   if (side === "goods") return "item";
   if (side === "money") return "money";
+  if (side === "nothing") return "nothing";
   return null;
 }
 
@@ -429,6 +435,12 @@ export function compatibleExchangeModes(
   offerType: string,
   needType?: NeedTypeChoice | null
 ): typeof EXCHANGE_MODES {
+  // The giveaway flow has exactly one mode — no dropdown noise.
+  if (needType === "nothing") {
+    return EXCHANGE_MODES.filter(
+      (mode) => mode.value === "free-giveaway"
+    ) as unknown as typeof EXCHANGE_MODES;
+  }
   const incompatible = INCOMPATIBLE_EXCHANGE_MODES[offerType] || [];
   const needSide = needType ? NEED_TYPE_TO_SIDE[needType] : null;
   return EXCHANGE_MODES.filter(
@@ -452,4 +464,6 @@ export const AUTO_EXCHANGE_MODE: Record<string, ExchangeMode> = {
   "service+money": "service-for-money",
   "money+item": "money-for-goods",
   "money+money": "iou",
+  "service+nothing": "free-giveaway",
+  "item+nothing": "free-giveaway",
 };

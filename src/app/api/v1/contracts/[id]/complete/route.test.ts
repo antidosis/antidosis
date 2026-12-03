@@ -531,6 +531,61 @@ describe("POST /api/v1/contracts/[id]/complete", () => {
     );
   });
 
+  it("giveaway contract completion builds the giver's Giving back record, not jobs", async () => {
+    mockGetUser.mockResolvedValue({
+      data: { user: makeAuthUser() },
+      error: null,
+    });
+    mockProfileFindUnique.mockResolvedValue({ id: "profile-b" });
+    mockContractFindUnique
+      .mockResolvedValueOnce(makeContract({ aMarkedComplete: true, status: "pending_completion" }))
+      .mockResolvedValueOnce({
+        id: "contract-1",
+        partyA: { id: "profile-a", email: "alice@example.com" },
+        partyB: { id: "profile-b", email: "bob@example.com" },
+        need: { title: "Free lemon tree" },
+      });
+
+    const completedContract = makeContract({
+      aMarkedComplete: true,
+      bMarkedComplete: true,
+      status: "completed",
+      completedAt: new Date(),
+    });
+
+    mockTx.contract.update.mockResolvedValue(completedContract);
+    // clearAllMocks keeps leftover Once queues from earlier tests — reset so
+    // the fresh-contract fetch below consumes OUR values, not a stale one.
+    mockTx.contract.findUnique.mockReset();
+    mockTx.contract.findUnique
+      .mockResolvedValueOnce({
+        aMarkedComplete: true,
+        bMarkedComplete: true,
+        status: "pending_completion",
+        needId: "need-1",
+        partyAId: "profile-a",
+        partyBId: "profile-b",
+      })
+      .mockResolvedValueOnce(completedContract);
+    mockTx.need.update.mockResolvedValue({ posterId: "profile-a", needCategory: "free-giveaway" });
+    mockTx.profile.update.mockResolvedValue({});
+
+    const res = await POST(
+      makeRequest("http://localhost/api/v1/contracts/contract-1/complete", {
+        method: "POST",
+      }),
+      { params: { id: "contract-1" } }
+    );
+
+    expect(res.status).toBe(200);
+    // Exactly one profile update: the giver's giveawaysCompleted.
+    expect(mockTx.profile.update).toHaveBeenCalledTimes(1);
+    expect(mockTx.profile.update).toHaveBeenCalledWith({
+      where: { id: "profile-a" },
+      data: { giveawaysCompleted: { increment: 1 } },
+    });
+  });
+
   it("logs error but does not fail when email/notification throws", async () => {
     mockGetUser.mockResolvedValue({
       data: { user: makeAuthUser() },

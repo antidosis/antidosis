@@ -345,6 +345,72 @@ describe("POST /api/v1/needs (participation gate)", () => {
     expect(mockNeedCreate).not.toHaveBeenCalled();
   });
 
+  it("giveaway needs strip dollar values and never store consideration", async () => {
+    mockRateLimit.mockResolvedValue({ allowed: true });
+    mockProfileFindUnique.mockResolvedValue({
+      id: "profile-1",
+      mobileVerified: true,
+      bannedAt: null,
+      mobile: "+61400000000",
+    });
+    mockNeedCreate.mockImplementation(({ data }) => ({
+      id: "need-1",
+      ...data,
+      requiredSkills: [],
+    }));
+
+    const res = await POST(
+      makePost({
+        title: "Free lemon tree — just come grab it",
+        description: "Healthy potted lemon tree, moving house and can't take it.",
+        offerType: "item",
+        offerDescription: "Free — pickup Noraville",
+        needCategory: "free-giveaway",
+        isLocal: true,
+        locationName: "noraville_2263",
+        needValue: 80,
+        offerValue: 80,
+        requiredSkills: [],
+        images: [],
+        offerImages: [],
+      })
+    );
+
+    expect(res.status).toBe(201);
+    const createData = mockNeedCreate.mock.calls[0][0].data;
+    expect(createData.needCategory).toBe("free-giveaway");
+    expect(createData.offerValue).toBeNull();
+    expect(createData.needValue).toBeNull();
+  });
+
+  it("rejects a giveaway that offers money", async () => {
+    mockRateLimit.mockResolvedValue({ allowed: true });
+    mockProfileFindUnique.mockResolvedValue({
+      id: "profile-1",
+      mobileVerified: true,
+      bannedAt: null,
+      mobile: "+61400000000",
+    });
+
+    const res = await POST(
+      makePost({
+        title: "Free money giveaway",
+        description: "This should never be accepted by the API at all.",
+        offerType: "money",
+        offerDescription: "$100 free",
+        needCategory: "free-giveaway",
+        isLocal: true,
+        locationName: "noraville_2263",
+        requiredSkills: [],
+        images: [],
+        offerImages: [],
+      })
+    );
+
+    expect(res.status).toBe(400);
+    expect(mockNeedCreate).not.toHaveBeenCalled();
+  });
+
   it("persists needValue and availableDays when provided", async () => {
     mockRateLimit.mockResolvedValue({ allowed: true });
     mockProfileFindUnique.mockResolvedValue({

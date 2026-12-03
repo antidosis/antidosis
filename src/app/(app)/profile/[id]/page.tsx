@@ -40,6 +40,7 @@ interface ProfileData {
   ratingAvg: number;
   ratingCount: number;
   jobsCompleted: number;
+  giveawaysCompleted: number;
   isVerified: boolean;
   accountType?: string;
   abn?: string | null;
@@ -179,10 +180,15 @@ export default function ProfilePage() {
             </Button>
           </div>
 
-          <div className="mt-7 grid grid-cols-3 divide-x divide-line/70 rounded-lg border border-line bg-inset/45 py-4 text-center">
+          <div
+            className={`mt-7 grid ${profile.giveawaysCompleted > 0 ? "grid-cols-4" : "grid-cols-3"} divide-x divide-line/70 rounded-lg border border-line bg-inset/45 py-4 text-center`}
+          >
             <ProfileStat value={profile.ratingAvg.toFixed(1)} label="average rating" />
             <ProfileStat value={String(profile.ratingCount)} label="reviews" />
             <ProfileStat value={String(profile.jobsCompleted)} label="completed" />
+            {profile.giveawaysCompleted > 0 && (
+              <ProfileStat value={String(profile.giveawaysCompleted)} label="giving back" />
+            )}
           </div>
         </div>
       </header>

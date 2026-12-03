@@ -365,6 +365,47 @@ describe("POST /api/v1/acceptances/[id]/complete", () => {
     );
   });
 
+  it("giveaway completion builds the giver's Giving back record, not jobs", async () => {
+    mockGetUser.mockResolvedValue({ data: { user: makeAuthUser() }, error: null });
+    mockProfileFindUnique.mockResolvedValue({ id: "profile-a" });
+    mockAcceptanceFindUnique.mockResolvedValue(
+      makeAcceptance({
+        need: {
+          posterId: "profile-a",
+          requiresContract: false,
+          title: "Free lemon tree",
+          needCategory: "free-giveaway",
+        },
+      })
+    );
+    mockAcceptanceUpdate
+      .mockResolvedValueOnce({})
+      .mockResolvedValueOnce({ id: "acc-1", status: "completed" });
+    mockAcceptanceFindUniqueTx
+      .mockResolvedValueOnce({
+        posterMarkedComplete: true,
+        fulfillerMarkedComplete: true,
+        needId: "need-1",
+        userId: "profile-b",
+      })
+      .mockResolvedValueOnce({ id: "acc-1", status: "completed" });
+    mockNeedUpdate.mockResolvedValue({});
+    mockProfileUpdate.mockResolvedValue({});
+
+    const res = await POST(makeRequest("http://localhost/api/v1/acceptances/acc-1/complete"), {
+      params: { id: "acc-1" },
+    });
+
+    expect(res.status).toBe(200);
+    // Exactly one profile update: the giver's giveawaysCompleted — nobody's
+    // jobsCompleted moves on a giveaway.
+    expect(mockProfileUpdate).toHaveBeenCalledTimes(1);
+    expect(mockProfileUpdate).toHaveBeenCalledWith({
+      where: { id: "profile-a" },
+      data: { giveawaysCompleted: { increment: 1 } },
+    });
+  });
+
   it("emails the other party to confirm when only one side has marked complete", async () => {
     mockGetUser.mockResolvedValue({ data: { user: makeAuthUser() }, error: null });
     mockProfileFindUnique

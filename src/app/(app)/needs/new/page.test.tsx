@@ -83,6 +83,44 @@ describe("CreateNeedPage deep-link prefill", () => {
   });
 });
 
+describe("CreateNeedPage giveaway flow", () => {
+  it("locks the exchange to Free / Giveaway and reframes the offer section", async () => {
+    render(<CreateNeedPage />);
+    fireEvent.click(screen.getByRole("button", { name: /Nothing — giveaway/i }));
+
+    expect(await screen.findByText("What are you giving away?")).toBeInTheDocument();
+    expect(screen.getByText("Free / Giveaway")).toBeInTheDocument();
+    expect(screen.getByText(/Giveaways are genuinely free/i)).toBeInTheDocument();
+    // The exchange-type dropdown is replaced by the locked giveaway display.
+    expect(screen.queryByLabelText(/Exchange type/i)).not.toBeInTheDocument();
+    // The offer side can't be money on a giveaway.
+    const offerSection = screen.getByText("What are you giving away?").closest("section");
+    expect(offerSection?.querySelector("[aria-pressed]")?.textContent).not.toContain("money");
+    expect(
+      Array.from(offerSection?.querySelectorAll("button") ?? []).some(
+        (b) => b.textContent?.trim() === "money"
+      )
+    ).toBe(false);
+  });
+
+  it("snaps a money offer back to goods when the giveaway chip is picked", async () => {
+    render(<CreateNeedPage />);
+    // Pick money as the offer first.
+    const offerSection = screen.getByText("What can you offer?").closest("section");
+    const moneyChip = Array.from(offerSection?.querySelectorAll("button") ?? []).find((b) =>
+      b.textContent?.toLowerCase().includes("money")
+    );
+    fireEvent.click(moneyChip!);
+    fireEvent.click(screen.getByRole("button", { name: /Nothing — giveaway/i }));
+
+    const giveawayOffer = screen.getByText("What are you giving away?").closest("section");
+    const pressed = Array.from(giveawayOffer?.querySelectorAll("[aria-pressed]") ?? []).find(
+      (b) => b.getAttribute("aria-pressed") === "true"
+    );
+    expect(pressed?.textContent).toContain("Goods");
+  });
+});
+
 describe("CreateNeedPage regulated-work declaration", () => {
   it("does not show the declaration for ordinary needs", async () => {
     render(<CreateNeedPage />);

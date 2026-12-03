@@ -79,6 +79,7 @@ export const GET = withApiHandler(
         ratingAvg: true,
         ratingCount: true,
         jobsCompleted: true,
+        giveawaysCompleted: true,
         createdAt: true,
         skills: { select: { id: true, name: true, isVerified: true } },
         socialLinks: {

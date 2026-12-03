@@ -189,6 +189,18 @@ export const POST = withApiHandler(async (req: NextRequest) => {
     }
   }
 
+  // Giveaway integrity: a giveaway asks for nothing in return, so dollar
+  // values are meaningless (and would pollute the SERR export, which reads
+  // offerValue as consideration received). A money offer contradicts the
+  // mode outright.
+  const isGiveaway = data.needCategory === "free-giveaway";
+  if (isGiveaway && data.offerType === "money") {
+    return NextResponse.json(
+      { error: "A giveaway can't offer money — choose goods or a service you're giving away." },
+      { status: 400 }
+    );
+  }
+
   const need = await prisma.need.create({
     data: {
       posterId: profile.id,
@@ -200,8 +212,8 @@ export const POST = withApiHandler(async (req: NextRequest) => {
       needCategory: data.needCategory ? sanitizePlainText(data.needCategory) : undefined,
       offerType: data.offerType,
       offerDescription: sanitizePlainText(data.offerDescription),
-      offerValue: data.offerValue,
-      needValue: data.needValue ?? null,
+      offerValue: isGiveaway ? null : data.offerValue,
+      needValue: isGiveaway ? null : (data.needValue ?? null),
       isLocal: data.isLocal,
       locationName: data.locationName ? sanitizePlainText(data.locationName) : undefined,
       destinationName: data.destinationName ? sanitizePlainText(data.destinationName) : null,

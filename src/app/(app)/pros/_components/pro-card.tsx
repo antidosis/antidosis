@@ -5,6 +5,7 @@ import {
   Award,
   Briefcase,
   Building2,
+  Gift,
   Globe,
   Lock,
   MapPin,
@@ -110,6 +111,12 @@ export function ProCard({ pro }: { pro: DirectoryProfile }) {
           <span className="flex items-center gap-1">
             <Briefcase className="h-3 w-3 shrink-0" />
             <span className="truncate">{pro.jobsCompleted} completed</span>
+          </span>
+        )}
+        {pro.giveawaysCompleted > 0 && (
+          <span className="flex items-center gap-1 text-ember">
+            <Gift className="h-3 w-3 shrink-0" />
+            <span className="truncate">{pro.giveawaysCompleted} given back</span>
           </span>
         )}
         {pro.locationName && (

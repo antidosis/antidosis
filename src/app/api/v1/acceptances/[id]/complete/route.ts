@@ -108,14 +108,23 @@ export const POST = withApiHandler(
           where: { id: fresh.needId },
           data: { status: "completed" },
         });
-        await tx.profile.update({
-          where: { id: acceptance.need.posterId },
-          data: { jobsCompleted: { increment: 1 } },
-        });
-        await tx.profile.update({
-          where: { id: fresh.userId },
-          data: { jobsCompleted: { increment: 1 } },
-        });
+        if (acceptance.need.needCategory === "free-giveaway") {
+          // A giveaway isn't a job — the giver builds their Giving back
+          // record, and neither side's trade count moves.
+          await tx.profile.update({
+            where: { id: acceptance.need.posterId },
+            data: { giveawaysCompleted: { increment: 1 } },
+          });
+        } else {
+          await tx.profile.update({
+            where: { id: acceptance.need.posterId },
+            data: { jobsCompleted: { increment: 1 } },
+          });
+          await tx.profile.update({
+            where: { id: fresh.userId },
+            data: { jobsCompleted: { increment: 1 } },
+          });
+        }
         return await tx.acceptance.update({
           where: { id: params.id },
           data: { status: "completed" },

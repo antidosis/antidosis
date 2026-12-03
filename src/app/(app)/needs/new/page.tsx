@@ -11,6 +11,7 @@ import {
   Building2,
   Calendar,
   CircleDollarSign,
+  Gift,
   Handshake,
   Info,
   Package,
@@ -111,6 +112,7 @@ export default function CreateNeedPage() {
   // What the poster is asking FOR — pairs with offerType to cascade the
   // exchange-type list. UI-level only; the chosen exchange mode is what saves.
   const [needType, setNeedType] = useState<NeedTypeChoice | null>(null);
+  const isGiveaway = needType === "nothing";
   const lastAutoModeRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -390,19 +392,28 @@ export default function CreateNeedPage() {
           <div className="space-y-5">
             <div className="space-y-2">
               <Label>I&apos;m looking for</Label>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {(
                   [
                     { value: "service", label: "A service", icon: Wrench },
                     { value: "item", label: "Goods", icon: Package },
                     { value: "money", label: "Money", icon: CircleDollarSign },
+                    { value: "nothing", label: "Nothing — giveaway", icon: Gift },
                   ] as const
                 ).map(({ value, label, icon: Icon }) => (
                   <Button
                     key={value}
                     type="button"
                     variant="outline"
-                    onClick={() => setNeedType((current) => (current === value ? null : value))}
+                    onClick={() => {
+                      const next = needType === value ? null : value;
+                      setNeedType(next);
+                      // A giveaway can't offer money in return — snap the
+                      // offer side to goods so the pair stays coherent.
+                      if (next === "nothing" && getValues("offerType") === "money") {
+                        setValue("offerType", "item", { shouldDirty: true });
+                      }
+                    }}
                     aria-pressed={needType === value}
                     className={cn(
                       "h-auto flex-col gap-2 px-2 py-3",
@@ -415,7 +426,9 @@ export default function CreateNeedPage() {
                 ))}
               </div>
               <p className="text-xs text-ash">
-                Optional — pick both sides and the exchange type names itself below.
+                {needType === "nothing"
+                  ? "A giveaway — you're offering something for free, nothing in return."
+                  : "Optional — pick both sides and the exchange type names itself below."}
               </p>
             </div>
             <div className="space-y-2">
@@ -441,7 +454,7 @@ export default function CreateNeedPage() {
                 <p className="text-sm text-bad">{errors.description.message}</p>
               )}
             </div>
-            {mode === "detailed" && (
+            {mode === "detailed" && !isGiveaway && (
               <div className="space-y-2 sm:max-w-xs">
                 <Label htmlFor="need-value">What&apos;s your ask worth? ($) — optional</Label>
                 <Input
@@ -511,11 +524,20 @@ export default function CreateNeedPage() {
 
         <section className="vessel-offer rounded-lg p-5 sm:p-6">
           <div className="mb-5">
-            <h2 className="text-lg font-medium text-gold">What can you offer?</h2>
-            <p className="mt-1 text-sm text-ash">A service, goods, cash, or a simple thank-you.</p>
+            <h2 className="text-lg font-medium text-gold">
+              {isGiveaway ? "What are you giving away?" : "What can you offer?"}
+            </h2>
+            <p className="mt-1 text-sm text-ash">
+              {isGiveaway
+                ? "Describe the free item or service — condition, size, pickup details."
+                : "A service, goods, cash, or a simple thank-you."}
+            </p>
           </div>
-          <div className="grid grid-cols-3 gap-2">
-            {(["service", "item", "money"] as const).map((type) => (
+          <div className={cn("grid gap-2", isGiveaway ? "grid-cols-2" : "grid-cols-3")}>
+            {(isGiveaway
+              ? (["service", "item"] as const)
+              : (["service", "item", "money"] as const)
+            ).map((type) => (
               <Button
                 key={type}
                 type="button"
@@ -536,25 +558,41 @@ export default function CreateNeedPage() {
               </Button>
             ))}
           </div>
+          {isGiveaway && (
+            <div className="mt-4 rounded border border-ember/30 bg-ember/[0.06] p-3.5 text-xs leading-relaxed text-ash">
+              <p className="font-medium text-parchment">Giveaways are genuinely free.</p>
+              <p className="mt-1">
+                In-person hand-over only — never ask for postage money, deposits or
+                &ldquo;fees&rdquo;. Members can report free-plus-fees listings, and completed
+                giveaways build your Giving back record rather than your star rating.
+              </p>
+            </div>
+          )}
           <div className="mt-5 grid gap-5 sm:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
             <div className="space-y-2">
               <Label htmlFor="need-category">Exchange type (optional)</Label>
-              <select
-                id="need-category"
-                {...register("needCategory")}
-                className="h-10 w-full rounded border border-line bg-inset px-3 text-base text-gold outline-none focus:border-sun"
-              >
-                <option value="">Choose an exchange type</option>
-                {compatibleExchangeModes(offerType, needType).map((modeItem) => (
-                  <option key={modeItem.value} value={modeItem.value}>
-                    {modeItem.label}
-                  </option>
-                ))}
-              </select>
+              {isGiveaway ? (
+                <div className="flex h-10 items-center rounded border border-ember/40 bg-ember/[0.06] px-3 text-base text-ember">
+                  Free / Giveaway
+                </div>
+              ) : (
+                <select
+                  id="need-category"
+                  {...register("needCategory")}
+                  className="h-10 w-full rounded border border-line bg-inset px-3 text-base text-gold outline-none focus:border-sun"
+                >
+                  <option value="">Choose an exchange type</option>
+                  {compatibleExchangeModes(offerType, needType).map((modeItem) => (
+                    <option key={modeItem.value} value={modeItem.value}>
+                      {modeItem.label}
+                    </option>
+                  ))}
+                </select>
+              )}
               {exchangeMode && getExchangeMode(exchangeMode)?.example && (
                 <p className="text-xs text-ash">{getExchangeMode(exchangeMode)?.example}</p>
               )}
-              {!exchangeMode && needType && (
+              {!exchangeMode && needType && !isGiveaway && (
                 <p className="text-xs text-ash">
                   Narrowed to match what you need and what you offer.
                 </p>
@@ -565,14 +603,18 @@ export default function CreateNeedPage() {
               <Input
                 id="offer-description"
                 className="text-base"
-                placeholder="e.g. Two hours of gardening, or $40"
+                placeholder={
+                  isGiveaway
+                    ? "e.g. Free — four succulents, pickup only"
+                    : "e.g. Two hours of gardening, or $40"
+                }
                 {...register("offerDescription")}
               />
               {errors.offerDescription && (
                 <p className="text-sm text-bad">{errors.offerDescription.message}</p>
               )}
             </div>
-            {mode === "detailed" && (
+            {mode === "detailed" && !isGiveaway && (
               <div className="space-y-2 sm:col-span-2 sm:max-w-xs">
                 <Label htmlFor="offer-value">Value of your offer ($) — optional</Label>
                 <Input

@@ -216,15 +216,21 @@ export const POST = withApiHandler(async (req: NextRequest) => {
 
     // Recompute both reputation buckets for the receiver. Personal and
     // business ratings are aggregated separately so a business deal never
-    // moves the public-profile rating and vice versa.
+    // moves the public-profile rating and vice versa. Giveaway reviews
+    // (vouches) are excluded from both buckets — generosity builds the
+    // Giving back record, never the star rating.
+    const giveawayLinked = [
+      { contract: { need: { needCategory: "free-giveaway" } } },
+      { acceptance: { need: { needCategory: "free-giveaway" } } },
+    ];
     const [personalAgg, businessAgg] = await Promise.all([
       prisma.review.aggregate({
-        where: { receiverId, receiverContext: "personal" },
+        where: { receiverId, receiverContext: "personal", NOT: giveawayLinked },
         _avg: { rating: true },
         _count: { rating: true },
       }),
       prisma.review.aggregate({
-        where: { receiverId, receiverContext: "business" },
+        where: { receiverId, receiverContext: "business", NOT: giveawayLinked },
         _avg: { rating: true },
         _count: { rating: true },
       }),

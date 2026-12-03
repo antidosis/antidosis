@@ -185,6 +185,8 @@ export const PATCH = withApiHandler(
         urgency: true,
         allowUrgentContact: true,
         postedAs: true,
+        needCategory: true,
+        offerType: true,
       },
     });
     if (!existingNeed) {
@@ -296,6 +298,22 @@ export const PATCH = withApiHandler(
         : null;
     if (data.needCategory !== undefined && data.needCategory !== "rideshare")
       updateData.destinationName = null;
+    // Giveaway integrity (same rule as creation): no money offers, no dollar
+    // values — a giveaway has no consideration to record.
+    const effectiveCategory =
+      data.needCategory !== undefined ? data.needCategory : existingNeed.needCategory;
+    if (effectiveCategory === "free-giveaway") {
+      const effectiveOfferType =
+        data.offerType !== undefined ? data.offerType : existingNeed.offerType;
+      if (effectiveOfferType === "money") {
+        return NextResponse.json(
+          { error: "A giveaway can't offer money — choose goods or a service you're giving away." },
+          { status: 400 }
+        );
+      }
+      updateData.offerValue = null;
+      updateData.needValue = null;
+    }
     if (data.latitude !== undefined) updateData.latitude = data.latitude;
     if (data.longitude !== undefined) updateData.longitude = data.longitude;
     if (data.urgency !== undefined) updateData.urgency = data.urgency;

@@ -247,6 +247,33 @@ describe("POST /api/v1/reviews", () => {
       expect(mockAwardXp).toHaveBeenCalledWith(PROF1, "leave_review", "rev-1");
     });
 
+    it("excludes giveaway-linked reviews from both rating buckets", async () => {
+      mockContractFindUnique.mockResolvedValue({
+        id: C1,
+        status: "completed",
+        partyAId: PROF1,
+        partyBId: PROF2,
+        reviews: [],
+        need: { postedAs: "personal", posterId: PROF1, title: "Free lemon tree" },
+      });
+      mockReviewCreate.mockResolvedValue({ id: "rev-1" });
+      mockReviewAggregate
+        .mockResolvedValueOnce({ _avg: { rating: null }, _count: { rating: 0 } })
+        .mockResolvedValueOnce({ _avg: { rating: null }, _count: { rating: 0 } });
+      mockProfileUpdate.mockResolvedValue({ id: PROF2 });
+      const res = await POST(makeRequest({ contractId: C1, receiverId: PROF2, rating: 5 }));
+      expect(res.status).toBe(201);
+      // Both aggregates must carry the giveaway exclusion — a giveaway vouch
+      // never moves the star rating.
+      expect(mockReviewAggregate).toHaveBeenCalledTimes(2);
+      for (const call of mockReviewAggregate.mock.calls) {
+        expect(call[0].where.NOT).toEqual([
+          { contract: { need: { needCategory: "free-giveaway" } } },
+          { acceptance: { need: { needCategory: "free-giveaway" } } },
+        ]);
+      }
+    });
+
     it("returns 201 and updates receiver rating", async () => {
       mockContractFindUnique.mockResolvedValue({
         id: C1,

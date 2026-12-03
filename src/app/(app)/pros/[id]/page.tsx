@@ -10,6 +10,7 @@ import {
   Briefcase,
   Building2,
   ChevronDown,
+  Gift,
   Loader2,
   MapPin,
   Shield,
@@ -129,6 +130,11 @@ export default function ListingPage() {
                 {listing.jobsCompleted > 0 && (
                   <span className="flex items-center gap-1.5">
                     <Briefcase className="h-4 w-4 text-ash" /> {listing.jobsCompleted} completed
+                  </span>
+                )}
+                {listing.giveawaysCompleted > 0 && (
+                  <span className="flex items-center gap-1.5 text-ember">
+                    <Gift className="h-4 w-4" /> {listing.giveawaysCompleted} given back
                   </span>
                 )}
               </div>

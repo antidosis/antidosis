@@ -11,6 +11,7 @@ import {
   Wrench,
   Package,
   CircleDollarSign,
+  Gift,
   Camera,
   ImageIcon,
   Loader2,
@@ -247,19 +248,27 @@ export default function EditNeedPage() {
             <div className="space-y-5">
               <div className="space-y-2">
                 <Label>i&apos;m looking for</Label>
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                   {(
                     [
                       { value: "service", label: "A service", icon: Wrench },
                       { value: "item", label: "Goods", icon: Package },
                       { value: "money", label: "Money", icon: CircleDollarSign },
+                      { value: "nothing", label: "Nothing — giveaway", icon: Gift },
                     ] as const
                   ).map(({ value, label, icon: Icon }) => (
                     <Button
                       key={value}
                       type="button"
                       variant="outline"
-                      onClick={() => setNeedType((current) => (current === value ? null : value))}
+                      onClick={() => {
+                        const next = needType === value ? null : value;
+                        setNeedType(next);
+                        // A giveaway can't offer money in return.
+                        if (next === "nothing" && offerType === "money") {
+                          setValue("offerType", "item");
+                        }
+                      }}
                       aria-pressed={needType === value}
                       className={`flex flex-col items-center gap-2 h-auto py-3 px-2 ${
                         needType === value
@@ -273,7 +282,9 @@ export default function EditNeedPage() {
                   ))}
                 </div>
                 <p className="text-[11px] text-ash">
-                  optional — pick both sides and the exchange type narrows itself below
+                  {needType === "nothing"
+                    ? "a giveaway — you're offering something for free, nothing in return"
+                    : "optional — pick both sides and the exchange type narrows itself below"}
                 </p>
               </div>
               <div className="space-y-2">
@@ -386,8 +397,13 @@ export default function EditNeedPage() {
               this determines which exchange categories are available below
             </p>
             <div className="space-y-5">
-              <div className="grid grid-cols-3 gap-2">
-                {(["service", "item", "money"] as const).map((type) => (
+              <div
+                className={`grid gap-2 ${needType === "nothing" ? "grid-cols-2" : "grid-cols-3"}`}
+              >
+                {(needType === "nothing"
+                  ? (["service", "item"] as const)
+                  : (["service", "item", "money"] as const)
+                ).map((type) => (
                   <Button
                     key={type}
                     type="button"
