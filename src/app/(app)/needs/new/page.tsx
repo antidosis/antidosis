@@ -40,6 +40,7 @@ import {
   getExchangeMode,
   type NeedTypeChoice,
 } from "@/lib/categories";
+import { needFormHints } from "@/lib/need-form-hints";
 import { detectRegulatedTrade } from "@/lib/regulated-trades";
 import { detectRegulatedWork } from "@/lib/regulated-work";
 import { createNeedSchema } from "@/lib/schemas";
@@ -113,6 +114,7 @@ export default function CreateNeedPage() {
   // exchange-type list. UI-level only; the chosen exchange mode is what saves.
   const [needType, setNeedType] = useState<NeedTypeChoice | null>(null);
   const isGiveaway = needType === "nothing";
+  const hints = needFormHints(needType, offerType);
   const lastAutoModeRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -435,7 +437,7 @@ export default function CreateNeedPage() {
               <Label htmlFor="need-title">Title</Label>
               <Input
                 id="need-title"
-                placeholder="e.g. Help move a sofa this weekend"
+                placeholder={hints.title}
                 className="text-base"
                 {...register("title")}
               />
@@ -445,7 +447,7 @@ export default function CreateNeedPage() {
               <Label htmlFor="need-description">Description</Label>
               <Textarea
                 id="need-description"
-                placeholder="What happened, what needs doing, and anything a helper should know?"
+                placeholder={hints.description}
                 rows={mode === "quick" ? 4 : 6}
                 className="text-base"
                 {...register("description")}
@@ -603,11 +605,7 @@ export default function CreateNeedPage() {
               <Input
                 id="offer-description"
                 className="text-base"
-                placeholder={
-                  isGiveaway
-                    ? "e.g. Free — four succulents, pickup only"
-                    : "e.g. Two hours of gardening, or $40"
-                }
+                placeholder={hints.offer}
                 {...register("offerDescription")}
               />
               {errors.offerDescription && (

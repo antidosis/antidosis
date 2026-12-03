@@ -103,6 +103,25 @@ describe("CreateNeedPage giveaway flow", () => {
     ).toBe(false);
   });
 
+  it("swaps the suggestive placeholder text to match the giveaway", async () => {
+    render(<CreateNeedPage />);
+    expect(screen.getByLabelText("Title")).toHaveAttribute(
+      "placeholder",
+      expect.stringContaining("sofa")
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Nothing — giveaway/i }));
+
+    expect(screen.getByLabelText("Title")).toHaveAttribute(
+      "placeholder",
+      expect.stringContaining("Free lemon tree")
+    );
+    expect(screen.getByLabelText("Description")).toHaveAttribute(
+      "placeholder",
+      expect.stringContaining("pickup")
+    );
+  });
+
   it("snaps a money offer back to goods when the giveaway chip is picked", async () => {
     render(<CreateNeedPage />);
     // Pick money as the offer first.

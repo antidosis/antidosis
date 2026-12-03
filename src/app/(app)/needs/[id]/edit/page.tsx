@@ -39,6 +39,7 @@ import {
   deriveNeedType,
   type NeedTypeChoice,
 } from "@/lib/categories";
+import { needFormHints } from "@/lib/need-form-hints";
 import { detectRegulatedTrade } from "@/lib/regulated-trades";
 import { updateNeedSchema } from "@/lib/schemas";
 import { createClient } from "@/lib/supabase/client";
@@ -89,6 +90,7 @@ export default function EditNeedPage() {
   // What the poster is asking FOR — pairs with offerType to cascade the
   // exchange-type pills. Pre-filled from the need's existing exchange mode.
   const [needType, setNeedType] = useState<NeedTypeChoice | null>(null);
+  const hints = needFormHints(needType, offerType);
   const lastAutoModeRef = useRef<string | null>(null);
 
   // Clear exchange mode if either chip selection makes it incompatible
@@ -289,16 +291,12 @@ export default function EditNeedPage() {
               </div>
               <div className="space-y-2">
                 <Label>Title</Label>
-                <Input placeholder="e.g. electrical_work_1hr" {...register("title")} />
+                <Input placeholder={hints.title} {...register("title")} />
                 {errors.title && <p className="text-xs text-bad">{errors.title.message}</p>}
               </div>
               <div className="space-y-2">
                 <Label>Description</Label>
-                <Textarea
-                  placeholder="describe the work, timeline, requirements..."
-                  rows={5}
-                  {...register("description")}
-                />
+                <Textarea placeholder={hints.description} rows={5} {...register("description")} />
                 {errors.description && (
                   <p className="text-xs text-bad">{errors.description.message}</p>
                 )}
@@ -446,11 +444,7 @@ export default function EditNeedPage() {
               </div>
               <div className="space-y-2">
                 <Label>Offer Description</Label>
-                <Textarea
-                  placeholder="describe what you are offering..."
-                  rows={3}
-                  {...register("offerDescription")}
-                />
+                <Textarea placeholder={hints.offer} rows={3} {...register("offerDescription")} />
                 {errors.offerDescription && (
                   <p className="text-xs text-bad">{errors.offerDescription.message}</p>
                 )}
