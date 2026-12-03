@@ -319,3 +319,72 @@ describe("parseCallOut — regressions", () => {
     expect(draft!.needCategory).toBeUndefined();
   });
 });
+
+describe("parseCallOut — giveaways", () => {
+  const suburbs = [
+    { name: "Gosford", formatted: "gosford_2250" },
+    { name: "Woy Woy", formatted: "woy_woy_2256" },
+    { name: "Terrigal", formatted: "terrigal_2260" },
+  ];
+
+  it("drafts a giveaway from a 'giving away' broadcast with no call-out trigger", () => {
+    const draft = parseCallOut("Giving away a couch, free pickup in Gosford", suburbs);
+    expect(draft).not.toBeNull();
+    expect(draft!.needCategory).toBe("free-giveaway");
+    expect(draft!.offerType).toBe("item");
+    expect(draft!.offerValue).toBeUndefined();
+    expect(draft!.locationName).toBe("gosford_2250");
+    expect(draft!.offerDescription).toBeTruthy();
+  });
+
+  it("handles the 'I'm giving away' opening", () => {
+    const draft = parseCallOut("I'm giving away my old kayak in Woy Woy", suburbs);
+    expect(draft).not.toBeNull();
+    expect(draft!.needCategory).toBe("free-giveaway");
+    expect(draft!.offerType).toBe("item");
+    expect(draft!.locationName).toBe("woy_woy_2256");
+  });
+
+  it("treats 'free to a good home' as a giveaway behind an I-need opening", () => {
+    const draft = parseCallOut(
+      "I need this old fridge gone — free to a good home, in Woy Woy",
+      suburbs
+    );
+    expect(draft).not.toBeNull();
+    expect(draft!.needCategory).toBe("free-giveaway");
+    expect(draft!.offerType).toBe("item");
+  });
+
+  it("treats 'for free' as giveaway phrasing", () => {
+    const draft = parseCallOut(
+      "I need someone to take my old mattress for free, pickup in Terrigal",
+      suburbs
+    );
+    expect(draft).not.toBeNull();
+    expect(draft!.needCategory).toBe("free-giveaway");
+    expect(draft!.offerType).toBe("item");
+    expect(draft!.offerValue).toBeUndefined();
+    expect(draft!.locationName).toBe("terrigal_2260");
+  });
+
+  it("snaps a money offer off a giveaway draft", () => {
+    const draft = parseCallOut("Giving away my old amp, offering $20 to whoever grabs it", suburbs);
+    expect(draft).not.toBeNull();
+    expect(draft!.needCategory).toBe("free-giveaway");
+    expect(draft!.offerType).toBe("item");
+    expect(draft!.offerValue).toBeUndefined();
+  });
+
+  it("asking for free help is a request, not a giveaway", () => {
+    const draft = parseCallOut("I need free help moving a couch, offering $50", suburbs);
+    expect(draft).not.toBeNull();
+    expect(draft!.offerType).toBe("money");
+    expect(draft!.offerValue).toBe("50");
+    expect(draft!.needCategory).toBeUndefined();
+  });
+
+  it("giveaway phrasing in ordinary chat still doesn't draft", () => {
+    expect(parseCallOut("thanks, this coffee was for free", suburbs)).toBeNull();
+    expect(parseCallOut("hello everyone, good morning", suburbs)).toBeNull();
+  });
+});

@@ -127,7 +127,8 @@ export default function CreateNeedPage() {
         if (
           draft.needType === "service" ||
           draft.needType === "item" ||
-          draft.needType === "money"
+          draft.needType === "money" ||
+          draft.needType === "nothing"
         ) {
           setNeedType(draft.needType);
         }
@@ -200,6 +201,10 @@ export default function CreateNeedPage() {
         message: "Please tick the regulated-work declaration before posting.",
       });
       return;
+    }
+    // Belt-and-braces: a giveaway never goes out with the written-contract flow.
+    if (isGiveaway || data.needCategory === "free-giveaway") {
+      data.requiresContract = false;
     }
     const {
       data: { user },
@@ -410,10 +415,13 @@ export default function CreateNeedPage() {
                     onClick={() => {
                       const next = needType === value ? null : value;
                       setNeedType(next);
-                      // A giveaway can't offer money in return — snap the
-                      // offer side to goods so the pair stays coherent.
-                      if (next === "nothing" && getValues("offerType") === "money") {
-                        setValue("offerType", "item", { shouldDirty: true });
+                      if (next === "nothing") {
+                        // Giveaways never use the written-contract flow, and
+                        // can't offer money in return — keep the pair coherent.
+                        setValue("requiresContract", false);
+                        if (getValues("offerType") === "money") {
+                          setValue("offerType", "item", { shouldDirty: true });
+                        }
                       }
                     }}
                     aria-pressed={needType === value}
@@ -688,37 +696,52 @@ export default function CreateNeedPage() {
         {mode === "detailed" && (
           <div className="space-y-5">
             <section className="grid gap-5 lg:grid-cols-2">
-              <div className="vessel rounded-lg p-5 sm:p-6">
-                <h2 className="mb-5 text-base font-medium text-gold">Deadline and skills</h2>
-                <div className="space-y-2">
-                  <Label htmlFor="need-deadline" className="inline-flex items-center gap-2">
-                    <Calendar className="h-4 w-4 text-ash" /> Deadline
-                  </Label>
-                  <Input id="need-deadline" type="date" {...register("deadline")} />
-                </div>
-                <div className="mt-5 space-y-2">
-                  <Label>Required skills (optional)</Label>
-                  <Controller
-                    name="requiredSkills"
-                    control={control}
-                    render={({ field }) => (
-                      <SkillAutocomplete
-                        value={field.value ?? []}
-                        onChange={field.onChange}
-                        placeholder="Search skills or add your own"
-                        maxSkills={8}
-                      />
-                    )}
-                  />
-                  {regulatedTrade && (
-                    <p className="flex items-start gap-1.5 text-xs text-alert">
-                      <Shield className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                      This looks like licensed {regulatedTrade.label} work. Only members with a
-                      verified {regulatedTrade.licenceLabel} can fulfil it in NSW.
+              {isGiveaway ? (
+                <div className="vessel rounded-lg p-5 sm:p-6">
+                  <h2 className="mb-5 text-base font-medium text-gold">Valid until</h2>
+                  <div className="space-y-2">
+                    <Label htmlFor="need-deadline" className="inline-flex items-center gap-2">
+                      <Calendar className="h-4 w-4 text-ash" /> Valid until
+                    </Label>
+                    <Input id="need-deadline" type="date" {...register("deadline")} />
+                    <p className="text-xs text-ash">
+                      When should this giveaway expire? Leave blank and it stays up until claimed.
                     </p>
-                  )}
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <div className="vessel rounded-lg p-5 sm:p-6">
+                  <h2 className="mb-5 text-base font-medium text-gold">Deadline and skills</h2>
+                  <div className="space-y-2">
+                    <Label htmlFor="need-deadline" className="inline-flex items-center gap-2">
+                      <Calendar className="h-4 w-4 text-ash" /> Deadline
+                    </Label>
+                    <Input id="need-deadline" type="date" {...register("deadline")} />
+                  </div>
+                  <div className="mt-5 space-y-2">
+                    <Label>Required skills (optional)</Label>
+                    <Controller
+                      name="requiredSkills"
+                      control={control}
+                      render={({ field }) => (
+                        <SkillAutocomplete
+                          value={field.value ?? []}
+                          onChange={field.onChange}
+                          placeholder="Search skills or add your own"
+                          maxSkills={8}
+                        />
+                      )}
+                    />
+                    {regulatedTrade && (
+                      <p className="flex items-start gap-1.5 text-xs text-alert">
+                        <Shield className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                        This looks like licensed {regulatedTrade.label} work. Only members with a
+                        verified {regulatedTrade.licenceLabel} can fulfil it in NSW.
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
 
               <div className="vessel rounded-lg p-5 sm:p-6">
                 <h2 className="mb-5 text-base font-medium text-gold">Photos</h2>
@@ -753,53 +776,57 @@ export default function CreateNeedPage() {
               </div>
             </section>
 
-            <section className="vessel rounded-lg p-5 sm:p-6">
-              <h2 className="text-base font-medium text-gold">How do you want to proceed?</h2>
-              <p className="mt-1 text-sm text-ash">
-                Either path still uses interest, messaging and reviews. A formal agreement adds
-                written terms and signatures.
-              </p>
-              <Controller
-                name="requiresContract"
-                control={control}
-                render={({ field }) => (
-                  <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                    <button
-                      type="button"
-                      onClick={() => field.onChange(false)}
-                      aria-pressed={!field.value}
-                      className={cn(
-                        "rounded-lg border p-4 text-left",
-                        !field.value ? "border-ok/45 bg-ok/[0.055]" : "border-line bg-inset"
-                      )}
-                    >
-                      <Handshake className="mb-2 h-5 w-5 text-ok" />
-                      <span className="block text-sm font-medium text-gold">
-                        Free-form exchange
-                      </span>
-                      <span className="mt-1 block text-sm leading-relaxed text-ash">
-                        Agree the details in messages, then complete and review.
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => field.onChange(true)}
-                      aria-pressed={!!field.value}
-                      className={cn(
-                        "rounded-lg border p-4 text-left",
-                        field.value ? "border-sun/45 bg-sun/[0.055]" : "border-line bg-inset"
-                      )}
-                    >
-                      <Shield className="mb-2 h-5 w-5 text-sun" />
-                      <span className="block text-sm font-medium text-gold">Written agreement</span>
-                      <span className="mt-1 block text-sm leading-relaxed text-ash">
-                        Negotiate written terms and sign before starting.
-                      </span>
-                    </button>
-                  </div>
-                )}
-              />
-            </section>
+            {!isGiveaway && (
+              <section className="vessel rounded-lg p-5 sm:p-6">
+                <h2 className="text-base font-medium text-gold">How do you want to proceed?</h2>
+                <p className="mt-1 text-sm text-ash">
+                  Either path still uses interest, messaging and reviews. A formal agreement adds
+                  written terms and signatures.
+                </p>
+                <Controller
+                  name="requiresContract"
+                  control={control}
+                  render={({ field }) => (
+                    <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                      <button
+                        type="button"
+                        onClick={() => field.onChange(false)}
+                        aria-pressed={!field.value}
+                        className={cn(
+                          "rounded-lg border p-4 text-left",
+                          !field.value ? "border-ok/45 bg-ok/[0.055]" : "border-line bg-inset"
+                        )}
+                      >
+                        <Handshake className="mb-2 h-5 w-5 text-ok" />
+                        <span className="block text-sm font-medium text-gold">
+                          Free-form exchange
+                        </span>
+                        <span className="mt-1 block text-sm leading-relaxed text-ash">
+                          Agree the details in messages, then complete and review.
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => field.onChange(true)}
+                        aria-pressed={!!field.value}
+                        className={cn(
+                          "rounded-lg border p-4 text-left",
+                          field.value ? "border-sun/45 bg-sun/[0.055]" : "border-line bg-inset"
+                        )}
+                      >
+                        <Shield className="mb-2 h-5 w-5 text-sun" />
+                        <span className="block text-sm font-medium text-gold">
+                          Written agreement
+                        </span>
+                        <span className="mt-1 block text-sm leading-relaxed text-ash">
+                          Negotiate written terms and sign before starting.
+                        </span>
+                      </button>
+                    </div>
+                  )}
+                />
+              </section>
+            )}
           </div>
         )}
 
@@ -809,8 +836,10 @@ export default function CreateNeedPage() {
             onClick={() => setMode("detailed")}
             className="flex w-full items-center justify-center gap-2 rounded-lg border border-dashed border-linehi px-4 py-3 text-sm text-ash hover:border-mercury/40 hover:text-gold"
           >
-            <SlidersHorizontal className="h-4 w-4" /> Add days, timing, photos, skills or written
-            terms
+            <SlidersHorizontal className="h-4 w-4" />{" "}
+            {isGiveaway
+              ? "Add photos or a valid-until date"
+              : "Add days, timing, photos, skills or written terms"}
           </button>
         )}
 

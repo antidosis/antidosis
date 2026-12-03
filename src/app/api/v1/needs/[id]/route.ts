@@ -299,7 +299,8 @@ export const PATCH = withApiHandler(
     if (data.needCategory !== undefined && data.needCategory !== "rideshare")
       updateData.destinationName = null;
     // Giveaway integrity (same rule as creation): no money offers, no dollar
-    // values — a giveaway has no consideration to record.
+    // values, no contract — a giveaway has no consideration to record and no
+    // exchange to formalise.
     const effectiveCategory =
       data.needCategory !== undefined ? data.needCategory : existingNeed.needCategory;
     if (effectiveCategory === "free-giveaway") {
@@ -313,6 +314,7 @@ export const PATCH = withApiHandler(
       }
       updateData.offerValue = null;
       updateData.needValue = null;
+      updateData.requiresContract = false;
     }
     if (data.latitude !== undefined) updateData.latitude = data.latitude;
     if (data.longitude !== undefined) updateData.longitude = data.longitude;
@@ -327,7 +329,8 @@ export const PATCH = withApiHandler(
     if (data.availableDays !== undefined) updateData.availableDays = data.availableDays;
     if (data.images !== undefined) updateData.images = sanitizeUrlArray(data.images);
     if (data.offerImages !== undefined) updateData.offerImages = sanitizeUrlArray(data.offerImages);
-    if (data.requiresContract !== undefined) updateData.requiresContract = data.requiresContract;
+    if (data.requiresContract !== undefined && effectiveCategory !== "free-giveaway")
+      updateData.requiresContract = data.requiresContract;
     if (data.status !== undefined) updateData.status = data.status;
     if (postedAsUpdate) {
       updateData.postedAs = postedAsUpdate.postedAs;

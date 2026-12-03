@@ -190,6 +190,10 @@ export default function EditNeedPage() {
   }, [needId]);
 
   async function onSubmit(data: FormData) {
+    // Belt-and-braces: a giveaway never goes out with the written-contract flow.
+    if (needType === "nothing" || data.needCategory === "free-giveaway") {
+      data.requiresContract = false;
+    }
     const res = await fetch(`/api/v1/needs/${needId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -266,9 +270,13 @@ export default function EditNeedPage() {
                       onClick={() => {
                         const next = needType === value ? null : value;
                         setNeedType(next);
-                        // A giveaway can't offer money in return.
-                        if (next === "nothing" && offerType === "money") {
-                          setValue("offerType", "item");
+                        if (next === "nothing") {
+                          // Giveaways never use the written-contract flow, and
+                          // can't offer money in return.
+                          setValue("requiresContract", false);
+                          if (offerType === "money") {
+                            setValue("offerType", "item");
+                          }
                         }
                       }}
                       aria-pressed={needType === value}
@@ -325,46 +333,61 @@ export default function EditNeedPage() {
                   </span>
                 </label>
               )}
-              <div className="grid grid-cols-2 gap-4">
+              {needType === "nothing" ? (
                 <div className="space-y-2">
                   <div className="flex items-center gap-2 mb-1">
                     <Calendar className="h-4 w-4 text-ash" />
-                    <Label>Deadline (Optional)</Label>
+                    <Label>Valid until (Optional)</Label>
                   </div>
                   <Input type="date" {...register("deadline")} />
-                </div>
-                <div className="space-y-2">
-                  <div className="flex items-center gap-2 mb-1">
-                    <Clock className="h-4 w-4 text-ash" />
-                    <Label>Time Estimate (Optional)</Label>
-                  </div>
-                  <Input placeholder="e.g. 2-4 hours" {...register("timeRange")} />
-                </div>
-              </div>
-              <div className="space-y-2">
-                <Label>
-                  Required Skills <span className="text-ash font-normal">(optional)</span>
-                </Label>
-                <Controller
-                  name="requiredSkills"
-                  control={control}
-                  render={({ field }) => (
-                    <SkillAutocomplete
-                      value={field.value ?? []}
-                      onChange={field.onChange}
-                      placeholder="Search skills… e.g. electrical, tutoring"
-                      maxSkills={8}
-                    />
-                  )}
-                />
-                {regulatedTrade && (
-                  <p className="text-xs text-alert flex items-center gap-1.5">
-                    <Shield className="h-3.5 w-3.5 flex-shrink-0" />
-                    This looks like licensed {regulatedTrade.label} work — only members with a
-                    verified {regulatedTrade.licenceLabel} will be able to fulfil it (NSW).
+                  <p className="text-[11px] text-ash">
+                    when should this giveaway expire? leave blank and it stays up until claimed
                   </p>
-                )}
-              </div>
+                </div>
+              ) : (
+                <>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <div className="flex items-center gap-2 mb-1">
+                        <Calendar className="h-4 w-4 text-ash" />
+                        <Label>Deadline (Optional)</Label>
+                      </div>
+                      <Input type="date" {...register("deadline")} />
+                    </div>
+                    <div className="space-y-2">
+                      <div className="flex items-center gap-2 mb-1">
+                        <Clock className="h-4 w-4 text-ash" />
+                        <Label>Time Estimate (Optional)</Label>
+                      </div>
+                      <Input placeholder="e.g. 2-4 hours" {...register("timeRange")} />
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    <Label>
+                      Required Skills <span className="text-ash font-normal">(optional)</span>
+                    </Label>
+                    <Controller
+                      name="requiredSkills"
+                      control={control}
+                      render={({ field }) => (
+                        <SkillAutocomplete
+                          value={field.value ?? []}
+                          onChange={field.onChange}
+                          placeholder="Search skills… e.g. electrical, tutoring"
+                          maxSkills={8}
+                        />
+                      )}
+                    />
+                    {regulatedTrade && (
+                      <p className="text-xs text-alert flex items-center gap-1.5">
+                        <Shield className="h-3.5 w-3.5 flex-shrink-0" />
+                        This looks like licensed {regulatedTrade.label} work — only members with a
+                        verified {regulatedTrade.licenceLabel} will be able to fulfil it (NSW).
+                      </p>
+                    )}
+                  </div>
+                </>
+              )}
               <div className="space-y-2">
                 <div className="flex items-center gap-2 mb-2">
                   <Camera className="h-4 w-4 text-ash" />
@@ -462,17 +485,19 @@ export default function EditNeedPage() {
                   <p className="text-xs text-bad">{errors.offerDescription.message}</p>
                 )}
               </div>
-              <div className="space-y-2">
-                <Label>Estimated Value (Optional)</Label>
-                <Input
-                  type="number"
-                  placeholder="0.00"
-                  {...register("offerValue", { valueAsNumber: true })}
-                />
-                {errors.offerValue && (
-                  <p className="text-xs text-bad">{errors.offerValue.message}</p>
-                )}
-              </div>
+              {needType !== "nothing" && (
+                <div className="space-y-2">
+                  <Label>Estimated Value (Optional)</Label>
+                  <Input
+                    type="number"
+                    placeholder="0.00"
+                    {...register("offerValue", { valueAsNumber: true })}
+                  />
+                  {errors.offerValue && (
+                    <p className="text-xs text-bad">{errors.offerValue.message}</p>
+                  )}
+                </div>
+              )}
               <div className="space-y-2">
                 <div className="flex items-center gap-2 mb-2">
                   <ImageIcon className="h-4 w-4 text-ash" />
@@ -496,69 +521,75 @@ export default function EditNeedPage() {
           </section>
         </div>
 
-        <section className="space-y-3">
-          <p className="text-xs text-ash uppercase tracking-wide font-medium">[deal type]</p>
-          <p className="text-xs text-ash">choose how you want to structure this exchange</p>
-          <Controller
-            name="requiresContract"
-            control={control}
-            render={({ field }) => (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <button
-                  type="button"
-                  onClick={() => field.onChange(false)}
-                  className={`text-left p-5 rounded border transition-all ${
-                    !field.value ? "border-ok bg-ok/5" : "border-line bg-inset hover:border-linehi"
-                  }`}
-                >
-                  <div className="flex items-center gap-3 mb-2">
-                    <div className={`p-2 rounded ${!field.value ? "bg-ok/10" : "bg-raise"}`}>
-                      <Handshake className={`h-5 w-5 ${!field.value ? "text-ok" : "text-ash"}`} />
+        {needType !== "nothing" && (
+          <section className="space-y-3">
+            <p className="text-xs text-ash uppercase tracking-wide font-medium">[deal type]</p>
+            <p className="text-xs text-ash">choose how you want to structure this exchange</p>
+            <Controller
+              name="requiresContract"
+              control={control}
+              render={({ field }) => (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <button
+                    type="button"
+                    onClick={() => field.onChange(false)}
+                    className={`text-left p-5 rounded border transition-all ${
+                      !field.value
+                        ? "border-ok bg-ok/5"
+                        : "border-line bg-inset hover:border-linehi"
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 mb-2">
+                      <div className={`p-2 rounded ${!field.value ? "bg-ok/10" : "bg-raise"}`}>
+                        <Handshake className={`h-5 w-5 ${!field.value ? "text-ok" : "text-ash"}`} />
+                      </div>
+                      <div>
+                        <p
+                          className={`text-sm font-medium ${!field.value ? "text-ok" : "text-gold"}`}
+                        >
+                          Free Form
+                        </p>
+                        <p className="text-[10px] text-ash">handshake deal</p>
+                      </div>
                     </div>
-                    <div>
-                      <p
-                        className={`text-sm font-medium ${!field.value ? "text-ok" : "text-gold"}`}
-                      >
-                        Free Form
-                      </p>
-                      <p className="text-[10px] text-ash">handshake deal</p>
-                    </div>
-                  </div>
-                  <p className="text-xs text-ash">
-                    Trust-based exchange with no formal contract. Best for smaller jobs or when you
-                    already know the person.
-                  </p>
-                </button>
+                    <p className="text-xs text-ash">
+                      Trust-based exchange with no formal contract. Best for smaller jobs or when
+                      you already know the person.
+                    </p>
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={() => field.onChange(true)}
-                  className={`text-left p-5 rounded border transition-all ${
-                    field.value ? "border-sun bg-sun/5" : "border-line bg-inset hover:border-linehi"
-                  }`}
-                >
-                  <div className="flex items-center gap-3 mb-2">
-                    <div className={`p-2 rounded ${field.value ? "bg-sun/10" : "bg-raise"}`}>
-                      <Shield className={`h-5 w-5 ${field.value ? "text-sun" : "text-ash"}`} />
+                  <button
+                    type="button"
+                    onClick={() => field.onChange(true)}
+                    className={`text-left p-5 rounded border transition-all ${
+                      field.value
+                        ? "border-sun bg-sun/5"
+                        : "border-line bg-inset hover:border-linehi"
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 mb-2">
+                      <div className={`p-2 rounded ${field.value ? "bg-sun/10" : "bg-raise"}`}>
+                        <Shield className={`h-5 w-5 ${field.value ? "text-sun" : "text-ash"}`} />
+                      </div>
+                      <div>
+                        <p
+                          className={`text-sm font-medium ${field.value ? "text-sun" : "text-gold"}`}
+                        >
+                          Formal Contract
+                        </p>
+                        <p className="text-[10px] text-ash">structured terms</p>
+                      </div>
                     </div>
-                    <div>
-                      <p
-                        className={`text-sm font-medium ${field.value ? "text-sun" : "text-gold"}`}
-                      >
-                        Formal Contract
-                      </p>
-                      <p className="text-[10px] text-ash">structured terms</p>
-                    </div>
-                  </div>
-                  <p className="text-xs text-ash">
-                    Written terms, digital signatures, and built-in dispute resolution. Recommended
-                    for larger or more complex exchanges.
-                  </p>
-                </button>
-              </div>
-            )}
-          />
-        </section>
+                    <p className="text-xs text-ash">
+                      Written terms, digital signatures, and built-in dispute resolution.
+                      Recommended for larger or more complex exchanges.
+                    </p>
+                  </button>
+                </div>
+              )}
+            />
+          </section>
+        )}
 
         <section className="p-4 rounded border border-bad/30 bg-bad/5">
           <p className="text-xs text-bad uppercase tracking-wide font-medium mb-4">[location]</p>

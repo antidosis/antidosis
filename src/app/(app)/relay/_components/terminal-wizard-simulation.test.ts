@@ -835,6 +835,34 @@ const CALLOUT_BATTERY: CallOutCase[] = [
     expect: { offerType: "money", offerValue: "90", locationName: "terrigal_2260" },
     complete: true,
   },
+  {
+    // Giveaway broadcast with its own opening — no "I need" required.
+    text: "Giving away a couch, free pickup in Gosford",
+    expect: {
+      offerType: "item",
+      needCategory: "free-giveaway",
+      offerValue: undefined,
+      locationName: "gosford_2250",
+    },
+    complete: true,
+  },
+  {
+    text: "I need this old fridge gone — free to a good home, in Woy Woy",
+    expect: { offerType: "item", needCategory: "free-giveaway", locationName: "woy_woy_2256" },
+    complete: true,
+  },
+  {
+    // "for free" mid-broadcast still makes the poster the giver.
+    text: "I need someone to take my old mattress for free, pickup in Terrigal",
+    expect: { offerType: "item", needCategory: "free-giveaway", locationName: "terrigal_2260" },
+    complete: true,
+  },
+  {
+    // Asking for free help is a request, not a giveaway — money offer intact.
+    text: "I need free help moving a couch, offering $50",
+    expect: { offerType: "money", offerValue: "50", needCategory: undefined },
+    complete: false,
+  },
 ];
 
 describe("parser → wizard → schema round-trip battery", () => {
@@ -893,6 +921,67 @@ describe("parser → wizard → schema round-trip battery", () => {
     const atReview = driveToReview(wizard);
     const body = buildNeedSubmitBody("post", atReview.data);
     expectSafeParse(createNeedSchema.safeParse(body), "clash body");
+    assertCompatiblePair(body);
+  });
+});
+
+describe("giveaway round-trip", () => {
+  it("a giveaway broadcast posts free-form: no money, no contract question", () => {
+    const draft = parseCallOut(
+      "Giving away a couch, free pickup in Gosford",
+      CENTRAL_COAST_SUBURBS
+    );
+    expect(draft, "giveaway broadcast should parse into a draft").not.toBeNull();
+    if (!draft) return;
+    const { wizard, complete } = createCallOutWizard(draft);
+    expect(complete).toBe(true);
+
+    // The flow never contains the contract or dollar-value steps.
+    const fields = getSteps("post", wizard.data).map((s) => s.field);
+    expect(fields).not.toContain("requiresContract");
+    expect(fields).not.toContain("offerValue");
+    expect(fields).not.toContain("needValue");
+    // The review names the giveaway instead of showing a contract question.
+    expect(wizard.prompt).toContain("Free — nothing in return, no contract");
+    expect(advanceWizard(wizard, "/yes").done).toBe(true);
+
+    const body = buildNeedSubmitBody("post", wizard.data);
+    expect(body.needCategory).toBe("free-giveaway");
+    expect(body.offerType).toBe("item");
+    expect(body.requiresContract).toBe(false);
+    expect(body.offerValue).toBeUndefined();
+    expectSafeParse(createNeedSchema.safeParse(body), "giveaway body");
+    assertCompatiblePair(body);
+  });
+
+  it("picking the giveaway category mid-wizard skips the contract question", () => {
+    let w = createWizard("post");
+    for (const input of [
+      "detailed",
+      "Free couch",
+      "A decent couch, free to a good home",
+      "", // needValue
+      "", // deadline
+      "", // timeRange
+      "", // images
+      "item", // offerType
+      "free-giveaway", // needCategory
+    ]) {
+      w = advanceWizard(w, input).state;
+    }
+    expect(w.data.requiresContract).toBe(false);
+    // The very next question is the offer description — the dollar-value and
+    // contract steps are gone from the flow.
+    expect(w.prompt).toContain("Describe what you're offering");
+
+    const atReview = driveToReview(w);
+    expect(getSteps("post", atReview.data)[atReview.step].type).toBe("review");
+    expect(atReview.prompt).toContain("Free — nothing in return, no contract");
+
+    const body = buildNeedSubmitBody("post", atReview.data);
+    expect(body.needCategory).toBe("free-giveaway");
+    expect(body.requiresContract).toBe(false);
+    expectSafeParse(createNeedSchema.safeParse(body), "mid-wizard giveaway body");
     assertCompatiblePair(body);
   });
 });

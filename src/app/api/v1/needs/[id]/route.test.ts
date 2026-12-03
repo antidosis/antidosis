@@ -387,6 +387,85 @@ describe("PATCH /api/v1/needs/[id]", () => {
     expect(body.error).toBe("Can only edit open or archived needs");
   });
 
+  it("coerces requiresContract to false when patching a need to free-giveaway", async () => {
+    mockGetUser.mockResolvedValue({ data: { user: makeAuthUser() }, error: null });
+    mockProfileFindUnique.mockResolvedValue({
+      id: "profile-1",
+      mobileVerified: true,
+      bannedAt: null,
+    });
+    mockNeedFindUnique.mockResolvedValue({
+      posterId: "profile-1",
+      status: "open",
+      isLocal: true,
+      postedAs: "personal",
+      needCategory: "home",
+      offerType: "service",
+      urgency: 0,
+    });
+    mockNeedUpdate.mockResolvedValue({
+      id: "b1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+      needCategory: "free-giveaway",
+      poster: { id: "profile-1", fullName: "Test", avatarUrl: null },
+      requiredSkills: [],
+    });
+
+    const res = await PATCH(
+      makeRequest("http://localhost/api/v1/needs/need-1", {
+        method: "PATCH",
+        body: JSON.stringify({
+          needCategory: "free-giveaway",
+          offerType: "item",
+          requiresContract: true,
+        }),
+      }),
+      { params: { id: "b1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d" } }
+    );
+
+    expect(res.status).toBe(200);
+    const updateData = mockNeedUpdate.mock.calls[0][0].data;
+    expect(updateData.needCategory).toBe("free-giveaway");
+    expect(updateData.requiresContract).toBe(false);
+    expect(updateData.offerValue).toBeNull();
+    expect(updateData.needValue).toBeNull();
+  });
+
+  it("coerces requiresContract to false when the need is already a giveaway", async () => {
+    mockGetUser.mockResolvedValue({ data: { user: makeAuthUser() }, error: null });
+    mockProfileFindUnique.mockResolvedValue({
+      id: "profile-1",
+      mobileVerified: true,
+      bannedAt: null,
+    });
+    mockNeedFindUnique.mockResolvedValue({
+      posterId: "profile-1",
+      status: "open",
+      isLocal: true,
+      postedAs: "personal",
+      needCategory: "free-giveaway",
+      offerType: "item",
+      urgency: 0,
+    });
+    mockNeedUpdate.mockResolvedValue({
+      id: "b1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+      needCategory: "free-giveaway",
+      poster: { id: "profile-1", fullName: "Test", avatarUrl: null },
+      requiredSkills: [],
+    });
+
+    const res = await PATCH(
+      makeRequest("http://localhost/api/v1/needs/need-1", {
+        method: "PATCH",
+        body: JSON.stringify({ requiresContract: true }),
+      }),
+      { params: { id: "b1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d" } }
+    );
+
+    expect(res.status).toBe(200);
+    const updateData = mockNeedUpdate.mock.calls[0][0].data;
+    expect(updateData.requiresContract).toBe(false);
+  });
+
   it("returns 400 for invalid schema", async () => {
     mockGetUser.mockResolvedValue({ data: { user: makeAuthUser() }, error: null });
     mockProfileFindUnique.mockResolvedValue({

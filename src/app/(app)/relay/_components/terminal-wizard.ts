@@ -120,6 +120,18 @@ const OFFER_TYPE_CHOICES = [
   { value: "money", label: "Money (I'll pay cash)" },
 ];
 
+/**
+ * Offer-type choices for the current draft. A giveaway gives something away
+ * free — money is never an offer there, so the choice drops out (mirrors the
+ * web form snapping a giveaway's offer side off "money").
+ */
+function getOfferTypeChoices(data: WizardData) {
+  if (str(data.needCategory) === "free-giveaway") {
+    return OFFER_TYPE_CHOICES.filter((c) => c.value !== "money");
+  }
+  return OFFER_TYPE_CHOICES;
+}
+
 const CONTRACT_CHOICES = [
   { value: "yes", label: "Yes, require a formal contract" },
   { value: "no", label: "No, informal agreement is fine" },
@@ -218,12 +230,20 @@ const POST_WIZARD_STEPS: WizardStep[] = [
     type: "choice",
     prompt: "What are you offering in return?",
     choices: OFFER_TYPE_CHOICES,
-    validate: choiceValidator(["1", "2", "3", "service", "item", "money"]),
-    transform: (value) => {
+    validate: (value, data) => {
+      const choices = getOfferTypeChoices(data);
+      const v = value.trim();
+      const num = parseInt(v, 10);
+      if (!isNaN(num) && num >= 1 && num <= choices.length) return null;
+      if (choices.some((c) => c.value.toLowerCase() === v.toLowerCase())) return null;
+      return `Please choose one of: ${choices.map((c) => c.value).join(", ")}`;
+    },
+    transform: (value, data) => {
+      const choices = getOfferTypeChoices(data);
       const v = value.trim().toLowerCase();
       const num = parseInt(v, 10);
-      if (!isNaN(num) && num >= 1 && num <= OFFER_TYPE_CHOICES.length) {
-        return OFFER_TYPE_CHOICES[num - 1].value;
+      if (!isNaN(num) && num >= 1 && num <= choices.length) {
+        return choices[num - 1].value;
       }
       return v;
     },
@@ -558,6 +578,16 @@ export function createCallOutWizard(draft: CallOutDraft): {
     needCategory: draft.needCategory,
     destinationName: draft.destinationName,
   };
+  // A giveaway draft is always free-form: no contract, no dollar values, and
+  // a money offer snaps to goods — the wizard never asks about any of them
+  // (the API coerces the same server-side). Runs before the validation loop
+  // so the snapped values are what get validated.
+  if (str(data.needCategory) === "free-giveaway") {
+    data.requiresContract = false;
+    data.offerValue = undefined;
+    data.needValue = undefined;
+    if (str(data.offerType) === "money") data.offerType = "item";
+  }
   for (const step of POST_WIZARD_STEPS) {
     const value = data[step.field];
     if (typeof value !== "string" || !value) continue;
@@ -626,11 +656,17 @@ export function getPrompt(type: WizardState["type"], step: number, data: WizardD
     return `🧙 ${getWizardTitle(type)} (Step ${step + 1}/${getTotalSteps(type, data)})\n\n${s.prompt}\n${list}\n\n> `;
   }
 
-  let prompt = `🧙 ${getWizardTitle(type)} (Step ${step + 1}/${getTotalSteps(type, data)})\n\n${s.prompt}`;
+  const stepPrompt =
+    s.field === "offerType" && str(data.needCategory) === "free-giveaway"
+      ? "What are you giving away? A giveaway is free — nothing in return, so money isn't an option."
+      : s.prompt;
+  let prompt = `🧙 ${getWizardTitle(type)} (Step ${step + 1}/${getTotalSteps(type, data)})\n\n${stepPrompt}`;
   if (s.optional) prompt += " (optional, press Enter to skip)";
   if (s.placeholder) prompt += `\n[${s.placeholder}]`;
   if (s.choices && s.field !== "needCategory") {
-    prompt += "\n" + s.choices.map((c, i) => `   ${i + 1}. ${c.label}`).join("\n");
+    // The offer-type list is data-aware: giveaway drafts never see "money".
+    const choices = s.field === "offerType" ? getOfferTypeChoices(data) : s.choices;
+    prompt += "\n" + choices.map((c, i) => `   ${i + 1}. ${c.label}`).join("\n");
   }
   prompt += "\n\n> ";
   return prompt;
@@ -677,6 +713,15 @@ function withDestinationStep(steps: WizardStep[], data: WizardData): WizardStep[
   return insertBeforeReview(steps, DESTINATION_STEP);
 }
 
+/**
+ * Giveaways are always free-form: no contract question and no dollar-value
+ * prompts (mirrors the web form hiding both once the giveaway chip is on).
+ */
+function withoutGiveawaySteps(steps: WizardStep[], data: WizardData): WizardStep[] {
+  if (str(data.needCategory) !== "free-giveaway") return steps;
+  return steps.filter((s) => !["requiresContract", "offerValue", "needValue"].includes(s.field));
+}
+
 export function getSteps(type: WizardState["type"], data: WizardData): WizardStep[] {
   switch (type) {
     case "post": {
@@ -692,7 +737,7 @@ export function getSteps(type: WizardState["type"], data: WizardData): WizardSte
         const hidden = POST_WIZARD_STEPS.find((s) => s.field === editField && s.type !== "review");
         if (hidden) steps = insertBeforeReview(steps, hidden);
       }
-      return withDestinationStep(steps, data);
+      return withDestinationStep(withoutGiveawaySteps(steps, data), data);
     }
     case "review":
       return REVIEW_WIZARD_STEPS;
@@ -704,8 +749,11 @@ export function getSteps(type: WizardState["type"], data: WizardData): WizardSte
       // posted-as identity) — those never ship in a PATCH (see
       // buildNeedSubmitBody), same rule as images.
       return withDestinationStep(
-        POST_WIZARD_STEPS.filter(
-          (s) => !["postMode", "postedAs", "images", "offerImages", "needValue"].includes(s.field)
+        withoutGiveawaySteps(
+          POST_WIZARD_STEPS.filter(
+            (s) => !["postMode", "postedAs", "images", "offerImages", "needValue"].includes(s.field)
+          ),
+          data
         ),
         data
       );
@@ -919,8 +967,20 @@ export function advanceWizard(
   if (effectiveStep.field === "needCategory" && value !== "rideshare") {
     delete newData.destinationName;
   }
+  // Picking the giveaway category snaps the draft to free-form: no contract,
+  // no dollar values, and a money offer becomes goods (mirrors the web form).
+  if (effectiveStep.field === "needCategory" && value === "free-giveaway") {
+    newData.requiresContract = false;
+    delete newData.offerValue;
+    delete newData.needValue;
+    if (newData.offerType === "money") newData.offerType = "item";
+  }
 
-  const nextStep = state.step + 1;
+  // The step list can reshape with the answer just stored (a giveaway pick
+  // drops the contract/value steps, a rideshare pick splices the destination
+  // in) — continue from the current field's position in the NEW list.
+  const nextSteps = getSteps(state.type, newData);
+  const nextStep = nextSteps.findIndex((s) => s.field === effectiveStep.field) + 1;
   return {
     state: {
       ...state,
@@ -928,7 +988,7 @@ export function advanceWizard(
       data: newData,
       prompt: getPrompt(state.type, nextStep, newData),
     },
-    done: nextStep >= steps.length,
+    done: nextStep >= nextSteps.length,
     cancelled: false,
     goBack: false,
   };
@@ -1020,6 +1080,11 @@ function buildPostReview(data: WizardData): string {
       );
     }
   }
+  // Name the giveaway outright — with the contract and value rows gone, the
+  // review should say why rather than read like something's missing.
+  if (str(data.needCategory) === "free-giveaway") {
+    lines.push(`  │  ·  ${"Giveaway".padEnd(12)} Free — nothing in return, no contract`);
+  }
   return (
     `🧙 Review — Ready to Post?\n\n` +
     `  ┌─────────────────────────────────────────────────────────┐\n` +
@@ -1074,11 +1139,12 @@ function buildCredentialReview(data: WizardData): string {
 }
 
 function buildEditNeedReview(data: WizardData): string {
+  const giveaway = str(data.needCategory) === "free-giveaway";
   return (
     `🧙 Review — Save Changes?\n\n` +
     `  Title: ${str(data.title)}\n` +
     `  Description: ${truncate(str(data.description), 60)}\n` +
-    `  Offer: ${truncate(str(data.offerDescription), 60)} (${str(data.offerType)})\n` +
+    `  Offer: ${truncate(str(data.offerDescription), 60)} (${giveaway ? "giveaway — free, nothing in return" : str(data.offerType)})\n` +
     `  ${str(data.offerValue) ? `Value: $${str(data.offerValue)}\n` : ""}` +
     `  Location: ${str(data.locationName)}\n\n` +
     `  Save changes? /yes to confirm, /back to edit, /cancel to abort.`

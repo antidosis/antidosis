@@ -34,7 +34,10 @@ const OFFER_HINTS: Record<string, string> = {
   money: "e.g. $40 cash on completion",
 };
 
-const GIVEAWAY_OFFER_HINT = "e.g. Free — four succulents, pickup only";
+const GIVEAWAY_OFFER_HINTS: Record<string, string> = {
+  service: "e.g. A free haircut, or an hour of guitar lessons",
+  item: "e.g. Free — four succulents, pickup only",
+};
 
 const DEFAULT_HINTS: NeedFormHints = {
   title: "e.g. Help move a sofa this weekend",
@@ -52,7 +55,7 @@ export function needFormHints(
     description: needType ? DESCRIPTION_HINTS[needType] : DEFAULT_HINTS.description,
     offer:
       needType === "nothing"
-        ? GIVEAWAY_OFFER_HINT
+        ? (offerType && GIVEAWAY_OFFER_HINTS[offerType]) || GIVEAWAY_OFFER_HINTS.item
         : (offerType && OFFER_HINTS[offerType]) || DEFAULT_HINTS.offer,
   };
 }

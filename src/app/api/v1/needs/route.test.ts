@@ -383,6 +383,42 @@ describe("POST /api/v1/needs (participation gate)", () => {
     expect(createData.needValue).toBeNull();
   });
 
+  it("coerces requiresContract to false when creating a giveaway", async () => {
+    mockRateLimit.mockResolvedValue({ allowed: true });
+    mockProfileFindUnique.mockResolvedValue({
+      id: "profile-1",
+      mobileVerified: true,
+      bannedAt: null,
+      mobile: "+61400000000",
+    });
+    mockNeedCreate.mockImplementation(({ data }) => ({
+      id: "need-1",
+      ...data,
+      requiredSkills: [],
+    }));
+
+    const res = await POST(
+      makePost({
+        title: "Free lemon tree — just come grab it",
+        description: "Healthy potted lemon tree, moving house and can't take it.",
+        offerType: "item",
+        offerDescription: "Free — pickup Noraville",
+        needCategory: "free-giveaway",
+        isLocal: true,
+        locationName: "noraville_2263",
+        requiresContract: true,
+        requiredSkills: [],
+        images: [],
+        offerImages: [],
+      })
+    );
+
+    expect(res.status).toBe(201);
+    const createData = mockNeedCreate.mock.calls[0][0].data;
+    expect(createData.needCategory).toBe("free-giveaway");
+    expect(createData.requiresContract).toBe(false);
+  });
+
   it("rejects a giveaway that offers money", async () => {
     mockRateLimit.mockResolvedValue({ allowed: true });
     mockProfileFindUnique.mockResolvedValue({

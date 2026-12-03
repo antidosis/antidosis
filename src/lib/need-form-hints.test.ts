@@ -16,6 +16,47 @@ describe("needFormHints", () => {
     expect(hints.offer).toContain("Free —");
   });
 
+  it("suggests pickup-style copy for a giveaway of goods", () => {
+    const hints = needFormHints("nothing", "item");
+    expect(hints.offer).toContain("succulents");
+    expect(hints.offer).toContain("pickup");
+  });
+
+  it("suggests service-style copy for a giveaway of a service", () => {
+    const hints = needFormHints("nothing", "service");
+    expect(hints.offer).toContain("free haircut");
+    expect(hints.offer).toContain("guitar lessons");
+    expect(hints.offer).not.toContain("succulents");
+  });
+
+  it("falls back to the goods giveaway hint for an unknown giveaway offer type", () => {
+    expect(needFormHints("nothing", "money").offer).toContain("succulents");
+    expect(needFormHints("nothing", undefined).offer).toContain("succulents");
+  });
+
+  it("covers the full hints matrix", () => {
+    const matrix: Array<[Parameters<typeof needFormHints>[0], string | undefined, RegExp]> = [
+      ["service", "service", /gardening/i],
+      ["service", "item", /Weber BBQ/i],
+      ["service", "money", /\$40 cash/i],
+      ["item", "service", /gardening/i],
+      ["item", "item", /Weber BBQ/i],
+      ["item", "money", /\$40 cash/i],
+      ["money", "service", /gardening/i],
+      ["money", "item", /Weber BBQ/i],
+      ["money", "money", /\$40 cash/i],
+      ["nothing", "service", /haircut/i],
+      ["nothing", "item", /succulents/i],
+      [null, "service", /gardening/i],
+      [null, "item", /Weber BBQ/i],
+      [null, "money", /\$40 cash/i],
+      [null, undefined, /Two hours of gardening, or \$40/i],
+    ];
+    for (const [needType, offerType, offerPattern] of matrix) {
+      expect(needFormHints(needType, offerType).offer).toMatch(offerPattern);
+    }
+  });
+
   it("never suggests a sofa move on a giveaway", () => {
     const hints = needFormHints("nothing", "service");
     expect(hints.title).not.toContain("sofa");

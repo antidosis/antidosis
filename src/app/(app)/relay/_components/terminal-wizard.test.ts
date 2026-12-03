@@ -17,6 +17,7 @@ vi.mock("@/lib/categories", () => ({
     { value: "item", label: "Item" },
     { value: "money", label: "Money" },
     { value: "rideshare", label: "Rideshare / Lifts" },
+    { value: "free-giveaway", label: "Free / Giveaway" },
   ],
   INCOMPATIBLE_EXCHANGE_MODES: {} as Record<string, string[]>,
   getExchangeMode: ((v: string) =>
@@ -26,6 +27,7 @@ vi.mock("@/lib/categories", () => ({
         item: { label: "Item" },
         money: { label: "Money" },
         rideshare: { label: "Rideshare / Lifts" },
+        "free-giveaway": { label: "Free / Giveaway" },
       }) as Record<string, { label: string }>
     )[v]) as unknown as (
     value: string | null | undefined
@@ -1037,5 +1039,113 @@ describe("createCallOutWizard", () => {
     expect(answered.state.prompt).toContain("Ready to Post?");
     expect(answered.state.prompt).toContain("Destination");
     expect(answered.state.prompt).toContain("GOSFORD, NSW, 2250");
+  });
+});
+
+describe("giveaway drafts", () => {
+  const giveawayDraft = {
+    title: "Couch, free pickup",
+    description: "Giving away a couch, free pickup in Gosford",
+    offerType: "item" as const,
+    offerDescription: "A decent two-seater couch",
+    locationName: "gosford_2250",
+    needCategory: "free-giveaway",
+  };
+
+  it("lands a complete giveaway draft on a review that names the giveaway", () => {
+    const { wizard, complete } = createCallOutWizard(giveawayDraft);
+    expect(complete).toBe(true);
+    expect(wizard.prompt).toContain("Ready to Post?");
+    expect(wizard.prompt).toContain("Free / Giveaway");
+    expect(wizard.prompt).toContain("Free — nothing in return, no contract");
+    expect(wizard.prompt).not.toContain("Contract");
+  });
+
+  it("coerces a money offer off a giveaway draft instead of rejecting it", () => {
+    const { wizard, complete } = createCallOutWizard({
+      ...giveawayDraft,
+      offerType: "money" as const,
+      offerValue: "50",
+    });
+    expect(complete).toBe(true);
+    expect(wizard.data.offerType).toBe("item");
+    expect(wizard.data.offerValue).toBeUndefined();
+    expect(wizard.data.requiresContract).toBe(false);
+  });
+
+  it("never asks the contract or dollar-value questions, even in detailed mode", () => {
+    const fields = getSteps("post", {
+      postMode: "detailed",
+      needCategory: "free-giveaway",
+    }).map((s) => s.field);
+    expect(fields).not.toContain("requiresContract");
+    expect(fields).not.toContain("offerValue");
+    expect(fields).not.toContain("needValue");
+    expect(fields).toContain("offerType");
+  });
+
+  it("never asks the contract question when editing a giveaway need", () => {
+    const fields = getSteps("edit_need", { needCategory: "free-giveaway" }).map((s) => s.field);
+    expect(fields).not.toContain("requiresContract");
+    expect(fields).not.toContain("offerValue");
+  });
+
+  it("drops money from the offer-type choices for a giveaway", () => {
+    let wizard = createWizard("post", { needCategory: "free-giveaway" });
+    wizard = advanceWizard(wizard, "quick").state;
+    wizard = advanceWizard(wizard, "Free couch").state;
+    wizard = advanceWizard(wizard, "A decent couch, free to a good home").state;
+    expect(wizard.prompt).toContain("What are you giving away?");
+    expect(wizard.prompt).toContain("A service");
+    expect(wizard.prompt).toContain("An item");
+    expect(wizard.prompt).not.toContain("Money (I'll pay cash)");
+  });
+
+  it("rejects a money offer typed into a giveaway", () => {
+    let wizard = createWizard("post", { needCategory: "free-giveaway" });
+    wizard = advanceWizard(wizard, "quick").state;
+    wizard = advanceWizard(wizard, "Free couch").state;
+    wizard = advanceWizard(wizard, "A decent couch, free to a good home").state;
+    const result = advanceWizard(wizard, "money");
+    expect(result.state.prompt).toContain("Please choose one of: service, item");
+    expect(result.state.data.offerType).toBeUndefined();
+  });
+
+  it("snaps a money offer to goods when the giveaway category is picked mid-wizard", () => {
+    let wizard = createWizard("post");
+    const inputs = [
+      "detailed",
+      "Free couch",
+      "A decent couch, free to a good home",
+      "", // needValue
+      "", // deadline
+      "", // timeRange
+      "", // images
+      "money", // offerType
+      "free-giveaway", // needCategory
+    ];
+    for (const input of inputs) {
+      wizard = advanceWizard(wizard, input).state;
+    }
+    expect(wizard.data.offerType).toBe("item");
+    expect(wizard.data.requiresContract).toBe(false);
+    // The very next question is the offer description — the dollar-value and
+    // contract steps are gone from the flow.
+    expect(wizard.prompt).toContain("Describe what you're offering");
+    for (const input of ["A decent two-seater couch", "", "", "1", "Gosford"]) {
+      wizard = advanceWizard(wizard, input).state;
+    }
+    expect(wizard.prompt).toContain("Ready to Post?");
+    expect(wizard.prompt).toContain("Free — nothing in return, no contract");
+    expect(wizard.prompt).not.toContain("Contract");
+  });
+
+  it("keeps money on offer for ordinary needs", () => {
+    let wizard = createWizard("post");
+    wizard = advanceWizard(wizard, "quick").state;
+    wizard = advanceWizard(wizard, "Fix my fence").state;
+    wizard = advanceWizard(wizard, "The fence palings are falling off").state;
+    expect(wizard.prompt).toContain("What are you offering in return?");
+    expect(wizard.prompt).toContain("Money (I'll pay cash)");
   });
 });

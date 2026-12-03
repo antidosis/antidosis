@@ -191,8 +191,8 @@ export const POST = withApiHandler(async (req: NextRequest) => {
 
   // Giveaway integrity: a giveaway asks for nothing in return, so dollar
   // values are meaningless (and would pollute the SERR export, which reads
-  // offerValue as consideration received). A money offer contradicts the
-  // mode outright.
+  // offerValue as consideration received) and there is no exchange to
+  // contract. A money offer contradicts the mode outright.
   const isGiveaway = data.needCategory === "free-giveaway";
   if (isGiveaway && data.offerType === "money") {
     return NextResponse.json(
@@ -226,7 +226,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
       availableDays: data.availableDays ?? null,
       images: sanitizeUrlArray(data.images),
       offerImages: sanitizeUrlArray(data.offerImages),
-      requiresContract: data.requiresContract,
+      requiresContract: isGiveaway ? false : data.requiresContract,
       requiredSkills: {
         create: data.requiredSkills.map((name) => ({ name: sanitizePlainText(name) })),
       },

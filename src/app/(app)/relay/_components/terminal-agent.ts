@@ -262,7 +262,15 @@ export interface CallOutDraft {
 }
 
 const CALL_OUT_TRIGGER =
-  /^(?:i need|i want|looking for|help me find|can someone|need|anyone have|does anyone|iso|after\s+(?:a|an|the|some)|who can)\b/i;
+  /^(?:i need|i want|looking for|help me find|can someone|need|anyone have|does anyone|iso|after\s+(?:a|an|the|some)|who can|(?:i(?:'m| am)\s+)?giving\s+away|giveaway|free\s+to\s+a\s+good\s+home|free\s+(?:for\s+)?pick\s?-?up)\b/i;
+
+/**
+ * Giveaway phrasing — the poster is the GIVER ("giving away", "free to a good
+ * home"), not someone asking for free stuff. Bare "free" is deliberately not a
+ * signal: "I need free help moving" is a request, not a giveaway.
+ */
+const GIVEAWAY_SIGNALS =
+  /\b(giv(?:e|ing|es)\s+(?:it\s+|them\s+)?away|giveaway|free\s+to\s+a\s+good\s+home|free\s+(?:for\s+)?pick\s?-?up|for\s+free|freebies?|gratis)\b/i;
 
 // Chat that merely starts like a call-out ("I want to check my notifications")
 // is not a need. Checked against the opening words only, so a real broadcast
@@ -418,7 +426,7 @@ const CATEGORY_RULES: [RegExp, string][] = [
     /\b(tutor(?:ing)?|teach(?:ing)?|lessons?|learn(?:ing)?|mentor(?:ing)?|coach(?:ing)?)\b/i,
     "learning-mentoring",
   ],
-  [/\b(give ?away|free(?:bies)?|gratis)\b/i, "free-giveaway"],
+  [GIVEAWAY_SIGNALS, "free-giveaway"],
   [/\b(volunteer(?:ing)?|community|charity|neighbou?rs?)\b/i, "community-help"],
   [
     /\b(design(?:ers?|ing)?|logo|art(?:work)?|music|photography|photos?|video|creative|draw(?:ing)?|paint(?:ing)?|mix(?:ing)?)\b/i,
@@ -458,9 +466,16 @@ export function parseCallOut(
     .trim();
   if (needCore.length < 4) return null;
 
-  const offerType = offerPart ? inferOfferType(offerPart) : "money";
+  const giveaway = GIVEAWAY_SIGNALS.test(trimmed);
 
+  let offerType = offerPart ? inferOfferType(offerPart) : "money";
   let needCategory = inferNeedCategory(needCore);
+  if (giveaway) {
+    needCategory = "free-giveaway";
+    // A giveaway can't offer money in return — snap to goods, same as the
+    // web form snapping a giveaway's offer side off "money".
+    if (offerType === "money") offerType = "item";
+  }
   // An inferred mode that clashes with the offer type would pre-fill an
   // invalid combination — drop it and leave the category for the wizard.
   if (needCategory && (INCOMPATIBLE_EXCHANGE_MODES[offerType] || []).includes(needCategory)) {
@@ -471,17 +486,21 @@ export function parseCallOut(
 
   // A dollar value only counts with explicit money context, and only from the
   // offer half — "a $200 lawnmower fixed, offering my whipper snipper" must
-  // not price the offer at $200.
+  // not price the offer at $200. Giveaways never carry a dollar value.
   const valueMatch =
     offerPart.match(/\$(\d+(?:\.\d{1,2})?)/) ??
     offerPart.match(/\b(\d+(?:\.\d{1,2})?)\s*(?:dollars|bucks|aud)\b/i);
 
+  const title = titleFrom(needCore, location?.name);
+
   return {
-    title: titleFrom(needCore, location?.name),
+    title,
     description: trimmed,
     offerType,
-    offerDescription: offerPart || undefined,
-    offerValue: offerPart ? valueMatch?.[1] : undefined,
+    // With no offer half, a giveaway's offer IS the thing being given away —
+    // the broadcast itself describes it.
+    offerDescription: offerPart || (giveaway ? title : undefined),
+    offerValue: !giveaway && offerPart ? valueMatch?.[1] : undefined,
     locationName: location?.formatted ?? location?.name,
     needCategory,
     destinationName: destination?.formatted ?? destination?.name,

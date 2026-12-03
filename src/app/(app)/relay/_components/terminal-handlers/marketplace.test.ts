@@ -196,6 +196,17 @@ describe("marketplace handlers", () => {
         "error"
       );
     });
+
+    it("treats giveaway-style free text as a browse query, never a post", async () => {
+      // Typed needs route to free-giveaway through call-out drafting
+      // (parseCallOut); /needs stays a pure browse command.
+      mockRoutes({ "/api/v1/needs": { needs: [] } });
+      const ctx = makeCtx({ args: ["free", "couch", "giveaway"] });
+      await handleNeeds(ctx);
+      expect(calls()[0]).toEqual({ url: "/api/v1/needs", method: "GET", body: undefined });
+      expect(ctx.setWizard).not.toHaveBeenCalled();
+      expect(calls().some((c) => c.method === "POST")).toBe(false);
+    });
   });
 
   describe("handleNeed", () => {
