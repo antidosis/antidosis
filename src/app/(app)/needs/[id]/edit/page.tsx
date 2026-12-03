@@ -407,6 +407,7 @@ export default function EditNeedPage() {
                     type="button"
                     variant="outline"
                     onClick={() => setValue("offerType", type)}
+                    aria-pressed={offerType === type}
                     className={`flex flex-col items-center gap-2 h-auto py-4 px-2 ${
                       offerType === type
                         ? "border-sun bg-sun/5 text-gold hover:bg-sun/10 hover:text-gold"
@@ -416,10 +417,22 @@ export default function EditNeedPage() {
                     {type === "service" && <Wrench className="h-5 w-5" />}
                     {type === "item" && <Package className="h-5 w-5" />}
                     {type === "money" && <CircleDollarSign className="h-5 w-5" />}
-                    <span className="text-sm font-medium capitalize">{type}</span>
+                    <span className="text-sm font-medium capitalize">
+                      {type === "item" ? "Goods" : type}
+                    </span>
                   </Button>
                 ))}
               </div>
+              {needType === "nothing" && (
+                <div className="rounded border border-ember/30 bg-ember/[0.06] p-3.5 text-xs leading-relaxed text-ash">
+                  <p className="font-medium text-parchment">Giveaways are genuinely free.</p>
+                  <p className="mt-1">
+                    In-person hand-over only — never ask for postage money, deposits or
+                    &ldquo;fees&rdquo;. Members can report free-plus-fees listings, and completed
+                    giveaways build your Giving back record rather than your star rating.
+                  </p>
+                </div>
+              )}
               <div className="space-y-2">
                 <Label className="text-xs text-ash">Exchange type (optional)</Label>
                 <div className="flex flex-wrap gap-2">

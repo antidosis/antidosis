@@ -13,6 +13,7 @@ import {
   Clock,
   Info,
   ShieldAlert,
+  Gift,
 } from "lucide-react";
 
 import { ReportButton } from "@/components/report-button";
@@ -218,6 +219,20 @@ export function NeedContent({ need, descExpanded, onToggleDesc }: NeedContentPro
               Care &amp; support work — if this involves children, older people or people with
               disability, ask for a verified Working With Children Check or criminal history check
               before agreeing. Verified credentials show on the helper&apos;s profile.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* ========== GIVEAWAY NOTICE ========== */}
+      {need.needCategory === "free-giveaway" && (
+        <div className="bg-ember/10 border border-ember/30 p-3 mb-6">
+          <div className="flex items-start gap-2">
+            <Gift className="h-3.5 w-3.5 text-ember mt-0.5 flex-shrink-0" />
+            <p className="text-xs text-parchment">
+              This is a genuine giveaway — free, with nothing expected in return. Never pay postage,
+              deposits or &ldquo;fees&rdquo; to claim it, and meet in person. Anything else, report
+              the listing.
             </p>
           </div>
         </div>
