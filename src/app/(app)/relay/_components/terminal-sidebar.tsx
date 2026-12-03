@@ -66,7 +66,7 @@ export function TerminalSidebar({
 
   return (
     <div
-      className={`${sidebarOpen ? "translate-x-0" : "-translate-x-full"} fixed inset-y-0 left-0 z-50 flex w-[240px] max-w-[85vw] flex-col overflow-y-auto overflow-x-hidden border-r transition-transform duration-200 md:static md:translate-x-0`}
+      className={`${sidebarOpen ? "translate-x-0" : "-translate-x-full"} fixed inset-y-0 left-0 z-50 flex w-[280px] max-w-[85vw] flex-col overflow-y-auto overflow-x-hidden border-r transition-transform duration-200 md:static md:w-[240px] md:translate-x-0`}
       style={{ borderColor: "var(--term-border)", background: "var(--term-sidebar-bg)" }}
     >
       <div className="flex justify-end p-2 md:hidden">

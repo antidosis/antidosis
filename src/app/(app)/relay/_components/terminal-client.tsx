@@ -25,7 +25,6 @@ import {
   Info,
 } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
 import type { ApiAcceptance, ApiContract } from "@/lib/api-types";
 import { CENTRAL_COAST_SUBURBS } from "@/lib/data/central-coast-suburbs";
 import { compressImage } from "@/lib/image-compress";
@@ -887,9 +886,22 @@ export default function TerminalClient() {
     }
   }, [user, activeContext, myProfile]);
 
-  // Focus input on mount
+  // Focus input on mount — desktop only; on mobile an auto-focused field
+  // pops the keyboard over the room drawer before the member has chosen a room.
   useEffect(() => {
-    inputRef.current?.focus();
+    if (!window.matchMedia("(max-width: 767px)").matches) {
+      inputRef.current?.focus();
+    }
+  }, []);
+
+  // Mobile: the room list starts open so stations/channels are discoverable —
+  // picking a room (or tapping outside) collapses it, the header button
+  // brings it back. Runs post-mount to avoid a hydration mismatch.
+  useEffect(() => {
+    if (window.matchMedia("(max-width: 767px)").matches) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time drawer gate reading viewport before first interaction
+      setSidebarOpen(true);
+    }
   }, []);
 
   const toggleVoice = useCallback(() => {
@@ -2303,20 +2315,23 @@ export default function TerminalClient() {
       <div className="flex min-w-0 flex-1 flex-col" style={{ background: "var(--term-bg)" }}>
         {/* Header */}
         <div
-          className="flex shrink-0 items-center justify-between px-4 py-1.5 text-[12px]"
+          className="flex shrink-0 items-center justify-between px-3 py-2 text-[12px] md:px-4 md:py-1.5"
           style={{ borderBottom: "1px solid var(--term-border)" }}
         >
-          <div className="flex items-center gap-3">
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-6 w-6 md:hidden"
-              style={{ color: "var(--term-muted)" }}
+          <div className="flex min-w-0 items-center gap-2 md:gap-3">
+            <button
+              type="button"
               onClick={() => setSidebarOpen(true)}
+              className="flex min-h-[40px] items-center gap-1.5 rounded border px-2.5 text-[12px] font-medium md:hidden"
+              style={{ borderColor: "var(--term-border)", color: "var(--term-accent)" }}
+              title="Stations, channels and direct messages"
             >
               <Menu className="h-4 w-4" />
-            </Button>
-            <span style={{ color: "var(--term-muted)" }}>antidosis relay v2.0.0</span>
+              Rooms
+            </button>
+            <span className="hidden md:inline" style={{ color: "var(--term-muted)" }}>
+              antidosis relay v2.0.0
+            </span>
             <button
               type="button"
               onClick={() => setShowMeshInfo(true)}
@@ -2404,7 +2419,13 @@ export default function TerminalClient() {
           scrollRef={scrollRef}
         />
         {/* Input */}
-        <div className="shrink-0 px-4 py-1.5" style={{ borderTop: "1px solid var(--term-border)" }}>
+        <div
+          className="shrink-0 px-3 py-2 md:px-4 md:py-1.5"
+          style={{
+            borderTop: "1px solid var(--term-border)",
+            paddingBottom: "max(0.5rem, env(safe-area-inset-bottom))",
+          }}
+        >
           {replyingTo && (
             <div
               className="mb-2 flex items-center gap-2 border-l-2 pl-2 text-[11px]"
@@ -2478,16 +2499,18 @@ export default function TerminalClient() {
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 disabled={uploading}
-                className="disabled:opacity-50"
+                className="flex h-10 w-10 items-center justify-center disabled:opacity-50 md:h-auto md:w-auto"
                 style={{ color: "var(--term-muted)" }}
               >
                 {uploading ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <Loader2 className="h-5 w-5 animate-spin md:h-4 md:w-4" />
                 ) : (
-                  <Paperclip className="h-4 w-4" />
+                  <Paperclip className="h-5 w-5 md:h-4 md:w-4" />
                 )}
               </button>
-              <span style={{ color: "var(--term-accent)" }}>»</span>
+              <span className="hidden md:inline" style={{ color: "var(--term-accent)" }}>
+                »
+              </span>
               <input
                 ref={inputRef}
                 type="text"
@@ -2520,14 +2543,15 @@ export default function TerminalClient() {
                             : "Tune into a channel first..."
                 }
                 disabled={uploading}
-                className="flex-1 bg-transparent py-1 text-[13px] outline-none"
+                className="min-h-[44px] flex-1 bg-transparent py-2 text-[16px] outline-none md:min-h-0 md:py-1 md:text-[13px]"
                 style={{ color: "var(--term-text)" }}
               />
               <button
                 type="button"
                 disabled={wizardHere || !!pendingChoicesHere || uploading}
                 className={
-                  (isListening ? "animate-pulse " : "") + "disabled:opacity-30 select-none"
+                  (isListening ? "animate-pulse " : "") +
+                  "disabled:opacity-30 select-none flex h-10 w-10 items-center justify-center md:h-auto md:w-auto"
                 }
                 style={{ color: isListening ? "var(--term-error)" : "var(--term-muted)" }}
                 title={
@@ -2589,15 +2613,20 @@ export default function TerminalClient() {
                   }
                 }}
               >
-                {isListening ? <Mic className="h-4 w-4" /> : <MicOff className="h-4 w-4" />}
+                {isListening ? (
+                  <Mic className="h-5 w-5 md:h-4 md:w-4" />
+                ) : (
+                  <MicOff className="h-5 w-5 md:h-4 md:w-4" />
+                )}
               </button>
               <div className="relative">
                 <button
                   type="button"
                   onClick={() => setShowInputEmojiPicker((v) => !v)}
+                  className="flex h-10 w-10 items-center justify-center md:h-auto md:w-auto"
                   style={{ color: "var(--term-muted)" }}
                 >
-                  <Smile className="h-4 w-4" />
+                  <Smile className="h-5 w-5 md:h-4 md:w-4" />
                 </button>
                 {showInputEmojiPicker && (
                   <div
@@ -2640,9 +2669,9 @@ export default function TerminalClient() {
                   uploading
                 }
                 style={{ color: "var(--term-accent)" }}
-                className="disabled:opacity-30"
+                className="flex h-10 w-10 items-center justify-center disabled:opacity-30 md:h-auto md:w-auto"
               >
-                <Send className="h-4 w-4" />
+                <Send className="h-5 w-5 md:h-4 md:w-4" />
               </button>
             </form>
           )}

@@ -60,7 +60,6 @@ function boxedLines(activeContext: ActiveContext | null): { text: string; tone: 
 }
 
 export function TerminalMasthead({ activeContext }: { activeContext: ActiveContext | null }) {
-  const room = roomIntro(activeContext);
   const toneColor = (tone: string) =>
     tone === "art"
       ? "var(--term-accent)"
@@ -68,33 +67,21 @@ export function TerminalMasthead({ activeContext }: { activeContext: ActiveConte
         ? "var(--term-success)"
         : "var(--term-border)";
 
+  // The full boxed art renders at every size — the font scales down on
+  // narrow screens so the 52-column box always fits (9px mono ≈ 5.4px per
+  // character ≈ 281px wide, safe on 320px phones). Clipping is the fallback,
+  // never a sideways push.
   return (
-    <div className="shrink-0 select-none overflow-hidden px-4 pt-2" aria-hidden="true">
-      {/* Full art — desktop */}
-      <div className="hidden md:block">
-        {boxedLines(activeContext).map((line, i) => (
-          <div
-            key={i}
-            className="whitespace-pre font-mono text-[11px] leading-[1.15]"
-            style={{ color: toneColor(line.tone) }}
-          >
-            {line.text}
-          </div>
-        ))}
-      </div>
-      {/* Compact signal line — mobile. Lines truncate rather than push the
-          layout sideways on narrow (320px) screens. */}
-      <div className="min-w-0 md:hidden">
+    <div className="shrink-0 select-none overflow-hidden px-2 pt-2 md:px-4" aria-hidden="true">
+      {boxedLines(activeContext).map((line, i) => (
         <div
-          className="truncate whitespace-pre font-mono text-[11px]"
-          style={{ color: "var(--term-accent)" }}
+          key={i}
+          className="whitespace-pre font-mono text-[9px] leading-[1.2] min-[420px]:text-[10px] md:text-[11px] md:leading-[1.15]"
+          style={{ color: toneColor(line.tone) }}
         >
-          {"» ANTIDOSIS RELAY — ask · trade · help"}
+          {line.text}
         </div>
-        <div className="truncate font-mono text-[11px]" style={{ color: "var(--term-success)" }}>
-          {room.glyph} {room.text}
-        </div>
-      </div>
+      ))}
     </div>
   );
 }
