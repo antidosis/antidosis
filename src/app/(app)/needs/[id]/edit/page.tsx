@@ -390,10 +390,6 @@ export default function EditNeedPage() {
                 </div>
               ) : isCommunityAsk ? (
                 <>
-                  <p className="text-[11px] text-ash">
-                    asks run for 14 days, then expire on their own — once someone accepts, it stays
-                    up until you&apos;re done
-                  </p>
                   <div className="space-y-2">
                     <Label>
                       Required Skills <span className="text-ash font-normal">(optional)</span>
@@ -562,9 +558,11 @@ export default function EditNeedPage() {
                 <div className="rounded border border-ember/30 bg-ember/[0.06] p-3.5 text-xs leading-relaxed text-ash">
                   <p className="font-medium text-parchment">Community asks are for genuine need.</p>
                   <p className="mt-1">
-                    You can have up to {GIFT_REQUEST_OPEN_LIMIT} open at a time. Helping with an ask
-                    builds the helper&apos;s Giving back record, never star ratings. Never send
-                    money to someone offering to &ldquo;help&rdquo;.
+                    You can have up to {GIFT_REQUEST_OPEN_LIMIT} open at a time, and you can delete
+                    an ask whenever you like. Every ask stays live for 14 days, then expires on its
+                    own — but once a helper accepts, it stays up until the job is done. Helping with
+                    an ask builds the helper&apos;s Giving back record, never star ratings. Never
+                    send money to someone offering to &ldquo;help&rdquo;.
                   </p>
                 </div>
               )}
