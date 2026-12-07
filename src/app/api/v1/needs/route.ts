@@ -6,6 +6,7 @@ import { withApiHandler } from "@/lib/api-handler";
 import { auditLog, getClientInfo } from "@/lib/audit";
 import { getBusinessPostingEligibility } from "@/lib/business-posting";
 import { GIFT_REQUEST_OPEN_LIMIT, giftRequestExpiry, giveawayExpiry } from "@/lib/categories";
+import { moderationFlagValue, rejectionMessage, screenContent } from "@/lib/content-screen";
 import { isValidCentralCoastSuburb } from "@/lib/data/central-coast-suburbs";
 import { sendAdminAlert, sendRegulatedWorkEmail } from "@/lib/email";
 import { awardXp } from "@/lib/gamification";
@@ -261,6 +262,58 @@ export const POST = withApiHandler(async (req: NextRequest) => {
 
   const freeExchange = isGiveaway || isGiftRequest;
 
+  // Prohibited-content screening. Deny-tier terms (explicit solicitation,
+  // named weapons/drugs) reject the post outright and alert the admin
+  // inbox; flag-tier terms (ambiguous phrasing) quarantine the post —
+  // it's created but hidden from the public list until an admin reviews.
+  const screenHit = screenContent(
+    data.title,
+    data.description,
+    primaryOffer?.offerDescription ?? data.offerDescription,
+    ...(offerLines?.map((line) => line.description) ?? [])
+  );
+  if (screenHit?.tier === "deny") {
+    try {
+      await sendAdminAlert("Prohibited content blocked at posting", [
+        `Member: ${user.email || user.id}`,
+        `Category: ${screenHit.category} (matched "${screenHit.term}")`,
+        `Title: "${data.title}"`,
+      ]);
+    } catch (alertErr) {
+      logger.error(
+        "Prohibited-content alert failed:",
+        alertErr instanceof Error ? alertErr : undefined
+      );
+    }
+    const { ip, userAgent } = getClientInfo(req);
+    await auditLog({
+      event: "PROHIBITED_CONTENT_BLOCKED",
+      userId: user.id,
+      email: user.email,
+      ip,
+      userAgent,
+      path: "/api/v1/needs",
+      metadata: { category: screenHit.category, term: screenHit.term, title: data.title },
+    });
+    return NextResponse.json(
+      { error: rejectionMessage(screenHit), code: "PROHIBITED_CONTENT" },
+      { status: 400 }
+    );
+  }
+  const moderationFlag = screenHit?.tier === "flag" ? moderationFlagValue(screenHit) : null;
+  if (moderationFlag) {
+    try {
+      await sendAdminAlert("Post quarantined for content review", [
+        `Member: ${user.email || user.id}`,
+        `Flag: ${moderationFlag}`,
+        `Title: "${data.title}"`,
+        "Review in the admin dashboard — clear the flag to publish, or remove the post.",
+      ]);
+    } catch (alertErr) {
+      logger.error("Quarantine alert failed:", alertErr instanceof Error ? alertErr : undefined);
+    }
+  }
+
   const need = await prisma.need.create({
     data: {
       posterId: profile.id,
@@ -306,6 +359,8 @@ export const POST = withApiHandler(async (req: NextRequest) => {
       images: isGiveaway ? [] : sanitizeUrlArray(data.images),
       offerImages: isGiftRequest ? [] : sanitizeUrlArray(data.offerImages),
       requiresContract: freeExchange ? false : data.requiresContract,
+      moderationFlag,
+      moderationFlaggedAt: moderationFlag ? new Date() : null,
       requiredSkills: {
         create: data.requiredSkills.map((name) => ({ name: sanitizePlainText(name) })),
       },

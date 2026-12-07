@@ -15,6 +15,7 @@ import { ADMIN_TABS, parseAdminTab, type AdminTabId } from "./_components/admin-
 import type { AdminAlerts } from "./_components/admin-types";
 import { DisputesSection } from "./_components/disputes-section";
 import { EmailsSection } from "./_components/emails-section";
+import { FlaggedNeedsSection } from "./_components/flagged-needs-section";
 import { MeshSection } from "./_components/mesh-section";
 import { OverviewSection } from "./_components/overview-section";
 import { ReportsSection } from "./_components/reports-section";
@@ -165,6 +166,8 @@ function AdminPageInner() {
       {visitedTabs.has("reports") && (
         <div role="tabpanel" hidden={activeTab !== "reports"}>
           <ReportsSection />
+          <div className="divider my-8" />
+          <FlaggedNeedsSection />
           <div className="divider my-8" />
           <DisputesSection />
         </div>

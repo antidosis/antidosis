@@ -213,6 +213,12 @@ model Need {
   // boosted today — readers treat a null boostedUntil as a normal listing.
   boostTier          String?   @map("boost_tier")
   boostedUntil       DateTime? @map("boosted_until")
+  // Content-screening quarantine: set when a suggestive (flag-tier) term is
+  // detected at post/edit time. Flagged needs are hidden from the public
+  // list until an admin clears the flag — null means clean or cleared.
+  moderationFlag      String?   @map("moderation_flag")
+  moderationFlaggedAt DateTime? @map("moderation_flagged_at")
+
   createdAt          DateTime  @default(now()) @map("created_at")
   updatedAt          DateTime  @updatedAt @map("updated_at")
 

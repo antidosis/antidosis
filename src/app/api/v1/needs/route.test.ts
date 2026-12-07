@@ -1100,3 +1100,89 @@ describe("POST /api/v1/needs (offers v2)", () => {
     expect(mockNeedCreate).not.toHaveBeenCalled();
   });
 });
+
+describe("POST /api/v1/needs (content screening)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockDetectRegulatedWork.mockReturnValue(null);
+    mockRateLimit.mockResolvedValue({ allowed: true });
+    mockGetUser.mockResolvedValue({
+      data: {
+        user: { id: "user-1", email: "test@example.com", email_confirmed_at: "2024-01-01" },
+      },
+      error: null,
+    });
+    mockProfileFindUnique.mockResolvedValue({
+      id: "profile-1",
+      mobileVerified: true,
+      bannedAt: null,
+      mobile: "+61400000000",
+    });
+    mockNeedCreate.mockImplementation(({ data }: { data: Record<string, unknown> }) => ({
+      id: "need-1",
+      ...data,
+      requiredSkills: [],
+    }));
+  });
+
+  function makePost(body?: Record<string, unknown>): NextRequest {
+    return new Request("http://localhost/api/v1/needs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: body ? JSON.stringify(body) : undefined,
+    }) as NextRequest;
+  }
+
+  const base = {
+    title: "Help in the garden",
+    description: "Two hours of weeding and mulching before Saturday.",
+    offerType: "money",
+    offerDescription: "$50 cash",
+    isLocal: true,
+    locationName: "terrigal_2260",
+    requiredSkills: [],
+    images: [],
+    offerImages: [],
+  };
+
+  it("deny-tier terms reject the post with PROHIBITED_CONTENT and alert the admin", async () => {
+    const res = await POST(makePost({ ...base, title: "Escort services available tonight" }));
+    const body = await res.json();
+
+    expect(res.status).toBe(400);
+    expect(body.code).toBe("PROHIBITED_CONTENT");
+    expect(body.error).toContain("never permitted");
+    expect(mockNeedCreate).not.toHaveBeenCalled();
+    expect(mockSendAdminAlert).toHaveBeenCalledWith(
+      "Prohibited content blocked at posting",
+      expect.arrayContaining([expect.stringContaining("escort")])
+    );
+  });
+
+  it("flag-tier terms quarantine the post: created, flagged, hidden, alerted", async () => {
+    const res = await POST(
+      makePost({
+        ...base,
+        title: "Relaxing massage after your garden help",
+        description: "Two hours of weeding and mulching, then a full service massage.",
+      })
+    );
+
+    expect(res.status).toBe(201);
+    const createData = mockNeedCreate.mock.calls[0][0].data;
+    expect(createData.moderationFlag).toBe("adult:full service");
+    expect(createData.moderationFlaggedAt).toBeInstanceOf(Date);
+    expect(mockSendAdminAlert).toHaveBeenCalledWith(
+      "Post quarantined for content review",
+      expect.arrayContaining([expect.stringContaining("adult:full service")])
+    );
+  });
+
+  it("clean posts carry no flag", async () => {
+    const res = await POST(makePost(base));
+
+    expect(res.status).toBe(201);
+    const createData = mockNeedCreate.mock.calls[0][0].data;
+    expect(createData.moderationFlag).toBeNull();
+  });
+});

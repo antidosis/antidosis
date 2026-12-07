@@ -66,6 +66,8 @@ const REPORT_REASON_LABEL: Record<string, string> = {
   scam: "Scam or fraud",
   phishing: "Phishing or malicious link",
   malicious_listing: "Fake or misleading listing",
+  prohibited_item: "Prohibited item (weapons, drugs, stolen goods)",
+  adult_content: "Sexual services or adult content",
   safety: "Safety concern",
   harassment: "Harassment",
   abuse: "Abusive content",

@@ -264,6 +264,69 @@ export default function TermsPage() {
             <li>Use the Service to transmit unsolicited commercial messages (spam)</li>
           </ul>
           <p className="mb-3">
+            <strong>Prohibited content and items.</strong> The following are never permitted on
+            Antidosis, whether posted as a need, an offer, a giveaway, a store listing, a directory
+            profile, a relay message, or a direct agreement — regardless of their legality outside
+            the platform:
+          </p>
+          <ul className="list-disc pl-5 space-y-1 mb-3">
+            <li>
+              <strong>Weapons and dangerous items</strong> — firearms, gun parts, ammunition,
+              airsoft or gel blasters, knives designed or carried as weapons, tasers, pepper spray,
+              batons, crossbows, explosives, and fireworks
+            </li>
+            <li>
+              <strong>Drugs and paraphernalia</strong> — illegal drugs, prescription or
+              pharmacist-only medication offered without a prescription, and drug paraphernalia
+            </li>
+            <li>
+              <strong>Sexual services and adult content</strong> — offers or requests for sexual
+              services, escort or &ldquo;companionship&rdquo; arrangements, solicitation, and
+              pornographic or sexually explicit images, descriptions, or links
+            </li>
+            <li>
+              <strong>Stolen, counterfeit, or unsafe goods</strong> — stolen property, serial
+              numbers removed or defaced, counterfeit or pirated goods, and recalled or dangerous
+              products
+            </li>
+            <li>
+              <strong>Age-restricted sales</strong> — alcohol, tobacco, vapes, and nicotine products
+              (we cannot verify age on the platform)
+            </li>
+            <li>
+              <strong>Live animals</strong> — buying, selling, or trading animals; free rehoming
+              giveaways are welcome but must follow NSW desexing, microchipping, and welfare rules
+            </li>
+            <li>
+              <strong>Human remains, body parts, and biological material</strong>
+            </li>
+            <li>
+              <strong>Personal documents and data</strong> — passports, licences, Medicare cards,
+              bank or identity details, and sale or transfer of online accounts
+            </li>
+            <li>
+              <strong>Hazardous materials</strong> — industrial chemicals, asbestos, and other
+              dangerous substances outside a licensed, professional context
+            </li>
+            <li>
+              <strong>Gambling</strong> — lottery tickets, betting or bookmaking services, and
+              gaming machines
+            </li>
+            <li>
+              <strong>Anything illegal to sell or supply in NSW or Australia</strong>, and any
+              regulated service offered without the verified credential our platform requires
+              (licensed trades, working with children or vulnerable people, security work, and the
+              like — see the regulated-work rules below)
+            </li>
+          </ul>
+          <p className="mb-3">
+            If you see any of these, report the post or profile — the report form has
+            &ldquo;Prohibited item&rdquo; and &ldquo;Sexual services or adult content&rdquo;
+            options. Prohibited-content reports are prioritised in the review queue, and posting any
+            of the above is severe abuse: content is removed and the account may be banned
+            immediately, including at the mobile-number and IP level.
+          </p>
+          <p className="mb-3">
             We reserve the right to investigate and take appropriate legal action against anyone who
             violates these provisions, including removing content, suspending or terminating
             accounts, and reporting violations to law enforcement authorities.

@@ -5,7 +5,9 @@ import { type Prisma } from "@prisma/client";
 import { withApiHandler } from "@/lib/api-handler";
 import { getBusinessPostingEligibility } from "@/lib/business-posting";
 import { GIFT_REQUEST_OPEN_LIMIT, giftRequestExpiry, giveawayExpiry } from "@/lib/categories";
+import { moderationFlagValue, rejectionMessage, screenContent } from "@/lib/content-screen";
 import { isValidCentralCoastSuburb } from "@/lib/data/central-coast-suburbs";
+import { sendAdminAlert } from "@/lib/email";
 import { primaryOfferFields, stripOfferValues } from "@/lib/need-offers";
 import { requireVerifiedParticipation } from "@/lib/participation";
 import { prisma } from "@/lib/prisma";
@@ -417,6 +419,43 @@ export const PATCH = withApiHandler(
     if (data.allowUrgentContact !== undefined && effectiveCategory !== "free-giveaway")
       updateData.allowUrgentContact = data.allowUrgentContact;
     if (nextUrgency < 7) updateData.allowUrgentContact = false;
+
+    // Prohibited-content screening on the fields being changed (same tiers
+    // as creation: deny rejects, flag quarantines for admin review).
+    const screenHit = screenContent(
+      data.title,
+      data.description,
+      data.offerDescription,
+      ...(nextOfferLines?.map((line) => line.description) ?? [])
+    );
+    if (screenHit?.tier === "deny") {
+      try {
+        await sendAdminAlert("Prohibited content blocked at edit", [
+          `Member: ${user.email || user.id}`,
+          `Need: ${needId}`,
+          `Category: ${screenHit.category} (matched "${screenHit.term}")`,
+        ]);
+      } catch {
+        // Never block the rejection on an email failure.
+      }
+      return NextResponse.json(
+        { error: rejectionMessage(screenHit), code: "PROHIBITED_CONTENT" },
+        { status: 400 }
+      );
+    }
+    if (screenHit?.tier === "flag") {
+      updateData.moderationFlag = moderationFlagValue(screenHit);
+      updateData.moderationFlaggedAt = new Date();
+      try {
+        await sendAdminAlert("Edited post quarantined for content review", [
+          `Member: ${user.email || user.id}`,
+          `Need: ${needId}`,
+          `Flag: ${moderationFlagValue(screenHit)}`,
+        ]);
+      } catch {
+        // Alert failure must not block the edit.
+      }
+    }
     if (
       data.deadline !== undefined &&
       effectiveCategory !== "gift-request" &&

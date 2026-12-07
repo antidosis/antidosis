@@ -85,6 +85,9 @@ export async function getPublicNeeds({
   if (location) where.locationName = { contains: location, mode: "insensitive" };
   if (category && EXCHANGE_MODE_VALUES.includes(category)) where.needCategory = category;
   if (skill) where.requiredSkills = { some: { name: { contains: skill, mode: "insensitive" } } };
+  // Content-screening quarantine: flagged posts stay the poster's but are
+  // hidden from everyone until an admin clears the flag.
+  where.moderationFlag = null;
 
   const [needs, total, offerTypesWithNeeds, categoriesWithNeeds, skillsWithNeeds] =
     await Promise.all([

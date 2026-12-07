@@ -10,6 +10,7 @@ import {
   Globe,
   Handshake,
   Lock,
+  ShieldBan,
   ShieldCheck,
   Stamp,
   Store,
@@ -78,6 +79,12 @@ const PILLARS = [
     accent: "var(--x-ff5252)",
     title: "Report anything, see it reviewed",
     body: "Every need, profile and message carries a report action. Reports land in an admin queue with your ticket tracked in your dashboard — you see the outcome, not a black hole. Scams, safety concerns, harassment and spam are all valid reasons.",
+  },
+  {
+    icon: ShieldBan,
+    accent: "var(--x-f54d99)",
+    title: "A hard line on prohibited content",
+    body: "Weapons, drugs, stolen goods, age-restricted sales, and sexual services or adult content are never permitted — on any post, profile, listing, or message. Reporting a prohibited item or adult content jumps the review queue, and posting one is severe abuse with immediate removal and banning.",
   },
   {
     icon: Stamp,

@@ -7,6 +7,8 @@ export const reportReasons = [
   "scam",
   "phishing",
   "malicious_listing",
+  "prohibited_item",
+  "adult_content",
   "safety",
   "harassment",
   "abuse",

@@ -87,6 +87,8 @@ export type NeedDetail = {
     };
   }[];
   contracts: { id: string; status: string }[];
+  /** Content-screening quarantine — non-null means hidden pending admin review. */
+  moderationFlag?: string | null;
   _count?: { watches?: number };
 };
 
@@ -563,6 +565,18 @@ export default function NeedDetailClient({ needId }: { needId: string }) {
   return (
     <>
       <div className="max-w-3xl mx-auto px-4 md:px-8 pb-16">
+        {need.moderationFlag && (
+          <div className="mb-6 rounded-lg border border-alert/30 bg-alert/[0.04] p-4">
+            <p className="text-sm font-medium text-gold">Under review</p>
+            <p className="mt-1 text-sm leading-relaxed text-ash">
+              This post was auto-flagged for review and is temporarily hidden from the public list.
+              Nothing else about it changes — it clears as soon as a human checks it, usually within
+              a day. If you think it was flagged by mistake, rewording the highlighted phrasing and
+              editing the post can clear it sooner.
+            </p>
+          </div>
+        )}
+
         <NeedContent
           need={need}
           descExpanded={descExpanded}

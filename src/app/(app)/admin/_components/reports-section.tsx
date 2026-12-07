@@ -34,10 +34,12 @@ const REASON_VARIANT: Record<string, string> = {
   safety: "text-bad",
   illegal: "text-bad",
   phishing: "text-bad",
+  prohibited_item: "text-bad",
   scam: "text-sun",
   harassment: "text-sun",
   abuse: "text-sun",
   malicious_listing: "text-sun",
+  adult_content: "text-orchid",
   spam: "text-ash",
   other: "text-ash",
 };

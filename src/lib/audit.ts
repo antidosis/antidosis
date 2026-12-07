@@ -36,7 +36,10 @@ export type AuditEvent =
   | "USER_BANNED"
   | "USER_UNBANNED"
   | "IP_BLOCKED"
-  | "IP_UNBLOCKED";
+  | "IP_UNBLOCKED"
+  | "PROHIBITED_CONTENT_BLOCKED"
+  | "MODERATION_CLEARED"
+  | "MODERATION_REMOVED";
 
 export type AuditSeverity = "info" | "warning" | "critical";
 

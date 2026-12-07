@@ -4,6 +4,8 @@ import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 
 import { withApiHandler } from "@/lib/api-handler";
+import { auditLog, getClientInfo } from "@/lib/audit";
+import { rejectionMessage, screenContent } from "@/lib/content-screen";
 import { createNotification } from "@/lib/notifications";
 import { requireVerifiedParticipation } from "@/lib/participation";
 import { prisma } from "@/lib/prisma";
@@ -243,6 +245,26 @@ export const POST = withApiHandler(
     }
 
     const { content, acceptanceId: bodyAcceptanceId } = parsed.data;
+
+    // Prohibited-content screening on messages: deny-tier terms never land
+    // on any thread. (Flag-tier is needs-only — messages aren't public.)
+    const screenHit = screenContent(content);
+    if (screenHit?.tier === "deny") {
+      const { ip, userAgent } = getClientInfo(req);
+      await auditLog({
+        event: "PROHIBITED_CONTENT_BLOCKED",
+        userId: user.id,
+        email: user.email,
+        ip,
+        userAgent,
+        path: `/api/v1/needs/${params.id}/messages`,
+        metadata: { category: screenHit.category, term: screenHit.term },
+      }).catch(() => {});
+      return NextResponse.json(
+        { error: rejectionMessage(screenHit), code: "PROHIBITED_CONTENT" },
+        { status: 400 }
+      );
+    }
 
     // Determine the target acceptance thread
     let targetAcceptanceId: string | null = null;
