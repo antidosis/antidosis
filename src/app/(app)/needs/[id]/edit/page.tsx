@@ -707,7 +707,9 @@ export default function EditNeedPage() {
                       </div>
                       <div className="grid grid-cols-2 gap-3 mt-3">
                         <div className="space-y-1.5">
-                          <Label>value from ($)</Label>
+                          <Label>
+                            {field.type === "money" ? "amount ($)" : "value ($) — optional"}
+                          </Label>
                           <Input
                             type="number"
                             min="0"
@@ -715,21 +717,12 @@ export default function EditNeedPage() {
                             {...register(`offers.${index}.valueLow`, { valueAsNumber: true })}
                           />
                         </div>
-                        <div className="space-y-1.5">
-                          <Label>up to ($) — optional</Label>
-                          <Input
-                            type="number"
-                            min="0"
-                            placeholder="0.00"
-                            {...register(`offers.${index}.valueHigh`, { valueAsNumber: true })}
-                          />
-                        </div>
+                        {field.type === "money" && (
+                          <p className="col-start-1 text-[11px] leading-relaxed text-ash sm:col-span-2">
+                            an exact amount — the figure you post is the figure you pay
+                          </p>
+                        )}
                       </div>
-                      {errors.offers?.[index]?.valueHigh && (
-                        <p className="text-xs text-bad mt-2">
-                          {errors.offers[index]?.valueHigh?.message}
-                        </p>
-                      )}
                     </div>
                   ))}
                 </div>

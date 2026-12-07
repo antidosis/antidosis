@@ -168,6 +168,12 @@ export default function CreateNeedPage() {
     if (!showRequiredSkills) setValue("requiredSkills", []);
   }, [showRequiredSkills, setValue]);
 
+  // A money ask is an exact amount — a range would contradict the
+  // "amount you post is the amount you stick to" rule.
+  useEffect(() => {
+    if (needType === "money") setValue("needValueHigh", undefined);
+  }, [needType, setValue]);
+
   useEffect(() => {
     try {
       const saved = sessionStorage.getItem("antidosis-need-draft");
@@ -588,39 +594,43 @@ export default function CreateNeedPage() {
             {mode === "detailed" && !isGiveaway && !isCommunityAsk && (
               <div className="grid gap-5 sm:grid-cols-2">
                 <div className="space-y-2">
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="space-y-2">
-                      <Label htmlFor="need-value">
-                        {needType === "money"
-                          ? "Amount you're seeking ($) — optional"
-                          : "What's your ask worth? ($) — optional"}
-                      </Label>
-                      <Input
-                        id="need-value"
-                        type="number"
-                        min="0"
-                        placeholder="0.00"
-                        className="text-base"
-                        {...register("needValue", { valueAsNumber: true })}
-                      />
-                      {errors.needValue && (
-                        <p className="text-sm text-bad">{errors.needValue.message}</p>
-                      )}
+                  <div className={cn("gap-3", needType === "money" ? "grid" : "grid grid-cols-2")}>
+                    <div className={cn(needType === "money" && "sm:max-w-xs")}>
+                      <div className="space-y-2">
+                        <Label htmlFor="need-value">
+                          {needType === "money"
+                            ? "Amount you're seeking ($) — optional"
+                            : "What's your ask worth? ($) — optional"}
+                        </Label>
+                        <Input
+                          id="need-value"
+                          type="number"
+                          min="0"
+                          placeholder="0.00"
+                          className="text-base"
+                          {...register("needValue", { valueAsNumber: true })}
+                        />
+                        {errors.needValue && (
+                          <p className="text-sm text-bad">{errors.needValue.message}</p>
+                        )}
+                      </div>
                     </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="need-value-high">…up to ($) — optional</Label>
-                      <Input
-                        id="need-value-high"
-                        type="number"
-                        min="0"
-                        placeholder="0.00"
-                        className="text-base"
-                        {...register("needValueHigh", { valueAsNumber: true })}
-                      />
-                      {errors.needValueHigh && (
-                        <p className="text-sm text-bad">{errors.needValueHigh.message}</p>
-                      )}
-                    </div>
+                    {needType !== "money" && (
+                      <div className="space-y-2">
+                        <Label htmlFor="need-value-high">…up to ($) — optional</Label>
+                        <Input
+                          id="need-value-high"
+                          type="number"
+                          min="0"
+                          placeholder="0.00"
+                          className="text-base"
+                          {...register("needValueHigh", { valueAsNumber: true })}
+                        />
+                        {errors.needValueHigh && (
+                          <p className="text-sm text-bad">{errors.needValueHigh.message}</p>
+                        )}
+                      </div>
+                    )}
                   </div>
                   <p className="text-xs text-ash">
                     {needType === "money"
@@ -881,7 +891,9 @@ export default function CreateNeedPage() {
                       </div>
                       <div className="mt-3 grid grid-cols-2 gap-3">
                         <div className="space-y-1.5">
-                          <Label htmlFor={`offer-line-${field.id}-low`}>Value from ($)</Label>
+                          <Label htmlFor={`offer-line-${field.id}-low`}>
+                            {field.type === "money" ? "Amount ($)" : "Value ($) — optional"}
+                          </Label>
                           <Input
                             id={`offer-line-${field.id}-low`}
                             type="number"
@@ -891,25 +903,12 @@ export default function CreateNeedPage() {
                             {...register(`offers.${index}.valueLow`, { valueAsNumber: true })}
                           />
                         </div>
-                        <div className="space-y-1.5">
-                          <Label htmlFor={`offer-line-${field.id}-high`}>
-                            up to ($) — optional
-                          </Label>
-                          <Input
-                            id={`offer-line-${field.id}-high`}
-                            type="number"
-                            min="0"
-                            placeholder="0.00"
-                            className="text-base"
-                            {...register(`offers.${index}.valueHigh`, { valueAsNumber: true })}
-                          />
-                        </div>
+                        {field.type === "money" && (
+                          <p className="col-start-1 text-xs leading-relaxed text-ash sm:col-span-2">
+                            An exact amount — the figure you post is the figure you pay.
+                          </p>
+                        )}
                       </div>
-                      {errors.offers?.[index]?.valueHigh && (
-                        <p className="mt-2 text-sm text-bad">
-                          {errors.offers[index]?.valueHigh?.message}
-                        </p>
-                      )}
                     </div>
                   ))}
                 </div>

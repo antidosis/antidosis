@@ -84,9 +84,10 @@ describe("CreateNeedPage multi-offer lines", () => {
     expect(descriptions[1]).toHaveAttribute("placeholder", expect.stringContaining("gardening"));
     // The primary line is marked.
     expect(screen.getByText("Primary")).toBeInTheDocument();
-    // Each line carries its own value range.
-    expect(screen.getAllByLabelText("Value from ($)")).toHaveLength(2);
-    expect(screen.getAllByLabelText("up to ($) — optional")).toHaveLength(2);
+    // Each line carries a single value input — a money offer is an exact
+    // amount, a service/goods offer is one estimate (no ranges on offers).
+    expect(screen.getByLabelText("Amount ($)")).toBeInTheDocument();
+    expect(screen.getByLabelText("Value ($) — optional")).toBeInTheDocument();
   });
 
   it("clicking a selected chip removes it and its line", () => {
@@ -129,7 +130,7 @@ describe("CreateNeedPage multi-offer lines", () => {
     const descriptions = screen.getAllByLabelText("Offer description");
     fireEvent.change(descriptions[0], { target: { value: "Cash on the day" } });
     fireEvent.change(descriptions[1], { target: { value: "Two hours of gardening" } });
-    fireEvent.change(screen.getAllByLabelText("Value from ($)")[0], {
+    fireEvent.change(screen.getByLabelText("Amount ($)"), {
       target: { value: "150" },
     });
 
@@ -158,6 +159,21 @@ describe("CreateNeedPage multi-offer lines", () => {
 
     expect(await screen.findByLabelText(/What's your ask worth\? \(\$\)/i)).toBeInTheDocument();
     expect(screen.getByLabelText("…up to ($) — optional")).toBeInTheDocument();
+  });
+
+  it("money needs are exact — no upper-bound input on the need side", async () => {
+    render(<CreateNeedPage />);
+    fireEvent.click(screen.getByRole("button", { name: /Detailed post/i }));
+    // Pick "money" as the need side first.
+    const needSection = screen.getByText("What do you need?").closest("section");
+    const moneyChip = Array.from(needSection?.querySelectorAll("button") ?? []).find(
+      (b) => b.textContent?.trim() === "Money"
+    );
+    if (!moneyChip) throw new Error("money need chip not found");
+    fireEvent.click(moneyChip);
+
+    expect(await screen.findByLabelText(/Amount you're seeking \(\$\)/i)).toBeInTheDocument();
+    expect(screen.queryByLabelText("…up to ($) — optional")).not.toBeInTheDocument();
   });
 
   it("community asks keep the single-offer path — no offer lines are sent", async () => {
