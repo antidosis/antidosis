@@ -117,8 +117,18 @@ export default function CreateNeedPage() {
   const [needType, setNeedType] = useState<NeedTypeChoice | null>(null);
   const isGiveaway = needType === "nothing";
   const isCommunityAsk = offerType === "nothing";
+  // Required skills describe what it takes to fulfil the NEED — only a
+  // service (or an ask for help) carries a skill requirement. Goods and
+  // money needs have none, so offering the field there is pure confusion.
+  const showRequiredSkills = needType === "service" || isCommunityAsk;
   const hints = needFormHints(needType, offerType);
   const lastAutoModeRef = useRef<string | null>(null);
+
+  // Skills picked while the need side was a service would linger invisibly
+  // after switching to goods or money — clear them when they no longer apply.
+  useEffect(() => {
+    if (!showRequiredSkills) setValue("requiredSkills", []);
+  }, [showRequiredSkills, setValue]);
 
   useEffect(() => {
     try {
@@ -827,7 +837,11 @@ export default function CreateNeedPage() {
             <section className="grid gap-5 lg:grid-cols-2">
               <div className="vessel rounded-lg p-5 sm:p-6">
                 <h2 className="mb-5 text-base font-medium text-gold">
-                  {isCommunityAsk ? "Skills" : "Deadline and skills"}
+                  {!isCommunityAsk
+                    ? showRequiredSkills
+                      ? "Deadline and skills"
+                      : "Deadline"
+                    : "Skills"}
                 </h2>
                 {!isCommunityAsk && (
                   <div className="space-y-2">
@@ -837,28 +851,30 @@ export default function CreateNeedPage() {
                     <Input id="need-deadline" type="date" {...register("deadline")} />
                   </div>
                 )}
-                <div className="mt-5 space-y-2">
-                  <Label>Required skills (optional)</Label>
-                  <Controller
-                    name="requiredSkills"
-                    control={control}
-                    render={({ field }) => (
-                      <SkillAutocomplete
-                        value={field.value ?? []}
-                        onChange={field.onChange}
-                        placeholder="Search skills or add your own"
-                        maxSkills={8}
-                      />
+                {showRequiredSkills && (
+                  <div className={cn(!isCommunityAsk && "mt-5", "space-y-2")}>
+                    <Label>Required skills (optional)</Label>
+                    <Controller
+                      name="requiredSkills"
+                      control={control}
+                      render={({ field }) => (
+                        <SkillAutocomplete
+                          value={field.value ?? []}
+                          onChange={field.onChange}
+                          placeholder="Search skills or add your own"
+                          maxSkills={8}
+                        />
+                      )}
+                    />
+                    {regulatedTrade && (
+                      <p className="flex items-start gap-1.5 text-xs text-alert">
+                        <Shield className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                        This looks like licensed {regulatedTrade.label} work. Only members with a
+                        verified {regulatedTrade.licenceLabel} can fulfil it in NSW.
+                      </p>
                     )}
-                  />
-                  {regulatedTrade && (
-                    <p className="flex items-start gap-1.5 text-xs text-alert">
-                      <Shield className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                      This looks like licensed {regulatedTrade.label} work. Only members with a
-                      verified {regulatedTrade.licenceLabel} can fulfil it in NSW.
-                    </p>
-                  )}
-                </div>
+                  </div>
+                )}
               </div>
 
               <div className="vessel rounded-lg p-5 sm:p-6">

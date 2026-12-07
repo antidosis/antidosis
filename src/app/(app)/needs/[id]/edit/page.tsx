@@ -94,6 +94,10 @@ export default function EditNeedPage() {
   // exchange-type pills. Pre-filled from the need's existing exchange mode.
   const [needType, setNeedType] = useState<NeedTypeChoice | null>(null);
   const isCommunityAsk = offerType === "nothing";
+  // Required skills describe what it takes to fulfil the NEED — only a
+  // service (or an ask for help) carries a skill requirement. Shown for an
+  // unpicked need side so existing service-needs keep their skills on edit.
+  const showRequiredSkills = isCommunityAsk || (needType !== "item" && needType !== "money");
   const hints = needFormHints(needType, offerType);
   const lastAutoModeRef = useRef<string | null>(null);
 
@@ -393,7 +397,7 @@ export default function EditNeedPage() {
                   <div className="space-y-2">
                     <Label>
                       Required Skills <span className="text-ash font-normal">(optional)</span>
-                    </Label>
+                    </Label>{" "}
                     <Controller
                       name="requiredSkills"
                       control={control}
@@ -433,30 +437,32 @@ export default function EditNeedPage() {
                       <Input placeholder="e.g. 2-4 hours" {...register("timeRange")} />
                     </div>
                   </div>
-                  <div className="space-y-2">
-                    <Label>
-                      Required Skills <span className="text-ash font-normal">(optional)</span>
-                    </Label>
-                    <Controller
-                      name="requiredSkills"
-                      control={control}
-                      render={({ field }) => (
-                        <SkillAutocomplete
-                          value={field.value ?? []}
-                          onChange={field.onChange}
-                          placeholder="Search skills… e.g. electrical, tutoring"
-                          maxSkills={8}
-                        />
+                  {showRequiredSkills && (
+                    <div className="space-y-2">
+                      <Label>
+                        Required Skills <span className="text-ash font-normal">(optional)</span>
+                      </Label>
+                      <Controller
+                        name="requiredSkills"
+                        control={control}
+                        render={({ field }) => (
+                          <SkillAutocomplete
+                            value={field.value ?? []}
+                            onChange={field.onChange}
+                            placeholder="Search skills… e.g. electrical, tutoring"
+                            maxSkills={8}
+                          />
+                        )}
+                      />
+                      {regulatedTrade && (
+                        <p className="text-xs text-alert flex items-center gap-1.5">
+                          <Shield className="h-3.5 w-3.5 flex-shrink-0" />
+                          This looks like licensed {regulatedTrade.label} work — only members with a
+                          verified {regulatedTrade.licenceLabel} will be able to fulfil it (NSW).
+                        </p>
                       )}
-                    />
-                    {regulatedTrade && (
-                      <p className="text-xs text-alert flex items-center gap-1.5">
-                        <Shield className="h-3.5 w-3.5 flex-shrink-0" />
-                        This looks like licensed {regulatedTrade.label} work — only members with a
-                        verified {regulatedTrade.licenceLabel} will be able to fulfil it (NSW).
-                      </p>
-                    )}
-                  </div>
+                    </div>
+                  )}
                 </>
               )}
               {needType !== "nothing" && (
