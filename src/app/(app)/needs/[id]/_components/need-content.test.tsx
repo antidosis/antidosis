@@ -1,6 +1,11 @@
-import { render, screen } from "@testing-library/react";
+import { useState } from "react";
+
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
+import type { NeedOfferLine } from "@/lib/need-offers";
+
+import { InterestSection } from "./interest-section";
 import { NeedContent } from "./need-content";
 
 vi.mock("@/components/report-button", () => ({
@@ -111,5 +116,199 @@ describe("NeedContent community asks", () => {
     expect(screen.getByText("Nothing in return")).toBeInTheDocument();
     expect(screen.queryByText(/^nothing$/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/est\. value/i)).not.toBeInTheDocument();
+  });
+});
+
+describe("NeedContent multi-line offers (Offers v2)", () => {
+  const multiOffers: NeedOfferLine[] = [
+    { type: "service", description: "SEO work on your website", valueLow: 300, valueHigh: null },
+    { type: "money", description: "$150 cash", valueLow: 150, valueHigh: 300 },
+    { type: "item", description: "An old trailer", valueLow: null, valueHigh: null },
+  ];
+
+  it("renders an explicit numbered 'open to' list when the need has multiple offer lines", () => {
+    renderContent({ offers: multiOffers });
+    expect(screen.getByText("open to")).toBeInTheDocument();
+    expect(screen.getByText("1.")).toBeInTheDocument();
+    expect(screen.getByText("2.")).toBeInTheDocument();
+    expect(screen.getByText("3.")).toBeInTheDocument();
+    expect(screen.getByText("SEO work on your website")).toBeInTheDocument();
+    expect(screen.getByText("$150 cash")).toBeInTheDocument();
+    expect(screen.getByText("An old trailer")).toBeInTheDocument();
+    // formatted values ride alongside the description
+    expect(screen.getByText(/· ≈\$300/)).toBeInTheDocument();
+    expect(screen.getByText(/· \$150–300/)).toBeInTheDocument();
+  });
+
+  it("does not render the single-offer row for multi-line needs", () => {
+    renderContent({ offers: multiOffers });
+    expect(screen.queryByText(/est\. value/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/offering in exchange/i)).not.toBeInTheDocument();
+  });
+
+  it("renders a single-line offers array exactly like the legacy single-offer UI", () => {
+    renderContent({
+      offers: [{ type: "money", description: "$120 cash", valueLow: 120, valueHigh: null }],
+    });
+    expect(screen.queryByText("open to")).not.toBeInTheDocument();
+    expect(screen.getByText("offering in exchange")).toBeInTheDocument();
+    expect(screen.getByText("$120 cash")).toBeInTheDocument();
+    expect(screen.getByText("est. value $120")).toBeInTheDocument();
+  });
+
+  it("falls back to the legacy single offer when offers is null", () => {
+    renderContent({ offers: null });
+    expect(screen.queryByText("open to")).not.toBeInTheDocument();
+    expect(screen.getByText("$120 cash")).toBeInTheDocument();
+    expect(screen.getByText("est. value $120")).toBeInTheDocument();
+  });
+
+  it("keeps community asks on the single-offer rendering even with an empty offers array", () => {
+    renderContent({
+      offers: [],
+      needCategory: "gift-request",
+      offerType: "nothing",
+      offerDescription: "",
+      offerValue: null,
+    });
+    expect(screen.queryByText("open to")).not.toBeInTheDocument();
+    expect(screen.getByText("Nothing in return")).toBeInTheDocument();
+  });
+});
+
+describe("InterestSection offer picker (Offers v2)", () => {
+  const multiOffers: NeedOfferLine[] = [
+    { type: "service", description: "SEO work on your website", valueLow: 300, valueHigh: null },
+    { type: "money", description: "$150 cash", valueLow: 150, valueHigh: null },
+  ];
+  const singleOffer: NeedOfferLine[] = [
+    { type: "money", description: "$120 cash", valueLow: 120, valueHigh: null },
+  ];
+
+  const baseInterestProps = {
+    canExpressInterest: true,
+    hasOffered: false,
+    profileId: "profile-1",
+    myAcceptance: undefined,
+    needStatus: "open",
+    needRequiresContract: false,
+    posterId: "poster-1",
+    showInterestForm: true,
+    onToggleInterestForm: () => {},
+    offerMessage: "",
+    onOfferMessageChange: () => {},
+    submittingOffer: false,
+    onSubmitOffer: () => {},
+    markingComplete: false,
+    onMarkComplete: () => {},
+    showReviewForm: false,
+    onShowReviewForm: () => {},
+    onHideReviewForm: () => {},
+    reviewRating: 10,
+    reviewComment: "",
+    reviewPrivateFeedback: "",
+    submittingReview: false,
+    onReviewRatingChange: () => {},
+    onReviewCommentChange: () => {},
+    onReviewPrivateFeedbackChange: () => {},
+    onSubmitReview: () => {},
+    onScrollToMessages: () => {},
+    onAuthRequired: () => {},
+  };
+
+  function renderInterest({
+    offerLines,
+    offerIndex = 0,
+    onOfferIndexChange = () => {},
+    onSubmitOffer = () => {},
+  }: {
+    offerLines: NeedOfferLine[];
+    offerIndex?: number;
+    onOfferIndexChange?: (index: number) => void;
+    onSubmitOffer?: (e: React.FormEvent) => void;
+  }) {
+    return render(
+      <InterestSection
+        {...baseInterestProps}
+        offerLines={offerLines}
+        offerIndex={offerIndex}
+        onOfferIndexChange={onOfferIndexChange}
+        onSubmitOffer={onSubmitOffer}
+      />
+    );
+  }
+
+  it("shows the radio picker only when the need has multiple offer lines", () => {
+    const { unmount } = renderInterest({ offerLines: multiOffers });
+    expect(screen.getByText("Which offer are you taking?")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /SEO work on your website/ })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /\$150 cash/ })).toBeInTheDocument();
+    unmount();
+
+    renderInterest({ offerLines: singleOffer });
+    expect(screen.queryByText("Which offer are you taking?")).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+  });
+
+  it("defaults the picker to the first offer line", () => {
+    renderInterest({ offerLines: multiOffers });
+    expect(
+      (screen.getByRole("radio", { name: /SEO work on your website/ }) as HTMLInputElement).checked
+    ).toBe(true);
+    expect((screen.getByRole("radio", { name: /\$150 cash/ }) as HTMLInputElement).checked).toBe(
+      false
+    );
+  });
+
+  it("reports the picked index when the selection changes", () => {
+    const onOfferIndexChange = vi.fn();
+    renderInterest({ offerLines: multiOffers, onOfferIndexChange });
+    fireEvent.click(screen.getByRole("radio", { name: /\$150 cash/ }));
+    expect(onOfferIndexChange).toHaveBeenCalledWith(1);
+  });
+
+  it("posts the selected offerIndex for multi-line needs", () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 201, json: async () => ({}) });
+    vi.stubGlobal("fetch", fetchMock);
+
+    function Harness({ offerLines }: { offerLines: NeedOfferLine[] }) {
+      const [offerIndex, setOfferIndex] = useState(0);
+      return (
+        <InterestSection
+          {...baseInterestProps}
+          offerLines={offerLines}
+          offerIndex={offerIndex}
+          onOfferIndexChange={setOfferIndex}
+          onSubmitOffer={(e) => {
+            e.preventDefault();
+            const body: Record<string, unknown> = { needId: "need-1", message: "" };
+            if (offerLines.length > 1) body.offerIndex = offerIndex;
+            void fetch("/api/v1/acceptances", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(body),
+            });
+          }}
+        />
+      );
+    }
+
+    const { unmount } = render(<Harness offerLines={multiOffers} />);
+    fireEvent.click(screen.getByRole("radio", { name: /\$150 cash/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Submit Interest/i }));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const sent = JSON.parse((fetchMock.mock.calls[0][1] as RequestInit).body as string);
+    expect(sent.offerIndex).toBe(1);
+    unmount();
+
+    // single-line need posts no index
+    fetchMock.mockClear();
+    const { unmount: unmountSingle } = render(<Harness offerLines={singleOffer} />);
+    fireEvent.click(screen.getByRole("button", { name: /Submit Interest/i }));
+    const sentSingle = JSON.parse((fetchMock.mock.calls[0][1] as RequestInit).body as string);
+    expect(sentSingle).not.toHaveProperty("offerIndex");
+    unmountSingle();
+
+    vi.unstubAllGlobals();
   });
 });

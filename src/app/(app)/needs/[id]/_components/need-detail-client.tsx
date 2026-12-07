@@ -10,6 +10,7 @@ import { Pencil, Trash2, Loader2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
+import { deriveNeedOffers } from "@/lib/need-offers";
 import { createClient } from "@/lib/supabase/client";
 
 import { ConfirmDialog } from "./confirm-dialog";
@@ -46,6 +47,8 @@ export type NeedDetail = {
   offerType: string;
   offerDescription: string;
   offerValue: number | null;
+  /** Offers v2 typed offer lines (JSON); null on legacy rows. */
+  offers?: unknown;
   isLocal: boolean;
   locationName: string | null;
   destinationName: string | null;
@@ -127,6 +130,7 @@ export default function NeedDetailClient({ needId }: { needId: string }) {
 
   /* interest form */
   const [offerMessage, setOfferMessage] = useState("");
+  const [offerIndex, setOfferIndex] = useState(0);
   const [submittingOffer, setSubmittingOffer] = useState(false);
   const { toast } = useToast();
   const [showInterestForm, setShowInterestForm] = useState(false);
@@ -170,6 +174,13 @@ export default function NeedDetailClient({ needId }: { needId: string }) {
   const [submittingReview, setSubmittingReview] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  /* offers v2: typed offer lines (legacy single-offer fallback built in) */
+  const offerLines = deriveNeedOffers(need?.offers ?? null, {
+    offerType: need?.offerType ?? "service",
+    offerDescription: need?.offerDescription ?? "",
+    offerValue: need?.offerValue ?? null,
+  });
 
   /* -- init -- */
   useEffect(() => {
@@ -355,10 +366,14 @@ export default function NeedDetailClient({ needId }: { needId: string }) {
       return;
     }
     setSubmittingOffer(true);
+    const body: Record<string, unknown> = { needId, message: offerMessage };
+    // Multi-line offers: send which line the fulfiller picked. Single-line
+    // needs post no index — the poster's primary offer is implied.
+    if (offerLines.length > 1) body.offerIndex = offerIndex;
     const res = await fetch("/api/v1/acceptances", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ needId, message: offerMessage }),
+      body: JSON.stringify(body),
     });
     if (res.status === 403) {
       const data = await res.json().catch(() => ({}));
@@ -630,6 +645,9 @@ export default function NeedDetailClient({ needId }: { needId: string }) {
               needStatus={need.status}
               needRequiresContract={need.requiresContract}
               posterId={need.poster.id}
+              offerLines={offerLines}
+              offerIndex={offerIndex}
+              onOfferIndexChange={setOfferIndex}
               showInterestForm={showInterestForm}
               onToggleInterestForm={() => setShowInterestForm(!showInterestForm)}
               offerMessage={offerMessage}

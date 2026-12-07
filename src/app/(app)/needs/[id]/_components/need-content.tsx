@@ -22,6 +22,7 @@ import { Badge } from "@/components/ui/badge";
 import { CopyLinkButton } from "@/components/ui/copy-link";
 import { getExchangeMode } from "@/lib/categories";
 import { displayLocation } from "@/lib/data/central-coast-suburbs";
+import { deriveNeedOffers, formatOfferValue } from "@/lib/need-offers";
 import { detectRegulatedTrade, detectBuildingWork } from "@/lib/regulated-trades";
 import { parseAvailableDays, WEEKDAY_LABELS } from "@/lib/schemas/needs";
 import { getUrgencyLabel } from "@/lib/urgency";
@@ -35,6 +36,9 @@ interface NeedContentProps {
     offerType: string;
     offerDescription: string;
     offerValue: number | null;
+    /** Offers v2: typed offer lines (JSON). Null on legacy rows — the legacy
+     *  single-offer columns above are the fallback. */
+    offers?: unknown;
     /** Assumed value of the ask (optional fairness signal). */
     needValue?: number | null;
     /** JSON weekday-code list, e.g. '["mon","wed"]'. */
@@ -69,6 +73,12 @@ export function NeedContent({
   const displayDesc =
     descTooLong && !descExpanded ? need.description.slice(0, 500) + "..." : need.description;
   const availableDays = parseAvailableDays(need.availableDays);
+
+  const offerLines = deriveNeedOffers(need.offers ?? null, {
+    offerType: need.offerType,
+    offerDescription: need.offerDescription,
+    offerValue: need.offerValue,
+  });
 
   const offerIcon =
     need.offerType === "money" ? (
@@ -328,19 +338,40 @@ export function NeedContent({
         <div className="flex items-center gap-2 mb-2">
           {offerIcon}
           <span className="text-xs text-ash uppercase tracking-wider">
-            {need.offerType === "nothing" ? "offering in return" : "offering in exchange"}
+            {offerLines.length > 1
+              ? "open to"
+              : need.offerType === "nothing"
+                ? "offering in return"
+                : "offering in exchange"}
           </span>
         </div>
-        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <p className="text-sm font-medium text-gold">
-            {need.offerType === "nothing" ? "Nothing in return" : need.offerDescription}
-          </p>
-          {need.offerValue != null && need.offerType !== "nothing" && (
-            <span className="text-xs text-parchment">
-              est. value ${need.offerValue.toLocaleString()}
-            </span>
-          )}
-        </div>
+        {offerLines.length > 1 ? (
+          <ul className="space-y-2">
+            {offerLines.map((line, i) => (
+              <li key={i} className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm">
+                <span className="text-ash">{i + 1}.</span>
+                <span className="px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider border border-line text-ash bg-raise rounded">
+                  {line.type}
+                </span>
+                <span className="font-medium text-gold">{line.description}</span>
+                {formatOfferValue(line) && (
+                  <span className="text-xs text-parchment">· {formatOfferValue(line)}</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <p className="text-sm font-medium text-gold">
+              {need.offerType === "nothing" ? "Nothing in return" : need.offerDescription}
+            </p>
+            {need.offerValue != null && need.offerType !== "nothing" && (
+              <span className="text-xs text-parchment">
+                est. value ${need.offerValue.toLocaleString()}
+              </span>
+            )}
+          </div>
+        )}
         {need.offerImages.length > 0 && (
           <div className="flex gap-2 overflow-x-auto mt-3 pb-1 snap-x">
             {need.offerImages.map((url, i) => (

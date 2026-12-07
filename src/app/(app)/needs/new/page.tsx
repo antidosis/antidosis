@@ -23,7 +23,7 @@ import {
   Wrench,
   Zap,
 } from "lucide-react";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useFieldArray, useForm, type Resolver } from "react-hook-form";
 import { type z } from "zod";
 
 import { UrgencyField } from "@/components/needs/urgency-field";
@@ -43,6 +43,7 @@ import {
   type NeedTypeChoice,
 } from "@/lib/categories";
 import { needFormHints } from "@/lib/need-form-hints";
+import { MAX_OFFER_LINES, type NeedOfferLine } from "@/lib/need-offers";
 import { detectRegulatedTrade } from "@/lib/regulated-trades";
 import { detectRegulatedWork } from "@/lib/regulated-work";
 import { createNeedSchema } from "@/lib/schemas";
@@ -52,7 +53,11 @@ import { cn } from "@/lib/utils";
 
 import { RegulatedDeclaration } from "./_components/regulated-declaration";
 
-type FormData = z.input<typeof createNeedSchema>;
+// offers is non-nullable in the form so useFieldArray can manage the lines;
+// the schema itself still accepts null/undefined (giveaways and asks send none).
+type FormData = Omit<z.input<typeof createNeedSchema>, "offers"> & {
+  offers: NeedOfferLine[];
+};
 type PostMode = "quick" | "detailed";
 
 export default function CreateNeedPage() {
@@ -79,7 +84,7 @@ export default function CreateNeedPage() {
     setError,
     formState: { errors, isSubmitting },
   } = useForm<FormData>({
-    resolver: zodResolver(createNeedSchema, undefined, { raw: true }),
+    resolver: zodResolver(createNeedSchema, undefined, { raw: true }) as Resolver<FormData>,
     defaultValues: {
       offerType: "service",
       isLocal: true,
@@ -91,8 +96,41 @@ export default function CreateNeedPage() {
       availableDays: [],
       requiresContract: false,
       postedAs: "personal",
+      offers: [],
     },
   });
+
+  // Offers v2: the selected offer chips each own one line here, in selection
+  // order — the first line is the primary offer mirrored into the legacy
+  // offerType/offerDescription/offerValue columns on submit.
+  const {
+    fields: offerFields,
+    append: appendOffer,
+    remove: removeOffer,
+    replace: replaceOffers,
+  } = useFieldArray({ control, name: "offers" });
+  const atOfferMax = offerFields.length >= MAX_OFFER_LINES;
+
+  function toggleOfferType(type: NeedOfferLine["type"]) {
+    const index = offerFields.findIndex((field) => field.type === type);
+    if (index >= 0) {
+      const [removed] = offerFields.slice(index, index + 1);
+      removeOffer(index);
+      if (offerFields.length === 1) {
+        // Last line removed — hand the text back to the single legacy input.
+        setValue("offerDescription", removed?.description ?? "");
+        setValue("offerValue", removed?.valueLow ?? Number.NaN);
+      }
+      return;
+    }
+    if (atOfferMax) return;
+    appendOffer({
+      type,
+      description: offerFields.length === 0 ? (getValues("offerDescription") ?? "") : "",
+      valueLow: undefined,
+      valueHigh: undefined,
+    });
+  }
 
   const offerType = watch("offerType");
   const exchangeMode = watch("needCategory");
@@ -160,9 +198,15 @@ export default function CreateNeedPage() {
     const offer = searchParams.get("offerType");
     if (title) setValue("title", title.slice(0, 120), { shouldDirty: true });
     if (offer === "service" || offer === "item" || offer === "money") {
-      setValue("offerType", offer, { shouldDirty: true });
+      const lines = getValues("offers") ?? [];
+      if (lines.some((line) => line.type === offer)) return;
+      if (lines.length > 0) {
+        setValue("offers.0.type", offer, { shouldDirty: true });
+      } else {
+        appendOffer({ type: offer, description: "", valueLow: undefined, valueHigh: undefined });
+      }
     }
-  }, [searchParams, setValue]);
+  }, [searchParams, setValue, getValues, appendOffer]);
 
   useEffect(() => {
     fetch("/api/v1/profiles/me")
@@ -200,6 +244,15 @@ export default function CreateNeedPage() {
   useEffect(() => {
     if (urgency < URGENT_CONTACT_MIN) setValue("allowUrgentContact", false);
   }, [urgency, setValue]);
+
+  // The primary (first) offer line drives the exchange-type cascade — keep
+  // the legacy offerType column mirrored to it while lines exist. With no
+  // lines the legacy chip selection is the truth (as before multi-offer).
+  useEffect(() => {
+    if (isGiveaway || isCommunityAsk) return;
+    const primary = offerFields[0];
+    if (primary && primary.type !== offerType) setValue("offerType", primary.type);
+  }, [offerType, offerFields, isGiveaway, isCommunityAsk, setValue]);
 
   function saveDraft() {
     sessionStorage.setItem(
@@ -427,6 +480,15 @@ export default function CreateNeedPage() {
             const title = getValues("title")?.trim();
             if (title) setValue("offerDescription", title);
           }
+          // Regular trades with offer lines: the legacy single-offer columns
+          // mirror the primary (first) line so mobile builds, list filters
+          // and SERR exports keep working unchanged.
+          const lines = getValues("offers") ?? [];
+          if (!isGiveaway && !isCommunityAsk && lines.length > 0) {
+            setValue("offerType", lines[0].type);
+            setValue("offerDescription", lines[0].description);
+            setValue("offerValue", lines[0].valueLow ?? Number.NaN);
+          }
           handleSubmit(onSubmit)(e);
         }}
         className="space-y-5"
@@ -468,6 +530,9 @@ export default function CreateNeedPage() {
                         if (getValues("offerType") === "money") {
                           setValue("offerType", "item", { shouldDirty: true });
                         }
+                        // A giveaway offers one free thing — the legacy
+                        // single-offer path, never typed lines.
+                        if (offerFields.length > 0) replaceOffers([]);
                       }
                       if (
                         next !== "service" &&
@@ -523,22 +588,40 @@ export default function CreateNeedPage() {
             {mode === "detailed" && !isGiveaway && !isCommunityAsk && (
               <div className="grid gap-5 sm:grid-cols-2">
                 <div className="space-y-2">
-                  <Label htmlFor="need-value">
-                    {needType === "money"
-                      ? "Amount you're seeking ($) — optional"
-                      : "What's your ask worth? ($) — optional"}
-                  </Label>
-                  <Input
-                    id="need-value"
-                    type="number"
-                    min="0"
-                    placeholder="0.00"
-                    className="text-base"
-                    {...register("needValue", { valueAsNumber: true })}
-                  />
-                  {errors.needValue && (
-                    <p className="text-sm text-bad">{errors.needValue.message}</p>
-                  )}
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-2">
+                      <Label htmlFor="need-value">
+                        {needType === "money"
+                          ? "Amount you're seeking ($) — optional"
+                          : "What's your ask worth? ($) — optional"}
+                      </Label>
+                      <Input
+                        id="need-value"
+                        type="number"
+                        min="0"
+                        placeholder="0.00"
+                        className="text-base"
+                        {...register("needValue", { valueAsNumber: true })}
+                      />
+                      {errors.needValue && (
+                        <p className="text-sm text-bad">{errors.needValue.message}</p>
+                      )}
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="need-value-high">…up to ($) — optional</Label>
+                      <Input
+                        id="need-value-high"
+                        type="number"
+                        min="0"
+                        placeholder="0.00"
+                        className="text-base"
+                        {...register("needValueHigh", { valueAsNumber: true })}
+                      />
+                      {errors.needValueHigh && (
+                        <p className="text-sm text-bad">{errors.needValueHigh.message}</p>
+                      )}
+                    </div>
+                  </div>
                   <p className="text-xs text-ash">
                     {needType === "money"
                       ? "Be exact and upfront — the amount you post is the amount you stick to. Adding extras or changing your mind later erodes trust and can get a post reported."
@@ -640,13 +723,39 @@ export default function CreateNeedPage() {
                 type="button"
                 variant="outline"
                 onClick={() => {
-                  setValue("offerType", type, { shouldDirty: true });
                   if (type === "nothing") {
-                    // Community asks never use the written-contract flow.
+                    // Community asks never use the written-contract flow, and
+                    // the ask lane keeps its single-offer path — any drafted
+                    // offer lines are dropped.
+                    setValue("offerType", "nothing", { shouldDirty: true });
                     setValue("requiresContract", false);
+                    if (offerFields.length > 0) replaceOffers([]);
+                    return;
                   }
+                  if (isGiveaway) {
+                    // Giveaways keep the legacy single-offer selection.
+                    setValue("offerType", type, { shouldDirty: true });
+                    return;
+                  }
+                  if (isCommunityAsk) {
+                    // Leaving the ask lane — the clicked chip becomes the
+                    // first offer line, seeded with anything already typed.
+                    setValue("offerType", type, { shouldDirty: true });
+                    appendOffer({
+                      type,
+                      description: getValues("offerDescription") ?? "",
+                      valueLow: undefined,
+                      valueHigh: undefined,
+                    });
+                    return;
+                  }
+                  toggleOfferType(type);
                 }}
-                aria-pressed={offerType === type}
+                aria-pressed={
+                  offerFields.length > 0
+                    ? offerFields.some((f) => f.type === type)
+                    : offerType === type
+                }
                 className={cn(
                   "h-auto flex-col gap-2 px-2 py-3",
                   offerType === type && "border-sun bg-sun/5 text-gold"
@@ -673,6 +782,11 @@ export default function CreateNeedPage() {
               </Button>
             ))}
           </div>
+          {!isGiveaway && !isCommunityAsk && atOfferMax && (
+            <p className="mt-2 text-xs text-ash">
+              Maximum of {MAX_OFFER_LINES} offers — remove one to swap in another.
+            </p>
+          )}
           {isGiveaway && (
             <div className="mt-4 rounded border border-ember/30 bg-ember/[0.06] p-3.5 text-xs leading-relaxed text-ash">
               <p className="font-medium text-parchment">Giveaways are genuinely free.</p>
@@ -731,71 +845,143 @@ export default function CreateNeedPage() {
               </div>
             </>
           ) : (
-            <div className="mt-5 grid gap-5 sm:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
-              <div className="space-y-2">
-                <Label htmlFor="need-category">Exchange type (optional)</Label>
-                {isCommunityAsk ? (
-                  <div className="flex h-10 items-center rounded border border-ember/40 bg-ember/[0.06] px-3 text-base text-ember">
-                    Community Ask
-                  </div>
-                ) : (
-                  <select
-                    id="need-category"
-                    {...register("needCategory")}
-                    className="h-10 w-full rounded border border-line bg-inset px-3 text-base text-gold outline-none focus:border-sun"
-                  >
-                    <option value="">Choose an exchange type</option>
-                    {compatibleExchangeModes(offerType, needType).map((modeItem) => (
-                      <option key={modeItem.value} value={modeItem.value}>
-                        {modeItem.label}
-                      </option>
-                    ))}
-                  </select>
-                )}
-                {exchangeMode && getExchangeMode(exchangeMode)?.example && (
-                  <p className="text-xs text-ash">{getExchangeMode(exchangeMode)?.example}</p>
-                )}
-                {!exchangeMode && needType && !isCommunityAsk && (
-                  <p className="text-xs text-ash">
-                    Narrowed to match what you need and what you offer.
-                  </p>
-                )}
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="offer-description">
-                  {isCommunityAsk ? "Anything you'd like to add (optional)" : "Offer"}
-                </Label>
-                <Input
-                  id="offer-description"
-                  className="text-base"
-                  placeholder={hints.offer}
-                  {...register("offerDescription")}
-                />
-                {errors.offerDescription && (
-                  <p className="text-sm text-bad">{errors.offerDescription.message}</p>
-                )}
-              </div>
-              {mode === "detailed" && !isCommunityAsk && (
-                <div className="space-y-2 sm:col-span-2 sm:max-w-xs">
-                  <Label htmlFor="offer-value">Value of your offer ($) — optional</Label>
-                  <Input
-                    id="offer-value"
-                    type="number"
-                    min="0"
-                    placeholder="0.00"
-                    className="text-base"
-                    {...register("offerValue", { valueAsNumber: true })}
-                  />
-                  {errors.offerValue && (
-                    <p className="text-sm text-bad">{errors.offerValue.message}</p>
-                  )}
-                  <p className="text-xs text-ash">
-                    A rough dollar figure for what you&apos;re offering — it keeps the exchange
-                    fair.
-                  </p>
+            <>
+              {!isCommunityAsk && offerFields.length > 0 && (
+                <div className="mt-5 space-y-3">
+                  {offerFields.map((field, index) => (
+                    <div key={field.id} className="rounded-lg border border-line bg-inset p-4">
+                      <div className="mb-3 flex items-center gap-2">
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-sun/40 bg-sun/10 px-2.5 py-0.5 text-[11px] font-semibold capitalize text-sun">
+                          {field.type === "service" && <Wrench className="h-3.5 w-3.5" />}
+                          {field.type === "item" && <Package className="h-3.5 w-3.5" />}
+                          {field.type === "money" && <CircleDollarSign className="h-3.5 w-3.5" />}
+                          {field.type === "item" ? "Goods" : field.type}
+                        </span>
+                        {index === 0 && (
+                          <span className="text-[11px] uppercase tracking-wide text-ash">
+                            Primary
+                          </span>
+                        )}
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor={`offer-line-${field.id}-description`}>
+                          Offer description
+                        </Label>
+                        <Input
+                          id={`offer-line-${field.id}-description`}
+                          className="text-base"
+                          placeholder={needFormHints(needType, field.type).offer}
+                          {...register(`offers.${index}.description`)}
+                        />
+                        {errors.offers?.[index]?.description && (
+                          <p className="text-sm text-bad">
+                            {errors.offers[index]?.description?.message}
+                          </p>
+                        )}
+                      </div>
+                      <div className="mt-3 grid grid-cols-2 gap-3">
+                        <div className="space-y-1.5">
+                          <Label htmlFor={`offer-line-${field.id}-low`}>Value from ($)</Label>
+                          <Input
+                            id={`offer-line-${field.id}-low`}
+                            type="number"
+                            min="0"
+                            placeholder="0.00"
+                            className="text-base"
+                            {...register(`offers.${index}.valueLow`, { valueAsNumber: true })}
+                          />
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label htmlFor={`offer-line-${field.id}-high`}>
+                            up to ($) — optional
+                          </Label>
+                          <Input
+                            id={`offer-line-${field.id}-high`}
+                            type="number"
+                            min="0"
+                            placeholder="0.00"
+                            className="text-base"
+                            {...register(`offers.${index}.valueHigh`, { valueAsNumber: true })}
+                          />
+                        </div>
+                      </div>
+                      {errors.offers?.[index]?.valueHigh && (
+                        <p className="mt-2 text-sm text-bad">
+                          {errors.offers[index]?.valueHigh?.message}
+                        </p>
+                      )}
+                    </div>
+                  ))}
                 </div>
               )}
-            </div>
+              <div className="mt-5 grid gap-5 sm:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
+                <div className="space-y-2">
+                  <Label htmlFor="need-category">Exchange type (optional)</Label>
+                  {isCommunityAsk ? (
+                    <div className="flex h-10 items-center rounded border border-ember/40 bg-ember/[0.06] px-3 text-base text-ember">
+                      Community Ask
+                    </div>
+                  ) : (
+                    <select
+                      id="need-category"
+                      {...register("needCategory")}
+                      className="h-10 w-full rounded border border-line bg-inset px-3 text-base text-gold outline-none focus:border-sun"
+                    >
+                      <option value="">Choose an exchange type</option>
+                      {compatibleExchangeModes(offerType, needType).map((modeItem) => (
+                        <option key={modeItem.value} value={modeItem.value}>
+                          {modeItem.label}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  {exchangeMode && getExchangeMode(exchangeMode)?.example && (
+                    <p className="text-xs text-ash">{getExchangeMode(exchangeMode)?.example}</p>
+                  )}
+                  {!exchangeMode && needType && !isCommunityAsk && (
+                    <p className="text-xs text-ash">
+                      Narrowed to match what you need and what you offer.
+                    </p>
+                  )}
+                </div>
+                {offerFields.length === 0 && (
+                  <div className="space-y-2">
+                    <Label htmlFor="offer-description">
+                      {isCommunityAsk ? "Anything you'd like to add (optional)" : "Offer"}
+                    </Label>
+                    <Input
+                      id="offer-description"
+                      className="text-base"
+                      placeholder={hints.offer}
+                      {...register("offerDescription")}
+                    />
+                    {errors.offerDescription && (
+                      <p className="text-sm text-bad">{errors.offerDescription.message}</p>
+                    )}
+                  </div>
+                )}
+                {mode === "detailed" && !isCommunityAsk && offerFields.length === 0 && (
+                  <div className="space-y-2 sm:col-span-2 sm:max-w-xs">
+                    <Label htmlFor="offer-value">Value of your offer ($) — optional</Label>
+                    <Input
+                      id="offer-value"
+                      type="number"
+                      min="0"
+                      placeholder="0.00"
+                      className="text-base"
+                      {...register("offerValue", { valueAsNumber: true })}
+                    />
+                    {errors.offerValue && (
+                      <p className="text-sm text-bad">{errors.offerValue.message}</p>
+                    )}
+                    <p className="text-xs text-ash">
+                      A rough dollar figure for what you&apos;re offering — it keeps the exchange
+                      fair.
+                    </p>
+                  </div>
+                )}
+              </div>
+            </>
           )}
         </section>
 

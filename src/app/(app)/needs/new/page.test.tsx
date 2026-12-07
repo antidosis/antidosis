@@ -39,6 +39,171 @@ function postButton() {
   return screen.getByRole("button", { name: /Post need/i });
 }
 
+/** Fetch stub that answers profiles/me and accepts a need POST like the real API. */
+function stubPostableFetch() {
+  const mock = vi.fn().mockImplementation((url: string) => {
+    if (typeof url === "string" && url.startsWith("/api/v1/profiles/me")) {
+      return Promise.resolve({
+        ok: true,
+        json: () =>
+          Promise.resolve({ mobileVerified: true, mobile: "0412345678", mobileVerifiedAt: null }),
+      });
+    }
+    return Promise.resolve({ ok: true, json: () => Promise.resolve({ need: { id: "need-new" } }) });
+  });
+  vi.stubGlobal("fetch", mock);
+  return mock;
+}
+
+function postedBody(mock: ReturnType<typeof vi.fn>) {
+  const call = mock.mock.calls.find(([url]) => url === "/api/v1/needs");
+  return call ? (JSON.parse(String(call[1]?.body)) as Record<string, unknown>) : null;
+}
+
+function offerChip(name: string) {
+  const section = screen.getByText("What can you offer?").closest("section");
+  const chip = Array.from(section?.querySelectorAll("button") ?? []).find(
+    (b) => b.textContent?.trim() === name
+  );
+  if (!chip) throw new Error(`offer chip not found: ${name}`);
+  return chip;
+}
+
+describe("CreateNeedPage multi-offer lines", () => {
+  it("clicking offer chips creates one line card per type, in selection order", () => {
+    render(<CreateNeedPage />);
+
+    fireEvent.click(offerChip("money"));
+    fireEvent.click(offerChip("service"));
+
+    const descriptions = screen.getAllByLabelText("Offer description");
+    expect(descriptions).toHaveLength(2);
+    // Selection order defines the lines — money first, service second — and
+    // each card reuses the per-type placeholder hint.
+    expect(descriptions[0]).toHaveAttribute("placeholder", expect.stringContaining("$40 cash"));
+    expect(descriptions[1]).toHaveAttribute("placeholder", expect.stringContaining("gardening"));
+    // The primary line is marked.
+    expect(screen.getByText("Primary")).toBeInTheDocument();
+    // Each line carries its own value range.
+    expect(screen.getAllByLabelText("Value from ($)")).toHaveLength(2);
+    expect(screen.getAllByLabelText("up to ($) — optional")).toHaveLength(2);
+  });
+
+  it("clicking a selected chip removes it and its line", () => {
+    render(<CreateNeedPage />);
+
+    fireEvent.click(offerChip("money"));
+    fireEvent.click(offerChip("service"));
+    expect(screen.getAllByLabelText("Offer description")).toHaveLength(2);
+
+    fireEvent.click(offerChip("service"));
+    expect(screen.getAllByLabelText("Offer description")).toHaveLength(1);
+  });
+
+  it("enforces the three-offer maximum with a hint instead of more lines", () => {
+    render(<CreateNeedPage />);
+    // A service need also surfaces the "nothing" chip — four chips total.
+    fireEvent.click(screen.getByRole("button", { name: /^A service$/i }));
+
+    fireEvent.click(offerChip("money"));
+    fireEvent.click(offerChip("Goods"));
+    fireEvent.click(offerChip("service"));
+
+    expect(screen.getAllByLabelText("Offer description")).toHaveLength(3);
+    expect(screen.getByText(/maximum of 3 offers/i)).toBeInTheDocument();
+  });
+
+  it("submits offers in selection order with legacy fields mirroring the primary line", async () => {
+    const fetchMock = stubPostableFetch();
+    render(<CreateNeedPage />);
+
+    fireEvent.change(screen.getByLabelText("Title"), {
+      target: { value: "Help moving a sofa this weekend" },
+    });
+    fireEvent.change(screen.getByLabelText("Description"), {
+      target: { value: "Need two strong people for an hour" },
+    });
+    fireEvent.click(offerChip("money"));
+    fireEvent.click(offerChip("service"));
+
+    const descriptions = screen.getAllByLabelText("Offer description");
+    fireEvent.change(descriptions[0], { target: { value: "Cash on the day" } });
+    fireEvent.change(descriptions[1], { target: { value: "Two hours of gardening" } });
+    fireEvent.change(screen.getAllByLabelText("Value from ($)")[0], {
+      target: { value: "150" },
+    });
+
+    fireEvent.click(postButton());
+
+    await waitFor(() => expect(postedBody(fetchMock)).toBeTruthy());
+    const body = postedBody(fetchMock)!;
+    const offers = body.offers as Array<Record<string, unknown>>;
+    expect(offers).toHaveLength(2);
+    expect(offers.map((line) => line.type)).toEqual(["money", "service"]);
+    expect(offers[0]).toMatchObject({
+      type: "money",
+      description: "Cash on the day",
+      valueLow: 150,
+    });
+    expect(offers[1]).toMatchObject({ type: "service", description: "Two hours of gardening" });
+    // Legacy columns carry the primary line for mobile parity.
+    expect(body.offerType).toBe("money");
+    expect(body.offerDescription).toBe("Cash on the day");
+    expect(body.offerValue).toBe(150);
+  });
+
+  it("detailed mode adds an optional upper bound beside the ask worth", async () => {
+    render(<CreateNeedPage />);
+    fireEvent.click(screen.getByRole("button", { name: /Detailed post/i }));
+
+    expect(await screen.findByLabelText(/What's your ask worth\? \(\$\)/i)).toBeInTheDocument();
+    expect(screen.getByLabelText("…up to ($) — optional")).toBeInTheDocument();
+  });
+
+  it("community asks keep the single-offer path — no offer lines are sent", async () => {
+    const fetchMock = stubPostableFetch();
+    render(<CreateNeedPage />);
+
+    fireEvent.click(screen.getByRole("button", { name: /^A service$/i }));
+    fireEvent.click(offerChip("Nothing — asking for a hand"));
+
+    expect(screen.getByText("Community Ask")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Offer description")).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Title"), {
+      target: { value: "Could someone help fix my gate?" },
+    });
+    fireEvent.change(screen.getByLabelText("Description"), {
+      target: { value: "The hinge is broken and I cannot manage it alone" },
+    });
+    fireEvent.click(postButton());
+
+    await waitFor(() => expect(postedBody(fetchMock)).toBeTruthy());
+    const body = postedBody(fetchMock)!;
+    expect(body.offerType).toBe("nothing");
+    expect((body.offers as unknown[]) ?? []).toHaveLength(0);
+    expect(body.offerDescription).toMatch(/asking for a hand/i);
+  });
+
+  it("giveaways keep the legacy path — offer derives from the title, no lines", async () => {
+    const fetchMock = stubPostableFetch();
+    render(<CreateNeedPage />);
+
+    fireEvent.click(screen.getByRole("button", { name: /Nothing — giveaway/i }));
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Free lemon tree" } });
+    fireEvent.change(screen.getByLabelText("Description"), {
+      target: { value: "Healthy lemon tree, come dig it out" },
+    });
+    fireEvent.click(postButton());
+
+    await waitFor(() => expect(postedBody(fetchMock)).toBeTruthy());
+    const body = postedBody(fetchMock)!;
+    expect(body.offerDescription).toBe("Free lemon tree");
+    expect((body.offers as unknown[]) ?? []).toHaveLength(0);
+    expect(body.requiresContract).toBe(false);
+  });
+});
+
 describe("CreateNeedPage value and detail fields", () => {
   it("keeps quick mode to the essentials — value inputs are detailed-only", async () => {
     render(<CreateNeedPage />);

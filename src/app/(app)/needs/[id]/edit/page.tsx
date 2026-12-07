@@ -22,7 +22,7 @@ import {
   Handshake,
   Shield,
 } from "lucide-react";
-import { useForm, Controller } from "react-hook-form";
+import { useForm, Controller, useFieldArray, type Resolver } from "react-hook-form";
 import type { z } from "zod";
 
 import { UrgencyField } from "@/components/needs/urgency-field";
@@ -42,12 +42,15 @@ import {
   type NeedTypeChoice,
 } from "@/lib/categories";
 import { needFormHints } from "@/lib/need-form-hints";
+import { deriveNeedOffers, MAX_OFFER_LINES, type NeedOfferLine } from "@/lib/need-offers";
 import { detectRegulatedTrade } from "@/lib/regulated-trades";
 import { updateNeedSchema } from "@/lib/schemas";
 import { createClient } from "@/lib/supabase/client";
 import { URGENT_CONTACT_MIN } from "@/lib/urgency";
 
-type FormData = z.input<typeof updateNeedSchema>;
+type FormData = Omit<z.input<typeof updateNeedSchema>, "offers"> & {
+  offers: NeedOfferLine[];
+};
 
 export default function EditNeedPage() {
   const router = useRouter();
@@ -72,7 +75,7 @@ export default function EditNeedPage() {
   } = useForm<FormData>({
     // raw: availableDays transforms to a JSON string in the schema output —
     // the form keeps the input shape and the API re-validates server-side.
-    resolver: zodResolver(updateNeedSchema, undefined, { raw: true }),
+    resolver: zodResolver(updateNeedSchema, undefined, { raw: true }) as Resolver<FormData>,
     defaultValues: {
       offerType: "service",
       requiredSkills: [],
@@ -80,8 +83,41 @@ export default function EditNeedPage() {
       offerImages: [],
       urgency: 0,
       allowUrgentContact: false,
+      offers: [],
     },
   });
+
+  // Offers v2: the selected offer chips each own one line here, in selection
+  // order — the first line is the primary offer mirrored into the legacy
+  // offerType/offerDescription/offerValue columns on submit.
+  const {
+    fields: offerFields,
+    append: appendOffer,
+    remove: removeOffer,
+    replace: replaceOffers,
+  } = useFieldArray({ control, name: "offers" });
+  const atOfferMax = offerFields.length >= MAX_OFFER_LINES;
+
+  function toggleOfferType(type: NeedOfferLine["type"]) {
+    const index = offerFields.findIndex((field) => field.type === type);
+    if (index >= 0) {
+      const [removed] = offerFields.slice(index, index + 1);
+      removeOffer(index);
+      if (offerFields.length === 1) {
+        // Last line removed — hand the text back to the single legacy input.
+        setValue("offerDescription", removed?.description ?? "");
+        setValue("offerValue", removed?.valueLow ?? Number.NaN);
+      }
+      return;
+    }
+    if (atOfferMax) return;
+    appendOffer({
+      type,
+      description: offerFields.length === 0 ? (getValues("offerDescription") ?? "") : "",
+      valueLow: undefined,
+      valueHigh: undefined,
+    });
+  }
 
   const offerType = watch("offerType");
   const exchangeMode = watch("needCategory");
@@ -130,6 +166,15 @@ export default function EditNeedPage() {
     if (urgency < URGENT_CONTACT_MIN) setValue("allowUrgentContact", false);
   }, [exchangeMode, urgency, setValue]);
 
+  // The primary (first) offer line drives the exchange-type cascade — keep
+  // the legacy offerType column mirrored to it while lines exist. With no
+  // lines the legacy chip selection is the truth (as before multi-offer).
+  useEffect(() => {
+    if (needType === "nothing" || isCommunityAsk) return;
+    const primary = offerFields[0];
+    if (primary && primary.type !== offerType) setValue("offerType", primary.type);
+  }, [offerType, offerFields, needType, isCommunityAsk, setValue]);
+
   // Fetch need data
   useEffect(() => {
     async function fetchNeed() {
@@ -167,6 +212,22 @@ export default function EditNeedPage() {
           return;
         }
 
+        // Generosity lanes keep their single-offer path — regular trades
+        // pre-fill up to MAX_OFFER_LINES typed lines from the stored need
+        // (falling back to the legacy single-offer columns).
+        const restoredNeedType =
+          need.needCategory === "gift-request" ? "service" : deriveNeedType(need.needCategory);
+        const restoredIsGiveaway = restoredNeedType === "nothing";
+        const restoredIsAsk = !restoredIsGiveaway && need.offerType === "nothing";
+        const restoredOffers =
+          !restoredIsGiveaway && !restoredIsAsk
+            ? deriveNeedOffers(need.offers ?? null, {
+                offerType: need.offerType,
+                offerDescription: need.offerDescription,
+                offerValue: need.offerValue,
+              })
+            : [];
+
         reset({
           title: need.title || undefined,
           description: need.description || undefined,
@@ -174,6 +235,7 @@ export default function EditNeedPage() {
           offerDescription: need.offerDescription || undefined,
           needCategory: need.needCategory || undefined,
           offerValue: need.offerValue || undefined,
+          offers: restoredOffers,
           locationName: need.locationName || undefined,
           destinationName: need.destinationName || undefined,
           urgency: need.urgency ?? 0,
@@ -186,14 +248,7 @@ export default function EditNeedPage() {
           requiresContract: need.requiresContract ?? false,
           status: need.status || undefined,
         });
-        if (need.needCategory === "gift-request") {
-          // Community asks derive no need type (the mode's need side is
-          // open) — restore the ask state directly; the member can switch
-          // the need side to goods.
-          setNeedType("service");
-        } else {
-          setNeedType(deriveNeedType(need.needCategory));
-        }
+        setNeedType(restoredNeedType);
       } catch (err) {
         console.error(err);
         setError("root", { message: "failed to load need" });
@@ -214,6 +269,11 @@ export default function EditNeedPage() {
       data.needCategory === "gift-request"
     ) {
       data.requiresContract = false;
+    }
+    // Giveaways and asks keep their single-offer path — never send typed
+    // offer lines for them (the lanes were pre-filled with none).
+    if (needType === "nothing" || isCommunityAsk) {
+      delete (data as Partial<FormData>).offers;
     }
     const res = await fetch(`/api/v1/needs/${needId}`, {
       method: "PATCH",
@@ -281,6 +341,15 @@ export default function EditNeedPage() {
             const title = getValues("title")?.trim();
             if (title) setValue("offerDescription", title);
           }
+          // Regular trades with offer lines: the legacy single-offer columns
+          // mirror the primary (first) line so mobile builds and list
+          // filters keep working unchanged.
+          const lines = getValues("offers") ?? [];
+          if (needType !== "nothing" && !isCommunityAsk && lines.length > 0) {
+            setValue("offerType", lines[0].type);
+            setValue("offerDescription", lines[0].description);
+            setValue("offerValue", lines[0].valueLow ?? Number.NaN);
+          }
           handleSubmit(onSubmit)(e);
         }}
         className="space-y-8"
@@ -317,6 +386,9 @@ export default function EditNeedPage() {
                           if (offerType === "money") {
                             setValue("offerType", "item");
                           }
+                          // A giveaway offers one free thing — the legacy
+                          // single-offer path, never typed lines.
+                          if (offerFields.length > 0) replaceOffers([]);
                         }
                         if (next !== "service" && next !== "item" && offerType === "nothing") {
                           // The nothing-offer chip only exists for
@@ -517,13 +589,39 @@ export default function EditNeedPage() {
                     type="button"
                     variant="outline"
                     onClick={() => {
-                      setValue("offerType", type);
                       if (type === "nothing") {
-                        // Community asks never use the written-contract flow.
+                        // Community asks never use the written-contract flow,
+                        // and the ask lane keeps its single-offer path — any
+                        // drafted offer lines are dropped.
+                        setValue("offerType", "nothing");
                         setValue("requiresContract", false);
+                        if (offerFields.length > 0) replaceOffers([]);
+                        return;
                       }
+                      if (needType === "nothing") {
+                        // Giveaways keep the legacy single-offer selection.
+                        setValue("offerType", type);
+                        return;
+                      }
+                      if (isCommunityAsk) {
+                        // Leaving the ask lane — the clicked chip becomes the
+                        // first offer line, seeded with anything already typed.
+                        setValue("offerType", type);
+                        appendOffer({
+                          type,
+                          description: getValues("offerDescription") ?? "",
+                          valueLow: undefined,
+                          valueHigh: undefined,
+                        });
+                        return;
+                      }
+                      toggleOfferType(type);
                     }}
-                    aria-pressed={offerType === type}
+                    aria-pressed={
+                      offerFields.length > 0
+                        ? offerFields.some((f) => f.type === type)
+                        : offerType === type
+                    }
                     className={`flex flex-col items-center gap-2 h-auto py-4 px-2 ${
                       offerType === type
                         ? "border-sun bg-sun/5 text-gold hover:bg-sun/10 hover:text-gold"
@@ -572,6 +670,70 @@ export default function EditNeedPage() {
                   </p>
                 </div>
               )}
+              {needType !== "nothing" && !isCommunityAsk && atOfferMax && (
+                <p className="text-[11px] text-ash">
+                  maximum of {MAX_OFFER_LINES} offers — remove one to swap in another
+                </p>
+              )}
+              {needType !== "nothing" && !isCommunityAsk && offerFields.length > 0 && (
+                <div className="space-y-3">
+                  {offerFields.map((field, index) => (
+                    <div key={field.id} className="rounded border border-line bg-inset p-4">
+                      <div className="flex items-center gap-2 mb-3">
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-sun/40 bg-sun/10 px-2.5 py-0.5 text-[11px] font-semibold capitalize text-sun">
+                          {field.type === "service" && <Wrench className="h-3.5 w-3.5" />}
+                          {field.type === "item" && <Package className="h-3.5 w-3.5" />}
+                          {field.type === "money" && <CircleDollarSign className="h-3.5 w-3.5" />}
+                          {field.type === "item" ? "goods" : field.type}
+                        </span>
+                        {index === 0 && (
+                          <span className="text-[11px] uppercase tracking-wide text-ash">
+                            primary
+                          </span>
+                        )}
+                      </div>
+                      <div className="space-y-2">
+                        <Label>offer description</Label>
+                        <Textarea
+                          rows={2}
+                          placeholder={needFormHints(needType, field.type).offer}
+                          {...register(`offers.${index}.description`)}
+                        />
+                        {errors.offers?.[index]?.description && (
+                          <p className="text-xs text-bad">
+                            {errors.offers[index]?.description?.message}
+                          </p>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-2 gap-3 mt-3">
+                        <div className="space-y-1.5">
+                          <Label>value from ($)</Label>
+                          <Input
+                            type="number"
+                            min="0"
+                            placeholder="0.00"
+                            {...register(`offers.${index}.valueLow`, { valueAsNumber: true })}
+                          />
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label>up to ($) — optional</Label>
+                          <Input
+                            type="number"
+                            min="0"
+                            placeholder="0.00"
+                            {...register(`offers.${index}.valueHigh`, { valueAsNumber: true })}
+                          />
+                        </div>
+                      </div>
+                      {errors.offers?.[index]?.valueHigh && (
+                        <p className="text-xs text-bad mt-2">
+                          {errors.offers[index]?.valueHigh?.message}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
               <div className="space-y-2">
                 <Label className="text-xs text-ash">Exchange type (optional)</Label>
                 <div className="flex flex-wrap gap-2">
@@ -594,7 +756,7 @@ export default function EditNeedPage() {
                   })}
                 </div>
               </div>
-              {needType !== "nothing" && (
+              {needType !== "nothing" && offerFields.length === 0 && (
                 <div className="space-y-2">
                   <Label>
                     {isCommunityAsk ? "Anything you'd like to add (optional)" : "Offer Description"}
@@ -605,7 +767,7 @@ export default function EditNeedPage() {
                   )}
                 </div>
               )}
-              {needType !== "nothing" && !isCommunityAsk && (
+              {needType !== "nothing" && !isCommunityAsk && offerFields.length === 0 && (
                 <div className="space-y-2">
                   <Label>Estimated Value (Optional)</Label>
                   <Input
