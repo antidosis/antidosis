@@ -801,9 +801,9 @@ export default function CreateNeedPage() {
             ))}
           </div>
           {!isGiveaway && !isCommunityAsk && (
-            <p className="mt-2 text-xs text-ash">
-              Click one or more — each pick adds another offer you&apos;ll honour (up to{" "}
-              {MAX_OFFER_LINES}). A helper can take whichever suits them.
+            <p className="mt-2 text-xs font-medium leading-relaxed text-sun">
+              Click one or more — every offer stays on the table in the deal: a helper can take one,
+              two, or all of them. More offers means better odds of a yes (up to {MAX_OFFER_LINES}).
             </p>
           )}
           {!isGiveaway && !isCommunityAsk && atOfferMax && (

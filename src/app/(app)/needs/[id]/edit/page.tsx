@@ -676,9 +676,10 @@ export default function EditNeedPage() {
                 </div>
               )}
               {needType !== "nothing" && !isCommunityAsk && (
-                <p className="text-[11px] text-ash">
-                  click one or more — each pick adds another offer you&apos;ll honour (up to{" "}
-                  {MAX_OFFER_LINES}); a helper can take whichever suits them
+                <p className="text-[11px] font-medium leading-relaxed text-sun">
+                  click one or more — every offer stays on the table in the deal: a helper can take
+                  one, two, or all of them. More offers means better odds of a yes (up to{" "}
+                  {MAX_OFFER_LINES})
                 </p>
               )}
               {needType !== "nothing" && !isCommunityAsk && atOfferMax && (

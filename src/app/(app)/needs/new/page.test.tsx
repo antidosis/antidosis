@@ -376,7 +376,8 @@ describe("CreateNeedPage combo exchange type", () => {
 
   it("teaches the multi-offer mechanic under the offer chips", () => {
     render(<CreateNeedPage />);
-    expect(screen.getByText(/each pick adds another offer you.ll honour/i)).toBeInTheDocument();
+    expect(screen.getByText(/every offer stays on the table in the deal/i)).toBeInTheDocument();
+    expect(screen.getByText(/better odds of a yes/i)).toBeInTheDocument();
   });
 
   it("auto-selects the Combo tag for the need side when 2+ offers are picked", async () => {

@@ -3424,6 +3424,441 @@ export const examples: Example[] = [
     icon: <Music className="h-4 w-4" />,
   },
 
+  // ── Combo → Service (need a service, offer a mix) ──
+  {
+    id: 375,
+    needTitle: "Fence repair — cash plus homebrew",
+    needDescription:
+      "Three fence posts rotted out along the side boundary, panels still good. After someone with tools and know-how to reset them. Happy to pay part cash and throw in a slab of my homebrew.",
+    offerType: "money",
+    offerDescription: "$200 cash plus a slab of homebrew",
+    location: "Gosford",
+    category: "combo-for-service",
+    icon: <Hammer className="h-4 w-4" />,
+  },
+  {
+    id: 376,
+    needTitle: "Regular lawn mow — half cash, half eggs",
+    needDescription:
+      "Quarter-acre block in Kincumber, mower provided. After someone reliable for a mow and whipper-snip every fortnight through spring. Half paid in cash, half in free-range eggs from our backyard flock.",
+    offerType: "money",
+    offerDescription: "Half cash, half a tray of free-range eggs each visit",
+    location: "Kincumber",
+    category: "combo-for-service",
+    icon: <Sprout className="h-4 w-4" />,
+  },
+  {
+    id: 377,
+    needTitle: "End-of-lease clean — cash or dog-sitting",
+    needDescription:
+      "Two-bedroom unit in Woy Woy needs a proper end-of-lease clean mid-August, all products supplied. Paying $180, or your choice of that plus a weekend of dog-sitting for our old labrador instead.",
+    offerType: "money",
+    offerDescription: "$180, or $120 plus a weekend of dog-sitting",
+    location: "Woy Woy",
+    category: "combo-for-service",
+    icon: <Sparkles className="h-4 w-4" />,
+  },
+  {
+    id: 378,
+    needTitle: "Guitar lessons for a keen 10-year-old",
+    needDescription:
+      "My daughter has been plucking away on a nylon-string for six months and needs proper lessons, weekly after school. Two slabs of homebrew a month, or $25 a lesson — whichever suits you better.",
+    offerType: "item",
+    offerDescription: "Two slabs of homebrew a month, or $25 per lesson",
+    location: "Terrigal",
+    category: "combo-for-service",
+    icon: <Guitar className="h-4 w-4" />,
+  },
+  {
+    id: 379,
+    needTitle: "HSC maths tutoring — half cash, half trade",
+    needDescription:
+      "Year 12 student in Erina struggling with advanced maths, after a weekly tutor through to the exams. Offering half the hourly rate in cash and half in trade — my partner does small-business bookkeeping and invoicing.",
+    offerType: "money",
+    offerDescription: "Half cash hourly rate, half bookkeeping for your small business",
+    location: "Erina",
+    category: "combo-for-service",
+    icon: <GraduationCap className="h-4 w-4" />,
+  },
+  {
+    id: 380,
+    needTitle: "Resume overhaul — produce box plus $40",
+    needDescription:
+      "Ten years in hospo, trying to move into admin, and my resume reads like a menu. After someone who can restructure it properly. A box of homegrown produce plus $40 in it for you.",
+    offerType: "item",
+    offerDescription: "Homegrown produce box plus $40",
+    location: "Avoca Beach",
+    category: "combo-for-service",
+    icon: <Leaf className="h-4 w-4" />,
+  },
+  {
+    id: 381,
+    needTitle: "Full bike service before spring",
+    needDescription:
+      "Commuter bike hasn't had a proper service in two years — brakes spongy, gears crunchy. Six jars of raw backyard honey or $90, your pick, for a full once-over.",
+    offerType: "item",
+    offerDescription: "Six jars of raw honey, or $90 — your pick",
+    location: "Copacabana",
+    category: "combo-for-service",
+    icon: <Bike className="h-4 w-4" />,
+  },
+  {
+    id: 382,
+    needTitle: "Bedroom repaint — part cash, part carpentry",
+    needDescription:
+      "Three-bedroom place at Macmasters, one bedroom needs ceilings and walls done, paint supplied. Half the job paid in cash, half swapped — I'm a carpenter and can build you shelves, a deck box, whatever you need.",
+    offerType: "money",
+    offerDescription: "Half cash, half custom carpentry of your choosing",
+    location: "Macmasters Beach",
+    category: "combo-for-service",
+    icon: <Paintbrush className="h-4 w-4" />,
+  },
+  {
+    id: 383,
+    needTitle: "Website help for a market-stall bakery",
+    needDescription:
+      "Selling sourdough and pies at three markets a week but our website is a disaster — after someone to tidy it up and hook up online ordering. A fresh loaf every Sunday for a term, or $200 flat.",
+    offerType: "item",
+    offerDescription: "A sourdough loaf every Sunday for a school term, or $200",
+    location: "Somersby",
+    category: "combo-for-service",
+    icon: <Code className="h-4 w-4" />,
+  },
+  {
+    id: 384,
+    needTitle: "Mobile dog groomer for a shaggy groodle",
+    needDescription:
+      "Our groodle is two trims overdue and looks like a mop. After a mobile groomer for a wash and clip every six weeks. Three home-cooked family meals a week for a fortnight plus $30 per visit.",
+    offerType: "item",
+    offerDescription: "Three home-cooked meals a week for a fortnight, plus $30 per visit",
+    location: "Woy Woy",
+    category: "combo-for-service",
+    icon: <Dog className="h-4 w-4" />,
+  },
+  {
+    id: 385,
+    needTitle: "Piano tuner for a neglected upright",
+    needDescription:
+      "Family heirloom upright hasn't been tuned since grandma owned it. After a proper tune and assessment. Two freshly caught flathead plus $80, cleaned and filleted on the day.",
+    offerType: "item",
+    offerDescription: "Two freshly caught, filleted flathead plus $80",
+    location: "Terrigal",
+    category: "combo-for-service",
+    icon: <Music className="h-4 w-4" />,
+  },
+  {
+    id: 386,
+    needTitle: "Gutter clean before storm season",
+    needDescription:
+      "Single-storey place in Gosford, gutters full of jacaranda pods. After someone with a ladder and a blower. Your call: $120, a slab of homebrew, or you mow the nature strip all summer.",
+    offerType: "money",
+    offerDescription: "Your call — $120, a slab of homebrew, or summer mowing",
+    location: "Gosford",
+    category: "combo-for-service",
+    icon: <Home className="h-4 w-4" />,
+  },
+  {
+    id: 387,
+    needTitle: "Friday-night babysitter — cash plus yoga",
+    needDescription:
+      "Two easy kids (6 and 8), usually asleep by 8:30, need a sitter most Friday nights. Half the going rate in cash, half in trade — free entry to my yoga classes for the whole term.",
+    offerType: "money",
+    offerDescription: "Half the going rate in cash, plus a term of free yoga classes",
+    location: "Kincumber",
+    category: "combo-for-service",
+    icon: <Baby className="h-4 w-4" />,
+  },
+
+  // ── Combo → Goods (need goods, offer a mix) ──
+  {
+    id: 388,
+    needTitle: "Trailer for a tip run — cash or garden help",
+    needDescription:
+      "Need a box trailer for one Saturday morning to clear a garage full of junk, will sweep it out and return full of fuel. $40 for the loan, or an afternoon of garden help this weekend instead.",
+    offerType: "money",
+    offerDescription: "$40 for the morning, or an afternoon of garden help",
+    location: "Gosford",
+    category: "combo-for-goods",
+    icon: <Car className="h-4 w-4" />,
+  },
+  {
+    id: 389,
+    needTitle: "Secondhand fridge for the garage",
+    needDescription:
+      "Setting up a drinks and overflow fridge in the garage — something clean and working, any colour. $100 cash plus I'll detail your car inside and out.",
+    offerType: "money",
+    offerDescription: "$100 cash plus a full car detail",
+    location: "Woy Woy",
+    category: "combo-for-goods",
+    icon: <Package className="h-4 w-4" />,
+  },
+  {
+    id: 390,
+    needTitle: "Bunk bed for the kids' room",
+    needDescription:
+      "Boys sharing a room now, need a solid single bunk set — can collect and dismantle. $150, or $80 plus a weekend of dog-sitting for our two well-mannered kelpies.",
+    offerType: "money",
+    offerDescription: "$150, or $80 plus a weekend of dog-sitting",
+    location: "Erina",
+    category: "combo-for-goods",
+    icon: <Bed className="h-4 w-4" />,
+  },
+  {
+    id: 391,
+    needTitle: "Whipper snipper that actually starts",
+    needDescription:
+      "Ours died mid-nature-strip and I'm done pulling the cord. After a reliable petrol whipper snipper, any brand. $60, or SEO work on your small-business site, or a basic security check of your laptop — your pick.",
+    offerType: "money",
+    offerDescription: "$60, or SEO work, or a laptop security check — your pick",
+    location: "Somersby",
+    category: "combo-for-goods",
+    icon: <Leaf className="h-4 w-4" />,
+  },
+  {
+    id: 392,
+    needTitle: "Leftover pavers for a garden path",
+    needDescription:
+      "Laying a path down the side of the house and need maybe 40-50 concrete pavers, any colour, chipped ones fine. Two cartons of your choice, or a solid day of labour digging and levelling.",
+    offerType: "item",
+    offerDescription: "Two cartons of your choice, or a full day of labour",
+    location: "Kincumber",
+    category: "combo-for-goods",
+    icon: <Hammer className="h-4 w-4" />,
+  },
+  {
+    id: 393,
+    needTitle: "Espresso machine upgrade",
+    needDescription:
+      "My $80 supermarket machine has given up and I've tasted real coffee. After a decent secondhand manual machine. $120 plus a fresh sourdough loaf every Sunday for a month.",
+    offerType: "money",
+    offerDescription: "$120 plus a sourdough loaf every Sunday for a month",
+    location: "Terrigal",
+    category: "combo-for-goods",
+    icon: <Coffee className="h-4 w-4" />,
+  },
+  {
+    id: 394,
+    needTitle: "Moving boxes — help me pack and they're free",
+    needDescription:
+      "Moving in three weeks and need 20-30 sturdy boxes. Free if you give me an hour helping wrap and pack the kitchen, or $20 if you'd rather just drop them and go.",
+    offerType: "service",
+    offerDescription: "Free for an hour of packing help, or $20",
+    location: "Avoca Beach",
+    category: "combo-for-goods",
+    icon: <Package className="h-4 w-4" />,
+  },
+  {
+    id: 395,
+    needTitle: "Sit-on-top kayak for summer",
+    needDescription:
+      "Want to get on the water before Christmas, after a sit-on-top kayak in reasonable nick. Part cash, part trade: $150 plus a full day of garden labour at your place.",
+    offerType: "money",
+    offerDescription: "$150 plus a full day of garden labour",
+    location: "Macmasters Beach",
+    category: "combo-for-goods",
+    icon: <Waves className="h-4 w-4" />,
+  },
+  {
+    id: 396,
+    needTitle: "Compost bin or worm farm",
+    needDescription:
+      "Kitchen scraps are going to waste and the garden wants feeding. After a compost bin or worm farm. Your choice: $35, a jar of raw honey, or an hour of weeding.",
+    offerType: "money",
+    offerDescription: "$35, a jar of raw honey, or an hour of weeding — your choice",
+    location: "Copacabana",
+    category: "combo-for-goods",
+    icon: <Sprout className="h-4 w-4" />,
+  },
+  {
+    id: 397,
+    needTitle: "Proper desk for a WFH setup",
+    needDescription:
+      "Working from the dining table is doing my back in. After a decent solid desk, 120cm plus. $80, or your car washed and vacuumed monthly for three months.",
+    offerType: "money",
+    offerDescription: "$80, or monthly car washes for three months",
+    location: "Gosford",
+    category: "combo-for-goods",
+    icon: <Armchair className="h-4 w-4" />,
+  },
+  {
+    id: 398,
+    needTitle: "Camping gear for a weekend away",
+    needDescription:
+      "Taking the kids camping for the first time and need a tent (4-person), a stove and a couple of sleeping mats — borrow or buy. Half cash, half a crate of backyard eggs and honey.",
+    offerType: "money",
+    offerDescription: "Half cash, half backyard eggs and honey",
+    location: "Somersby",
+    category: "combo-for-goods",
+    icon: <Tent className="h-4 w-4" />,
+  },
+  {
+    id: 399,
+    needTitle: "Wheelbarrow for a landscaping blitz",
+    needDescription:
+      "Ours has a cracked tray and the backyard reno can't wait. After a working wheelbarrow. $30, or a homemade lasagne straight from the oven, your call.",
+    offerType: "money",
+    offerDescription: "$30, or a homemade lasagne — your call",
+    location: "Woy Woy",
+    category: "combo-for-goods",
+    icon: <ShoppingBag className="h-4 w-4" />,
+  },
+  {
+    id: 400,
+    needTitle: "A couple of citrus trees for the backyard",
+    needDescription:
+      "Bare-root season is coming and I want a lemon and a mandarin in the ground. $25 each, or $30 for the pair plus a weekend of house-sitting over the January break.",
+    offerType: "money",
+    offerDescription: "$25 each, or the pair plus a weekend of house-sitting",
+    location: "Kincumber",
+    category: "combo-for-goods",
+    icon: <TreePine className="h-4 w-4" />,
+  },
+
+  // ── Combo → Cash (need cash, offer goods + service) ──
+  {
+    id: 401,
+    needTitle: "Selling gear to cover rego — guitar plus yard work",
+    needDescription:
+      "Rego and greenslip due the same fortnight, of course. Offering my Epiphone acoustic (great condition, soft case included) plus a full weekend of yard work for $350 the lot.",
+    offerType: "item",
+    offerDescription: "Epiphone acoustic guitar plus a weekend of yard work for $350",
+    location: "Woy Woy",
+    category: "combo-for-money",
+    icon: <Guitar className="h-4 w-4" />,
+  },
+  {
+    id: 402,
+    needTitle: "Dental bill — dinners and spreadsheets on offer",
+    needDescription:
+      "Unexpected root canal has left a gap and the dentist wants $800. Offering home-cooked dinners once a week for a month AND my spreadsheet wizardry for your tax-time chaos.",
+    offerType: "service",
+    offerDescription: "Weekly dinners for a month plus spreadsheet help for $800",
+    location: "Gosford",
+    category: "combo-for-money",
+    icon: <Coins className="h-4 w-4" />,
+  },
+  {
+    id: 403,
+    needTitle: "Car's in the shop — surfboard, lessons, or both",
+    needDescription:
+      "Need $400 to get the ute out of the mechanic. Your choice: my 7-foot mini-mal (dings repaired, ready to ride), or ten beginner guitar lessons, or both if you can go $400.",
+    offerType: "item",
+    offerDescription: "Your choice — the surfboard, ten guitar lessons, or both for $400",
+    location: "Terrigal",
+    category: "combo-for-money",
+    icon: <Waves className="h-4 w-4" />,
+  },
+  {
+    id: 404,
+    needTitle: "Market stall licence due — produce and labour",
+    needDescription:
+      "Council wants $200 for next quarter's stall permit and the cashflow is tight till Christmas. Offering a crate of garden produce every fortnight plus minding your stall any Saturday.",
+    offerType: "item",
+    offerDescription: "Fortnightly produce crate plus a day of stall minding for $200",
+    location: "Kincumber",
+    category: "combo-for-money",
+    icon: <Sprout className="h-4 w-4" />,
+  },
+  {
+    id: 405,
+    needTitle: "Year 7 camp fees — baking plus a working bee",
+    needDescription:
+      "Camp fees are $260 and the uniform list ate this month. Offering a fresh sourdough and a cake every week for the school term, plus a pair of hands at your next working bee.",
+    offerType: "item",
+    offerDescription: "Weekly sourdough and cake for a term plus working-bee labour for $260",
+    location: "Erina",
+    category: "combo-for-money",
+    icon: <ChefHat className="h-4 w-4" />,
+  },
+  {
+    id: 406,
+    needTitle: "Fix the dog fence before the pup escapes",
+    needDescription:
+      "New pup cleared the side fence twice this week and I'm one neighbourly chat away from trouble. Need $150 for timber and wire — offering two jars of honey and an afternoon of weeding.",
+    offerType: "item",
+    offerDescription: "Two jars of raw honey plus an afternoon of weeding for $150",
+    location: "Avoca Beach",
+    category: "combo-for-money",
+    icon: <Dog className="h-4 w-4" />,
+  },
+  {
+    id: 407,
+    needTitle: "TAFE laptop fund — old console plus tutoring",
+    needDescription:
+      "Starting a TAFE course and need $300 toward a laptop. Offering my old PS4 with two controllers and a stack of games, plus maths tutoring for your high-schooler.",
+    offerType: "item",
+    offerDescription: "PS4 with controllers and games plus maths tutoring for $300",
+    location: "Somersby",
+    category: "combo-for-money",
+    icon: <Gamepad2 className="h-4 w-4" />,
+  },
+  {
+    id: 408,
+    needTitle: "Cat's vet bill — cleaning and a home-cooked dinner",
+    needDescription:
+      "Marmalade needed an emergency vet visit and the bill is $280. Offering house cleaning every week for a month plus a proper home-cooked dinner for your household.",
+    offerType: "service",
+    offerDescription: "Monthly house cleaning plus a home-cooked dinner for $280",
+    location: "Copacabana",
+    category: "combo-for-money",
+    icon: <Heart className="h-4 w-4" />,
+  },
+  {
+    id: 409,
+    needTitle: "New tools for the apprenticeship — labour or brew",
+    needDescription:
+      "First-year apprentice, need $300 for the tool list before I can start site work. Offering a full day of labour, two cartons of homebrew, or both if you can help out.",
+    offerType: "service",
+    offerDescription: "A day of labour plus two cartons of homebrew for $300",
+    location: "Gosford",
+    category: "combo-for-money",
+    icon: <Wrench className="h-4 w-4" />,
+  },
+  {
+    id: 410,
+    needTitle: "Community garden needs $500 for a water tank",
+    needDescription:
+      "The community garden at the showground needs a proper water tank before summer and the grant fell through. Offering naming rights on the new compost bay plus a harvest basket weekly all spring.",
+    offerType: "service",
+    offerDescription: "Compost-bay naming rights plus weekly harvest baskets for $500",
+    location: "Kincumber",
+    category: "combo-for-money",
+    icon: <Sprout className="h-4 w-4" />,
+  },
+  {
+    id: 411,
+    needTitle: "Fuel money for mum's hospital runs",
+    needDescription:
+      "Driving mum to Gosford and back twice a week for treatment and the fuel adds up — after $100 to cover the month. Offering free-range eggs weekly for two months plus help with your grocery run.",
+    offerType: "item",
+    offerDescription: "Weekly eggs for two months plus grocery-run help for $100",
+    location: "Woy Woy",
+    category: "combo-for-money",
+    icon: <Bird className="h-4 w-4" />,
+  },
+  {
+    id: 412,
+    needTitle: "Demo recording for the band — house concert included",
+    needDescription:
+      "The band finally has enough originals for an EP and the studio wants $600 up front. Offering a private house concert (we bring the PA), a slab of homebrew, and two trays of lasagne.",
+    offerType: "service",
+    offerDescription: "A private house concert, homebrew, and lasagne for $600",
+    location: "Terrigal",
+    category: "combo-for-money",
+    icon: <Music className="h-4 w-4" />,
+  },
+  {
+    id: 413,
+    needTitle: "Gutter fix materials — whipper snipper plus a day's labour",
+    needDescription:
+      "Storm snapped a bracket and water's getting into the eaves — need $250 for materials to fix it properly. Offering my old whipper snipper (starts first pull, honest) plus a full day of garden labour.",
+    offerType: "item",
+    offerDescription: "Working whipper snipper plus a day of garden labour for $250",
+    location: "Macmasters Beach",
+    category: "combo-for-money",
+    icon: <Hammer className="h-4 w-4" />,
+  },
+
   // ── Eccentric (more) ──
   {
     id: 300,
