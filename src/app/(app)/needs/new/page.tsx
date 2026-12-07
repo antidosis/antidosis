@@ -452,7 +452,7 @@ export default function CreateNeedPage() {
           </div>
           <p className="mt-3 text-xs leading-relaxed text-ash">
             {postedAs === "business"
-              ? "Shows your business name and ABN, links to your directory listing, and reviews count toward your business rating. Locks once someone responds."
+              ? "Shows your business name and ABN, links to your directory listing, and reviews count toward your business rating. You can switch freely until someone responds — after that, who they agreed to deal with is part of the deal (archive and repost to change it)."
               : "Posted under your personal profile. Switch to your business to build its directory reputation."}
           </p>
         </div>
