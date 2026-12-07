@@ -6,6 +6,7 @@ import { withApiHandler } from "@/lib/api-handler";
 import { auditLog, getClientInfo } from "@/lib/audit";
 import { sendInterestReceivedEmail } from "@/lib/email";
 import { logger } from "@/lib/logger";
+import { deriveNeedOffers } from "@/lib/need-offers";
 import { createNotification } from "@/lib/notifications";
 import { requireVerifiedParticipation } from "@/lib/participation";
 import { prisma } from "@/lib/prisma";
@@ -17,6 +18,9 @@ import { createClient } from "@/lib/supabase/server";
 const createSchema = z.object({
   needId: z.string().uuid(),
   message: z.string().max(1000).optional(),
+  // Offers v2: which offer line the fulfiller is taking (index into the
+  // need's offers list). Null/absent = the poster's primary offer.
+  offerIndex: z.number().int().min(0).max(2).optional().nullable(),
 });
 
 export const POST = withApiHandler(async (req: NextRequest) => {
@@ -73,7 +77,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
   if (!parseResult.success) {
     return NextResponse.json({ error: parseResult.error.issues }, { status: 400 });
   }
-  const { needId, message } = parseResult.data;
+  const { needId, message, offerIndex } = parseResult.data;
 
   // Verify need exists and is open
   const need = await prisma.need.findUnique({
@@ -82,6 +86,10 @@ export const POST = withApiHandler(async (req: NextRequest) => {
       status: true,
       posterId: true,
       title: true,
+      offerType: true,
+      offerDescription: true,
+      offerValue: true,
+      offers: true,
       requiredSkills: { select: { name: true } },
     },
   });
@@ -91,6 +99,20 @@ export const POST = withApiHandler(async (req: NextRequest) => {
   }
   if (need.status !== "open") {
     return NextResponse.json({ error: "Need is not open" }, { status: 400 });
+  }
+
+  // The chosen offer line must exist. Legacy needs (no offers column) have
+  // exactly one implicit offer, so index 0 is the only valid pick.
+  const offerLines = deriveNeedOffers(need.offers, {
+    offerType: need.offerType,
+    offerDescription: need.offerDescription,
+    offerValue: need.offerValue,
+  });
+  if (offerIndex != null && offerIndex >= offerLines.length) {
+    return NextResponse.json(
+      { error: "That offer isn't available on this post anymore." },
+      { status: 400 }
+    );
   }
 
   // Prevent accepting your own need
@@ -149,6 +171,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
         needId,
         userId: profile.id,
         message: message || null,
+        offerIndex: offerIndex ?? null,
       },
       include: {
         user: {

@@ -14,9 +14,10 @@
  * All colours are tuned for the dark terminal background (#0a0806).
  *
  * Value semantics: "{offer}-for-{need}" — goods-for-service means the poster
- * offers goods and needs a service. Labels read "NEED → OFFER" ("Service →
- * Goods" = needs a service, offers goods). Each mode carries a short
- * `example` hint rendered in the need form when that mode is selected.
+ * offers goods and needs a service. Labels read "OFFER → NEED" in the
+ * member's voice — what they HAVE flows into what they WANT ("Goods → Cash" =
+ * offering goods, seeking cash). Each mode carries a short `example` hint
+ * rendered in the need form when that mode is selected.
  *
  * `NEED_SIDE` classifies what each mode asks for ("service" | "goods" |
  * "money"), or "open" for social modes that don't pin one side. The need form
@@ -38,7 +39,7 @@ export const EXCHANGE_MODES = [
   },
   {
     value: "goods-for-service",
-    label: "Service → Goods",
+    label: "Goods → Service",
     example: "e.g. Fix my fence — take my Weber BBQ in return",
     color: "var(--x-2ce090)",
     twText: "text-ok",
@@ -48,7 +49,7 @@ export const EXCHANGE_MODES = [
   },
   {
     value: "goods-for-skills",
-    label: "Skills → Goods",
+    label: "Goods → Skills",
     example: "e.g. Teach me guitar — take my old amp",
     color: "var(--x-24d6a3)",
     twText: "text-aqua",
@@ -58,7 +59,7 @@ export const EXCHANGE_MODES = [
   },
   {
     value: "goods-for-money",
-    label: "Cash → Goods",
+    label: "Goods → Cash",
     example: "e.g. Selling my kayak — $250, pickup only",
     color: "var(--x-1ec4b8)",
     twText: "text-aqua",
@@ -68,7 +69,7 @@ export const EXCHANGE_MODES = [
   },
   {
     value: "hire-for-money",
-    label: "Cash → Hire",
+    label: "Hire → Cash",
     example: "e.g. Rent my trailer — $30 a day, bond required",
     color: "var(--x-1ec4b8)",
     twText: "text-aqua",
@@ -90,7 +91,7 @@ export const EXCHANGE_MODES = [
   },
   {
     value: "service-for-goods",
-    label: "Goods → Service",
+    label: "Service → Goods",
     example: "e.g. Need a lawnmower — I'll service your bike",
     color: "var(--x-35c2f0)",
     twText: "text-aero",
@@ -100,7 +101,7 @@ export const EXCHANGE_MODES = [
   },
   {
     value: "skills-for-goods",
-    label: "Goods → Skills",
+    label: "Skills → Goods",
     example: "e.g. I'll build your website for a decent espresso machine",
     color: "var(--x-3aadf0)",
     twText: "text-aero",
@@ -110,7 +111,7 @@ export const EXCHANGE_MODES = [
   },
   {
     value: "service-for-money",
-    label: "Cash → Service",
+    label: "Service → Cash",
     example: "e.g. Gutter cleaning — $80 a house, cash",
     color: "var(--x-4896f0)",
     twText: "text-aero",
@@ -142,7 +143,7 @@ export const EXCHANGE_MODES = [
   },
   {
     value: "money-for-service",
-    label: "Service → Cash",
+    label: "Cash → Service",
     example: "e.g. Licensed plumber needed — $80 cash",
     color: "var(--x-e8b830)",
     twText: "text-sunhi",
@@ -152,7 +153,7 @@ export const EXCHANGE_MODES = [
   },
   {
     value: "money-for-goods",
-    label: "Goods → Cash",
+    label: "Cash → Goods",
     example: "e.g. Buying a working camping stove — cash today",
     color: "var(--x-d0d040)",
     twText: "text-alert",
@@ -162,7 +163,7 @@ export const EXCHANGE_MODES = [
   },
   {
     value: "money-for-hire",
-    label: "Hire → Cash",
+    label: "Cash → Hire",
     example: "e.g. Need a ladder for the weekend — $20",
     color: "var(--x-d0d040)",
     twText: "text-alert",
@@ -343,11 +344,13 @@ export const INCOMPATIBLE_EXCHANGE_MODES: Record<string, string[]> = {
     "hire-for-money",
     "money-for-anything",
     "paid-work",
-    "borrow-lend",
     "money-for-service",
     "money-for-goods",
     "money-for-hire",
     "iou",
+    // A community ask means offering nothing in return — impossible alongside
+    // a service offer.
+    "gift-request",
   ],
   item: [
     "skill-swap",
@@ -360,6 +363,9 @@ export const INCOMPATIBLE_EXCHANGE_MODES: Record<string, string[]> = {
     "money-for-goods",
     "money-for-hire",
     "iou",
+    // Goods↔goods is swap or sale semantics — borrowing never applies.
+    "borrow-lend",
+    "gift-request",
   ],
   money: [
     "goods-swap",
@@ -372,6 +378,9 @@ export const INCOMPATIBLE_EXCHANGE_MODES: Record<string, string[]> = {
     "goods-for-money",
     "hire-for-money",
     "free-giveaway",
+    // Borrowing goods is never a cash offer — that's hiring (money-for-hire).
+    "borrow-lend",
+    "gift-request",
   ],
   // Offering nothing in return is the community-ask flow — every other mode
   // implies the poster gives something, so all of them are incompatible.

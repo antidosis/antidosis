@@ -943,3 +943,160 @@ describe("POST /api/v1/needs (regulated work gate)", () => {
     expect(mockSendAdminAlert).not.toHaveBeenCalled();
   });
 });
+
+describe("POST /api/v1/needs (offers v2)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockDetectRegulatedWork.mockReturnValue(null);
+    mockRateLimit.mockResolvedValue({ allowed: true });
+    mockGetUser.mockResolvedValue({
+      data: {
+        user: { id: "user-1", email: "test@example.com", email_confirmed_at: "2024-01-01" },
+      },
+      error: null,
+    });
+    mockProfileFindUnique.mockResolvedValue({
+      id: "profile-1",
+      mobileVerified: true,
+      bannedAt: null,
+      mobile: "+61400000000",
+    });
+    mockNeedCreate.mockImplementation(({ data }: { data: Record<string, unknown> }) => ({
+      id: "need-1",
+      ...data,
+      requiredSkills: [],
+    }));
+  });
+
+  function makePost(body?: Record<string, unknown>): NextRequest {
+    return new Request("http://localhost/api/v1/needs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: body ? JSON.stringify(body) : undefined,
+    }) as NextRequest;
+  }
+
+  const base = {
+    title: "Need a whipper snipper",
+    description: "My edges are out of control and the landlord is visiting.",
+    isLocal: true,
+    locationName: "terrigal_2260",
+    requiredSkills: [],
+    images: [],
+    offerImages: [],
+  };
+
+  it("persists offer lines and mirrors the primary into the legacy columns", async () => {
+    const offers = [
+      { type: "service", description: "SEO work on your website", valueLow: 300, valueHigh: null },
+      { type: "service", description: "A pentest of your app", valueLow: 400, valueHigh: 600 },
+      { type: "money", description: "$20 cash", valueLow: 20, valueHigh: null },
+    ];
+    const res = await POST(
+      makePost({
+        ...base,
+        offerType: "service",
+        offerDescription: "SEO work on your website",
+        offers,
+      })
+    );
+
+    expect(res.status).toBe(201);
+    const createData = mockNeedCreate.mock.calls[0][0].data;
+    expect(createData.offers).toHaveLength(3);
+    expect(createData.offers[1].valueHigh).toBe(600);
+    // Primary (first line) mirrors into the legacy columns for mobile/SERR.
+    expect(createData.offerType).toBe("service");
+    expect(createData.offerDescription).toBe("SEO work on your website");
+    expect(createData.offerValue).toBe(300);
+  });
+
+  it("rejects more than three offer lines", async () => {
+    const offers = Array.from({ length: 4 }, (_, i) => ({
+      type: "service",
+      description: `Offer number ${i + 1}`,
+    }));
+    const res = await POST(
+      makePost({ ...base, offerType: "service", offerDescription: "x", offers })
+    );
+
+    expect(res.status).toBe(400);
+    expect(mockNeedCreate).not.toHaveBeenCalled();
+  });
+
+  it("rejects an offer line whose upper value is below its lower value", async () => {
+    const offers = [{ type: "service", description: "SEO work", valueLow: 300, valueHigh: 100 }];
+    const res = await POST(
+      makePost({ ...base, offerType: "service", offerDescription: "x", offers })
+    );
+
+    expect(res.status).toBe(400);
+    expect(mockNeedCreate).not.toHaveBeenCalled();
+  });
+
+  it("rejects a community ask that carries offer lines", async () => {
+    const res = await POST(
+      makePost({
+        ...base,
+        title: "Need help moving a fridge",
+        needCategory: "gift-request",
+        offerType: "nothing",
+        offerDescription: "Nothing in return",
+        offers: [{ type: "money", description: "$20", valueLow: 20 }],
+      })
+    );
+
+    expect(res.status).toBe(400);
+    expect(mockNeedCreate).not.toHaveBeenCalled();
+  });
+
+  it("stores a giveaway's offer lines with dollar values stripped", async () => {
+    const res = await POST(
+      makePost({
+        ...base,
+        title: "Free whipper snipper",
+        needCategory: "free-giveaway",
+        offerType: "item",
+        offerDescription: "Free whipper snipper",
+        offers: [{ type: "item", description: "Free whipper snipper", valueLow: 150 }],
+      })
+    );
+
+    expect(res.status).toBe(201);
+    const createData = mockNeedCreate.mock.calls[0][0].data;
+    expect(createData.offers).toEqual([
+      { type: "item", description: "Free whipper snipper", valueLow: null, valueHigh: null },
+    ]);
+    expect(createData.offerValue).toBeNull();
+  });
+
+  it("persists the ask-worth range and rejects an inverted range", async () => {
+    const ok = await POST(
+      makePost({
+        ...base,
+        offerType: "money",
+        offerDescription: "$50",
+        needValue: 150,
+        needValueHigh: 300,
+      })
+    );
+    expect(ok.status).toBe(201);
+    const createData = mockNeedCreate.mock.calls[0][0].data;
+    expect(createData.needValueLow).toBe(150);
+    expect(createData.needValueHigh).toBe(300);
+    expect(createData.needValue).toBe(150);
+
+    mockNeedCreate.mockClear();
+    const bad = await POST(
+      makePost({
+        ...base,
+        offerType: "money",
+        offerDescription: "$50",
+        needValue: 300,
+        needValueHigh: 150,
+      })
+    );
+    expect(bad.status).toBe(400);
+    expect(mockNeedCreate).not.toHaveBeenCalled();
+  });
+});

@@ -201,7 +201,7 @@ export const examples: Example[] = [
     icon: <Music className="h-4 w-4" />,
   },
 
-  // ── Service → Goods ──
+  // ── Goods → Service ──
   {
     id: 14,
     needTitle: "Fix my fence — I've got tools and a Weber BBQ",
@@ -819,7 +819,7 @@ export const examples: Example[] = [
     icon: <Sun className="h-4 w-4" />,
   },
 
-  // ── Skills → Goods (need a skill, offer goods) ──
+  // ── Goods → Skills (need a skill, offer goods) ──
   {
     id: 69,
     needTitle: "Guitar lessons — take my old amp",
@@ -854,7 +854,7 @@ export const examples: Example[] = [
     icon: <Laptop className="h-4 w-4" />,
   },
 
-  // ── Cash → Goods (selling goods) ──
+  // ── Goods → Cash (selling goods) ──
   {
     id: 72,
     needTitle: "Selling: 2.5m fibreglass kayak, paddle included",
@@ -889,7 +889,7 @@ export const examples: Example[] = [
     icon: <TreePine className="h-4 w-4" />,
   },
 
-  // ── Goods → Service (need goods, offer a service) ──
+  // ── Service → Goods (need goods, offer a service) ──
   {
     id: 75,
     needTitle: "Need a working lawnmower — I'll service your bike",
@@ -924,7 +924,7 @@ export const examples: Example[] = [
     icon: <Hammer className="h-4 w-4" />,
   },
 
-  // ── Cash → Service (offering a service for cash) ──
+  // ── Service → Cash (offering a service for cash) ──
   {
     id: 78,
     needTitle: "Gutter cleaning — $80 a house",
@@ -959,7 +959,7 @@ export const examples: Example[] = [
     icon: <Car className="h-4 w-4" />,
   },
 
-  // ── Goods → Cash (buying goods) ──
+  // ── Cash → Goods (buying goods) ──
   {
     id: 81,
     needTitle: "Buying: second-hand fishing kayak, up to $400",
@@ -1261,7 +1261,7 @@ export const examples: Example[] = [
     icon: <Package className="h-4 w-4" />,
   },
 
-  // ── Service → Goods (more) ──
+  // ── Goods → Service (more) ──
   {
     id: 107,
     needTitle: "Rewire my vintage lamp — take my record player",
@@ -1296,7 +1296,7 @@ export const examples: Example[] = [
     icon: <ChefHat className="h-4 w-4" />,
   },
 
-  // ── Skills → Goods (more) ──
+  // ── Goods → Skills (more) ──
   {
     id: 110,
     needTitle: "Piano lessons — take my keyboard",
@@ -1408,7 +1408,7 @@ export const examples: Example[] = [
     icon: <ChefHat className="h-4 w-4" />,
   },
 
-  // ── Cash → Goods (more) ──
+  // ── Goods → Cash (more) ──
   {
     id: 120,
     needTitle: "Selling: ride-on mower, runs like a dream",
@@ -1599,7 +1599,7 @@ export const examples: Example[] = [
     icon: <Paintbrush className="h-4 w-4" />,
   },
 
-  // ── Goods → Service (more) ──
+  // ── Service → Goods (more) ──
   {
     id: 137,
     needTitle: "Need a TV — I'll deep-clean your house",
@@ -1711,7 +1711,7 @@ export const examples: Example[] = [
     icon: <Armchair className="h-4 w-4" />,
   },
 
-  // ── Cash → Service (more) ──
+  // ── Service → Cash (more) ──
   {
     id: 147,
     needTitle: "Furniture assembly — $40 per item",
@@ -2069,7 +2069,7 @@ export const examples: Example[] = [
     icon: <Waves className="h-4 w-4" />,
   },
 
-  // ── Service → Cash (more) ──
+  // ── Cash → Service (more) ──
   {
     id: 179,
     needTitle: "Plasterer to patch three holes",
@@ -2192,7 +2192,7 @@ export const examples: Example[] = [
     icon: <Sparkles className="h-4 w-4" />,
   },
 
-  // ── Goods → Cash (more) ──
+  // ── Cash → Goods (more) ──
   {
     id: 190,
     needTitle: "Buying: solid timber chest of drawers",
@@ -3536,7 +3536,7 @@ export const examples: Example[] = [
     icon: <Music className="h-4 w-4" />,
   },
 
-  // ── Goods → Skills (more) ──
+  // ── Skills → Goods (more) ──
   {
     id: 310,
     needTitle: "I'll build your website for a good espresso machine",
@@ -3824,7 +3824,7 @@ export const examples: Example[] = [
     icon: <Coins className="h-4 w-4" />,
   },
 
-  // ── Cash → Hire (renting your gear out) ──
+  // ── Hire → Cash (renting your gear out) ──
   {
     id: 336,
     needTitle: "8×5 cage trailer for hire — $40/day",
@@ -3969,7 +3969,7 @@ export const examples: Example[] = [
     icon: <Bike className="h-4 w-4" />,
   },
 
-  // ── Hire → Cash (looking to hire) ──
+  // ── Cash → Hire (looking to hire) ──
   {
     id: 349,
     needTitle: "Need a trailer for moving day",

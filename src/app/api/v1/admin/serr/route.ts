@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from "next/server";
 
 import { requireAdmin } from "@/lib/admin";
 import { withApiHandler } from "@/lib/api-handler";
+import { deriveNeedOffers, type NeedOfferLine } from "@/lib/need-offers";
 import { prisma } from "@/lib/prisma";
 import { mostRecentSerrPeriod, summarizeSellers, toSerrCsv, type SerrSeller } from "@/lib/serr";
 
@@ -62,6 +63,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
           title: true,
           offerType: true,
           offerValue: true,
+          offers: true,
           postedAs: true,
           posterBusinessName: true,
           posterAbn: true,
@@ -86,11 +88,13 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     select: {
       id: true,
       updatedAt: true,
+      offerIndex: true,
       need: {
         select: {
           title: true,
           offerType: true,
           offerValue: true,
+          offers: true,
           postedAs: true,
           posterBusinessName: true,
           posterAbn: true,
@@ -100,6 +104,17 @@ export const GET = withApiHandler(async (req: NextRequest) => {
       user: { select: SELLER_SELECT },
     },
   });
+
+  // Offers v2: which offer line each linked acceptance took.
+  const linkedAcceptances = linkedAcceptanceIds.length
+    ? await prisma.acceptance.findMany({
+        where: { id: { in: linkedAcceptanceIds } },
+        select: { id: true, offerIndex: true },
+      })
+    : [];
+  const offerIndexByAcceptanceId = new Map(
+    linkedAcceptances.map((a) => [a.id, a.offerIndex] as const)
+  );
 
   const sellersById = new Map<string, SerrSeller>();
   // Sellers are keyed by profile + context: the same person can appear as a
@@ -127,21 +142,56 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     }
     return seller;
   };
-  const cashAmount = (need: { offerType: string; offerValue: number | null }) =>
-    need.offerType === "money" ? (need.offerValue ?? 0) : 0;
+  // Offers v2: the reported consideration is the offer line the fulfiller
+  // actually took (acceptance.offerIndex), not always the primary line.
+  // Value ranges report their midpoint as the agreed estimate.
+  type SerrNeed = {
+    title: string;
+    offerType: string;
+    offerValue: number | null;
+    offers: unknown;
+  };
+  const chosenOffer = (need: SerrNeed, offerIndex: number | null | undefined): NeedOfferLine => {
+    const lines = deriveNeedOffers(need.offers, {
+      offerType: need.offerType,
+      offerDescription: "",
+      offerValue: need.offerValue,
+    });
+    return (
+      (offerIndex != null && lines[offerIndex]) ||
+      lines[0] || {
+        type: "service",
+        description: "",
+        valueLow: null,
+        valueHigh: null,
+      }
+    );
+  };
+  const offerCashAmount = (offer: NeedOfferLine): number => {
+    if (offer.type !== "money" || offer.valueLow == null) return 0;
+    if (offer.valueHigh != null && offer.valueHigh > offer.valueLow) {
+      return (offer.valueLow + offer.valueHigh) / 2;
+    }
+    return offer.valueLow;
+  };
 
   for (const c of contracts) {
     const seller = sellerFor(c.partyB);
     if (seller) {
-      const offerType = c.need?.offerType ?? c.considerationType ?? "direct";
+      const chosen = c.need
+        ? chosenOffer(c.need, c.acceptanceId ? offerIndexByAcceptanceId.get(c.acceptanceId) : null)
+        : null;
+      const offerType = chosen
+        ? chosen.type
+        : (c.need?.offerType ?? c.considerationType ?? "direct");
       seller.transactions.push({
         source: "contract",
         id: c.id,
         completedAt: c.completedAt as Date,
         needTitle: c.need?.title ?? c.title ?? "Direct agreement",
         offerType,
-        cashAmountAud: c.need
-          ? cashAmount(c.need)
+        cashAmountAud: chosen
+          ? offerCashAmount(chosen)
           : c.considerationType === "money"
             ? (c.considerationValue ?? 0)
             : 0,
@@ -150,7 +200,10 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     // Business-posted needs: the poster provided value too (unless the offer
     // was cash, which makes them the buyer). Attribute that side of the
     // exchange to the business identity snapshotted at post time.
-    if (c.need?.postedAs === "business" && c.need.offerType !== "money") {
+    const businessOffer = c.need
+      ? chosenOffer(c.need, c.acceptanceId ? offerIndexByAcceptanceId.get(c.acceptanceId) : null)
+      : null;
+    if (c.need?.postedAs === "business" && businessOffer?.type !== "money") {
       const businessSeller = sellerFor(c.need.poster, "business", {
         fullName: c.need.posterBusinessName,
         abn: c.need.posterAbn,
@@ -160,24 +213,25 @@ export const GET = withApiHandler(async (req: NextRequest) => {
         id: c.id,
         completedAt: c.completedAt as Date,
         needTitle: c.need.title,
-        offerType: c.need.offerType,
+        offerType: businessOffer?.type ?? c.need.offerType,
         cashAmountAud: 0,
       });
     }
   }
   for (const a of acceptances) {
     const seller = sellerFor(a.user);
+    const chosen = chosenOffer(a.need, a.offerIndex);
     if (seller) {
       seller.transactions.push({
         source: "acceptance",
         id: a.id,
         completedAt: a.updatedAt,
         needTitle: a.need.title,
-        offerType: a.need.offerType,
-        cashAmountAud: cashAmount(a.need),
+        offerType: chosen.type,
+        cashAmountAud: offerCashAmount(chosen),
       });
     }
-    if (a.need.postedAs === "business" && a.need.offerType !== "money") {
+    if (a.need.postedAs === "business" && chosen.type !== "money") {
       const businessSeller = sellerFor(a.need.poster, "business", {
         fullName: a.need.posterBusinessName,
         abn: a.need.posterAbn,
@@ -187,7 +241,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
         id: a.id,
         completedAt: a.updatedAt,
         needTitle: a.need.title,
-        offerType: a.need.offerType,
+        offerType: chosen.type,
         cashAmountAud: 0,
       });
     }

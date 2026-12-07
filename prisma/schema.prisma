@@ -173,7 +173,17 @@ model Need {
   offerValue         Float?    @map("offer_value")
   // Optional fair value the poster places on what they're asking for —
   // helps both sides judge the exchange and feeds SERR value estimates.
+  // needValue mirrors needValueLow for legacy readers; needValueHigh (when
+  // set) makes the estimate an honest range, e.g. $150–300.
   needValue          Float?    @map("need_value")
+  needValueLow       Float?    @map("need_value_low")
+  needValueHigh      Float?    @map("need_value_high")
+  // Offers v2: up to 3 typed offer lines (service / goods / money), each with
+  // its own description and optional value range. offers[0] is the primary
+  // offer and is mirrored into the legacy offerType/offerDescription/
+  // offerValue columns so mobile builds and SERR keep working. Rows created
+  // before this column get their offers derived from the legacy fields.
+  offers             Json?     @map("offers")
   isLocal            Boolean   @default(true) @map("is_local")
   locationName       String?   @map("location_name")
   destinationName    String?   @map("destination_name")
@@ -236,6 +246,9 @@ model Acceptance {
   userId                  String   @map("user_id")
   message                 String?
   status                  String   @default("pending")
+  // Offers v2: which offer line (index into Need.offers) the fulfiller is
+  // taking. Null = the legacy single-offer flow / poster's choice.
+  offerIndex              Int?     @map("offer_index")
   posterMarkedComplete    Boolean  @default(false) @map("poster_marked_complete")
   fulfillerMarkedComplete Boolean  @default(false) @map("fulfiller_marked_complete")
   createdAt               DateTime @default(now()) @map("created_at")

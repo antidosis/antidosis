@@ -521,21 +521,39 @@ export default function CreateNeedPage() {
               )}
             </div>
             {mode === "detailed" && !isGiveaway && !isCommunityAsk && (
-              <div className="space-y-2 sm:max-w-xs">
-                <Label htmlFor="need-value">What&apos;s your ask worth? ($) — optional</Label>
-                <Input
-                  id="need-value"
-                  type="number"
-                  min="0"
-                  placeholder="0.00"
-                  className="text-base"
-                  {...register("needValue", { valueAsNumber: true })}
-                />
-                {errors.needValue && <p className="text-sm text-bad">{errors.needValue.message}</p>}
-                <p className="text-xs text-ash">
-                  Your honest estimate of what this job is worth — it anchors a fair exchange for
-                  both sides.
-                </p>
+              <div className="grid gap-5 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="need-value">
+                    {needType === "money"
+                      ? "Amount you're seeking ($) — optional"
+                      : "What's your ask worth? ($) — optional"}
+                  </Label>
+                  <Input
+                    id="need-value"
+                    type="number"
+                    min="0"
+                    placeholder="0.00"
+                    className="text-base"
+                    {...register("needValue", { valueAsNumber: true })}
+                  />
+                  {errors.needValue && (
+                    <p className="text-sm text-bad">{errors.needValue.message}</p>
+                  )}
+                  <p className="text-xs text-ash">
+                    {needType === "money"
+                      ? "Be exact and upfront — the amount you post is the amount you stick to. Adding extras or changing your mind later erodes trust and can get a post reported."
+                      : needType === "item"
+                        ? "A rough dollar figure for the item — it anchors a fair swap and keeps both sides honest."
+                        : "Your honest estimate of what this job is worth — it anchors a fair exchange for both sides."}
+                  </p>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="need-deadline" className="inline-flex items-center gap-2">
+                    <Calendar className="h-4 w-4 text-ash" /> Deadline
+                  </Label>
+                  <Input id="need-deadline" type="date" {...register("deadline")} />
+                  <p className="text-xs text-ash">Optional — when you need this by.</p>
+                </div>
               </div>
             )}
             {!isGiveaway && (
@@ -834,25 +852,11 @@ export default function CreateNeedPage() {
 
         {mode === "detailed" && !isGiveaway && (
           <div className="space-y-5">
-            <section className="grid gap-5 lg:grid-cols-2">
-              <div className="vessel rounded-lg p-5 sm:p-6">
-                <h2 className="mb-5 text-base font-medium text-gold">
-                  {!isCommunityAsk
-                    ? showRequiredSkills
-                      ? "Deadline and skills"
-                      : "Deadline"
-                    : "Skills"}
-                </h2>
-                {!isCommunityAsk && (
+            <section className={cn("grid gap-5", showRequiredSkills && "lg:grid-cols-2")}>
+              {showRequiredSkills && (
+                <div className="vessel rounded-lg p-5 sm:p-6">
+                  <h2 className="mb-5 text-base font-medium text-gold">Skills</h2>
                   <div className="space-y-2">
-                    <Label htmlFor="need-deadline" className="inline-flex items-center gap-2">
-                      <Calendar className="h-4 w-4 text-ash" /> Deadline
-                    </Label>
-                    <Input id="need-deadline" type="date" {...register("deadline")} />
-                  </div>
-                )}
-                {showRequiredSkills && (
-                  <div className={cn(!isCommunityAsk && "mt-5", "space-y-2")}>
                     <Label>Required skills (optional)</Label>
                     <Controller
                       name="requiredSkills"
@@ -874,8 +878,8 @@ export default function CreateNeedPage() {
                       </p>
                     )}
                   </div>
-                )}
-              </div>
+                </div>
+              )}
 
               <div className="vessel rounded-lg p-5 sm:p-6">
                 <h2 className="mb-5 text-base font-medium text-gold">Photos</h2>

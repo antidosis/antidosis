@@ -6,6 +6,7 @@ import { withApiHandler } from "@/lib/api-handler";
 import { getBusinessPostingEligibility } from "@/lib/business-posting";
 import { GIFT_REQUEST_OPEN_LIMIT, giftRequestExpiry, giveawayExpiry } from "@/lib/categories";
 import { isValidCentralCoastSuburb } from "@/lib/data/central-coast-suburbs";
+import { primaryOfferFields, stripOfferValues } from "@/lib/need-offers";
 import { requireVerifiedParticipation } from "@/lib/participation";
 import { prisma } from "@/lib/prisma";
 import { resolveEntityId } from "@/lib/resolve-id";
@@ -290,7 +291,34 @@ export const PATCH = withApiHandler(
     if (data.offerDescription !== undefined)
       updateData.offerDescription = sanitizePlainText(data.offerDescription);
     if (data.offerValue !== undefined) updateData.offerValue = data.offerValue;
-    if (data.needValue !== undefined) updateData.needValue = data.needValue;
+    if (data.needValue !== undefined) {
+      updateData.needValue = data.needValue;
+      updateData.needValueLow = data.needValue;
+    }
+    if (data.needValueHigh !== undefined) updateData.needValueHigh = data.needValueHigh;
+    // Offers v2: replacing the offer lines wholesale — the first line mirrors
+    // into the legacy columns; category blocks below strip values where the
+    // exchange carries no consideration.
+    const nextOfferLines =
+      data.offers != null
+        ? data.offers.map((line) => ({
+            type: line.type,
+            description: sanitizePlainText(line.description),
+            valueLow: line.valueLow ?? null,
+            valueHigh: line.valueHigh ?? null,
+          }))
+        : undefined;
+    const nextPrimary = primaryOfferFields(
+      nextOfferLines && nextOfferLines.length > 0 ? nextOfferLines : null
+    );
+    if (nextOfferLines) {
+      updateData.offers = nextOfferLines as Prisma.InputJsonValue;
+      if (nextPrimary) {
+        updateData.offerType = nextPrimary.offerType;
+        updateData.offerDescription = nextPrimary.offerDescription;
+        updateData.offerValue = nextPrimary.offerValue;
+      }
+    }
     if (data.isLocal !== undefined) updateData.isLocal = data.isLocal;
     if (data.locationName !== undefined)
       updateData.locationName = data.locationName ? sanitizePlainText(data.locationName) : null;
@@ -306,7 +334,8 @@ export const PATCH = withApiHandler(
     const effectiveCategory =
       data.needCategory !== undefined ? data.needCategory : existingNeed.needCategory;
     const effectiveOfferType =
-      data.offerType !== undefined ? data.offerType : existingNeed.offerType;
+      nextPrimary?.offerType ??
+      (data.offerType !== undefined ? data.offerType : existingNeed.offerType);
     if (effectiveCategory === "free-giveaway") {
       if (effectiveOfferType === "money") {
         return NextResponse.json(
@@ -322,6 +351,8 @@ export const PATCH = withApiHandler(
       }
       updateData.offerValue = null;
       updateData.needValue = null;
+      updateData.needValueLow = null;
+      updateData.needValueHigh = null;
       updateData.requiresContract = false;
       // Giveaways keep a member-picked valid-until (default 30 days, max 90)
       // instead of the urgency meter.
@@ -332,13 +363,16 @@ export const PATCH = withApiHandler(
       updateData.allowUrgentContact = false;
       // A giveaway's need side is "nothing" — need-photos never apply.
       if (data.images !== undefined) updateData.images = [];
+      // A giveaway carries no consideration — strip any values on the lines.
+      if (nextOfferLines)
+        updateData.offers = stripOfferValues(nextOfferLines) as unknown as Prisma.InputJsonValue;
     }
     // Community asks mirror giveaways (nothing offered in return, no contracts,
     // no dollar values), and asking is rationed — the open-ask limit is only
     // checked when a need is being turned into an ask, and the need being
     // edited never counts against its own quota.
     if (effectiveCategory === "gift-request") {
-      if (effectiveOfferType !== "nothing") {
+      if (effectiveOfferType !== "nothing" || (nextOfferLines && nextOfferLines.length > 0)) {
         return NextResponse.json(
           { error: "A community ask offers nothing in return — set the offer side to nothing." },
           { status: 400 }
@@ -369,9 +403,12 @@ export const PATCH = withApiHandler(
       }
       updateData.offerValue = null;
       updateData.needValue = null;
+      updateData.needValueLow = null;
+      updateData.needValueHigh = null;
       updateData.requiresContract = false;
-      // An ask offers nothing — offer-photos never apply.
+      // An ask offers nothing — offer-photos and offer lines never apply.
       if (data.offerImages !== undefined) updateData.offerImages = [];
+      updateData.offers = [];
     }
     if (data.latitude !== undefined) updateData.latitude = data.latitude;
     if (data.longitude !== undefined) updateData.longitude = data.longitude;

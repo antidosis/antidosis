@@ -397,3 +397,98 @@ describe("POST /api/v1/acceptances", () => {
     expect(mockCredentialFindMany).not.toHaveBeenCalled();
   });
 });
+
+describe("POST /api/v1/acceptances (offers v2 offerIndex)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockRateLimit.mockResolvedValue({ allowed: true, remaining: 10, resetAt: Date.now() + 60_000 });
+    mockGetUser.mockResolvedValue({ data: { user: makeAuthUser() }, error: null });
+    mockAcceptanceFindFirst.mockResolvedValue(null);
+    mockAcceptanceCreate.mockImplementation(({ data }: { data: Record<string, unknown> }) => ({
+      id: "acc-1",
+      ...data,
+    }));
+    mockCredentialFindMany.mockResolvedValue([]);
+  });
+
+  const NEED_ID = "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d";
+  const MULTI_OFFER_NEED = {
+    status: "open",
+    posterId: "profile-2",
+    title: "Need a whipper snipper",
+    offerType: "service",
+    offerDescription: "SEO work on your website",
+    offerValue: 300,
+    offers: [
+      { type: "service", description: "SEO work on your website", valueLow: 300, valueHigh: null },
+      { type: "money", description: "$20 cash", valueLow: 20, valueHigh: null },
+    ],
+    requiredSkills: [],
+  };
+
+  function seedProfiles() {
+    // One shape satisfies both the participation gate and the route's own
+    // lookup — no queued Once values that can leak between tests.
+    mockProfileFindUnique.mockReset();
+    mockProfileFindUnique.mockResolvedValue({
+      id: "profile-1",
+      fullName: "Helper",
+      mobileVerified: true,
+      bannedAt: null,
+    });
+  }
+
+  it("stores the chosen offer index when it exists on the need", async () => {
+    mockNeedFindUnique.mockResolvedValue(MULTI_OFFER_NEED);
+    seedProfiles();
+
+    const res = await POST(makeRequest({ needId: NEED_ID, offerIndex: 1 }));
+    const body = await res.json();
+
+    expect(res.status).toBe(201);
+    expect(mockAcceptanceCreate).toHaveBeenCalledOnce();
+    expect(mockAcceptanceCreate.mock.calls[0][0].data.offerIndex).toBe(1);
+    expect(body.acceptance.offerIndex).toBe(1);
+  });
+
+  it("rejects an offer index that doesn't exist on the need", async () => {
+    mockNeedFindUnique.mockResolvedValue(MULTI_OFFER_NEED);
+    seedProfiles();
+
+    const res = await POST(makeRequest({ needId: NEED_ID, offerIndex: 2 }));
+    const body = await res.json();
+
+    expect(res.status).toBe(400);
+    expect(body.error).toContain("isn't available");
+    expect(mockAcceptanceCreate).not.toHaveBeenCalled();
+  });
+
+  it("defaults to the primary offer (null index) when none is picked", async () => {
+    mockNeedFindUnique.mockResolvedValue(MULTI_OFFER_NEED);
+    seedProfiles();
+
+    const res = await POST(makeRequest({ needId: NEED_ID }));
+
+    expect(res.status).toBe(201);
+    expect(mockAcceptanceCreate.mock.calls[0][0].data.offerIndex).toBeNull();
+  });
+
+  it("accepts index 0 for a legacy single-offer need", async () => {
+    mockNeedFindUnique.mockResolvedValue({
+      status: "open",
+      posterId: "profile-2",
+      title: "Need",
+      offerType: "money",
+      offerDescription: "$50",
+      offerValue: 50,
+      offers: null,
+      requiredSkills: [],
+    });
+    seedProfiles();
+
+    const res = await POST(makeRequest({ needId: NEED_ID, offerIndex: 0 }));
+
+    expect(res.status).toBe(201);
+    expect(mockAcceptanceCreate.mock.calls[0][0].data.offerIndex).toBe(0);
+  });
+});

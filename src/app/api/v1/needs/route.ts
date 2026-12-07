@@ -1,5 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
 
+import { type Prisma } from "@prisma/client";
+
 import { withApiHandler } from "@/lib/api-handler";
 import { auditLog, getClientInfo } from "@/lib/audit";
 import { getBusinessPostingEligibility } from "@/lib/business-posting";
@@ -8,6 +10,7 @@ import { isValidCentralCoastSuburb } from "@/lib/data/central-coast-suburbs";
 import { sendAdminAlert, sendRegulatedWorkEmail } from "@/lib/email";
 import { awardXp } from "@/lib/gamification";
 import { logger } from "@/lib/logger";
+import { primaryOfferFields, stripOfferValues } from "@/lib/need-offers";
 import { requireVerifiedParticipation } from "@/lib/participation";
 import { prisma } from "@/lib/prisma";
 import { professionDisplayLabel } from "@/lib/professions";
@@ -93,6 +96,22 @@ export const POST = withApiHandler(async (req: NextRequest) => {
     return NextResponse.json({ error: messages.join("; ") }, { status: 400 });
   }
   const data = parsed.data;
+
+  // Offers v2: typed offer lines (≤3, e.g. "SEO work, a pentest, or $20").
+  // The first line is the primary offer — it mirrors into the legacy
+  // offerType/offerDescription/offerValue columns so mobile builds, list
+  // filters and SERR exports keep working unchanged.
+  const rawOfferLines = data.offers?.length ? data.offers : null;
+  const offerLines = rawOfferLines
+    ? rawOfferLines.map((line) => ({
+        type: line.type,
+        description: sanitizePlainText(line.description),
+        valueLow: line.valueLow ?? null,
+        valueHigh: line.valueHigh ?? null,
+      }))
+    : null;
+  const primaryOffer = primaryOfferFields(offerLines);
+  const effectiveOfferType = primaryOffer?.offerType ?? data.offerType;
 
   if (data.allowUrgentContact && (!profile.mobileVerified || !profile.mobile)) {
     return NextResponse.json(
@@ -196,13 +215,13 @@ export const POST = withApiHandler(async (req: NextRequest) => {
   // contract. A money offer contradicts the mode outright, and offering
   // nothing means there is nothing to give away.
   const isGiveaway = data.needCategory === "free-giveaway";
-  if (isGiveaway && data.offerType === "money") {
+  if (isGiveaway && effectiveOfferType === "money") {
     return NextResponse.json(
       { error: "A giveaway can't offer money — choose goods or a service you're giving away." },
       { status: 400 }
     );
   }
-  if (isGiveaway && data.offerType === "nothing") {
+  if (isGiveaway && effectiveOfferType === "nothing") {
     return NextResponse.json(
       { error: "A giveaway needs something to give — choose a service or an item." },
       { status: 400 }
@@ -215,7 +234,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
   // asks per member.
   const isGiftRequest = data.needCategory === "gift-request";
   if (isGiftRequest) {
-    if (data.offerType !== "nothing") {
+    if (effectiveOfferType !== "nothing" || offerLines) {
       return NextResponse.json(
         { error: "A community ask offers nothing in return — set the offer side to nothing." },
         { status: 400 }
@@ -251,10 +270,23 @@ export const POST = withApiHandler(async (req: NextRequest) => {
       title: sanitizePlainText(data.title),
       description: sanitizePlainText(data.description),
       needCategory: data.needCategory ? sanitizePlainText(data.needCategory) : undefined,
-      offerType: data.offerType,
-      offerDescription: sanitizePlainText(data.offerDescription),
-      offerValue: freeExchange ? null : data.offerValue,
+      offerType: effectiveOfferType,
+      offerDescription: primaryOffer?.offerDescription ?? sanitizePlainText(data.offerDescription),
+      offerValue: freeExchange ? null : (primaryOffer?.offerValue ?? data.offerValue),
+      // Asks pin "nothing" as the offer — store an empty list so readers
+      // never derive a phantom offer line from the legacy fallback. Giveaways
+      // keep their lines but carry no consideration. Everything else stores
+      // the lines exactly as offered.
+      offers: (isGiftRequest
+        ? []
+        : offerLines
+          ? isGiveaway
+            ? stripOfferValues(offerLines)
+            : offerLines
+          : undefined) as Prisma.InputJsonValue | undefined,
       needValue: freeExchange ? null : (data.needValue ?? null),
+      needValueLow: freeExchange ? null : (data.needValue ?? null),
+      needValueHigh: freeExchange ? null : (data.needValueHigh ?? null),
       isLocal: data.isLocal,
       locationName: data.locationName ? sanitizePlainText(data.locationName) : undefined,
       destinationName: data.destinationName ? sanitizePlainText(data.destinationName) : null,

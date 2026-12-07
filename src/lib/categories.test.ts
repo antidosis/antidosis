@@ -262,13 +262,43 @@ describe("cascade helpers", () => {
 
   it("every mode is reachable from at least one pair", () => {
     for (const mode of EXCHANGE_MODES) {
-      const reachable = ["service", "item", "money"].some((offer) =>
+      const reachable = ["service", "item", "money", "nothing"].some((offer) =>
         (["service", "item", "money", "nothing"] as NeedTypeChoice[]).some((need) =>
           compatibleExchangeModes(offer, need).some((m) => m.value === mode.value)
         )
       );
       expect(reachable, mode.value).toBe(true);
     }
+  });
+
+  it("community asks surface only when offering nothing", () => {
+    for (const offer of ["service", "item", "money"]) {
+      for (const need of ["service", "item", "money"] as NeedTypeChoice[]) {
+        const values = compatibleExchangeModes(offer, need).map((m) => m.value);
+        expect(values, `${offer}+${need}`).not.toContain("gift-request");
+      }
+    }
+    // Offer nothing + need a service or goods = the ask flow.
+    expect(compatibleExchangeModes("nothing", "service").map((m) => m.value)).toEqual([
+      "gift-request",
+    ]);
+    expect(compatibleExchangeModes("nothing", "item").map((m) => m.value)).toEqual([
+      "gift-request",
+    ]);
+  });
+
+  it("borrow / lend never appears for goods or money offers", () => {
+    for (const need of ["service", "item", "money", "nothing"] as NeedTypeChoice[]) {
+      expect(compatibleExchangeModes("item", need).map((m) => m.value)).not.toContain(
+        "borrow-lend"
+      );
+      expect(compatibleExchangeModes("money", need).map((m) => m.value)).not.toContain(
+        "borrow-lend"
+      );
+    }
+    // Need goods + offer a service is the borrow story: "lend me your ladder,
+    // I'll mow your lawn."
+    expect(compatibleExchangeModes("service", "item").map((m) => m.value)).toContain("borrow-lend");
   });
 
   it("the giveaway flow surfaces exactly one mode", () => {
