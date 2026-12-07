@@ -201,6 +201,441 @@ export const examples: Example[] = [
     icon: <Music className="h-4 w-4" />,
   },
 
+  // ── Skills ↔ Skills (teach me, I'll teach you) ──
+  {
+    id: 414,
+    needTitle: "Piano for pottery — swap weekly lessons",
+    needDescription:
+      "Grade 8 pianist happy to teach beginners proper technique and reading. Want to learn wheel throwing and glazing — have access to a community studio. One hour each way, weekly.",
+    offerType: "service",
+    offerDescription: "Piano lessons — technique, reading, beginner to grade 5",
+    location: "Terrigal",
+    category: "skills-swap",
+    icon: <Music className="h-4 w-4" />,
+  },
+  {
+    id: 415,
+    needTitle: "Watercolour lessons — I'll teach you sourdough",
+    needDescription:
+      "Landscape painter wanting to loosen up my style with some proper watercolour tuition. In return, I'll teach you my sourdough process — starter care, shaping, the lot.",
+    offerType: "service",
+    offerDescription: "Sourdough baking lessons — starter to loaf",
+    location: "Avoca Beach",
+    category: "skills-swap",
+    icon: <Paintbrush className="h-4 w-4" />,
+  },
+  {
+    id: 416,
+    needTitle: "Swimming coaching — I'll teach you chess",
+    needDescription:
+      "Adult who never learned to swim properly, after patient stroke coaching at the pool. Club-level chess player — happy to teach openings, tactics, and how to stop hanging your queen.",
+    offerType: "service",
+    offerDescription: "Chess lessons — beginner to club level",
+    location: "Gosford",
+    category: "skills-swap",
+    icon: <Waves className="h-4 w-4" />,
+  },
+  {
+    id: 417,
+    needTitle: "Mandarin conversation — I'll teach you guitar",
+    needDescription:
+      "Heritage learner wanting weekly Mandarin conversation practice (I'm rusty but not starting from zero). In exchange, twenty years of guitar — chords, strumming patterns, your first songs.",
+    offerType: "service",
+    offerDescription: "Guitar lessons — chords to fingerpicking",
+    location: "Woy Woy",
+    category: "skills-swap",
+    icon: <BookOpen className="h-4 w-4" />,
+  },
+  {
+    id: 418,
+    needTitle: "Teach me to knit — I'll teach you car basics",
+    needDescription:
+      "Mechanic who can't knit to save himself. Want to learn knitting and maybe crochet. I'll teach you to change oil, swap filters, rotate tyres, and actually understand what's under the bonnet.",
+    offerType: "service",
+    offerDescription: "Car maintenance lessons — oil, filters, tyres, basics",
+    location: "Kincumber",
+    category: "skills-swap",
+    icon: <Car className="h-4 w-4" />,
+  },
+  {
+    id: 419,
+    needTitle: "Bird ID and calls — I'll teach you navigation",
+    needDescription:
+      "Bushwalker who gets hopelessly turned around, after someone to teach me local bird species and their calls. In return, map reading, compass work, and how to not get lost on the plateau.",
+    offerType: "service",
+    offerDescription: "Navigation lessons — map, compass, route planning",
+    location: "Copacabana",
+    category: "skills-swap",
+    icon: <Bird className="h-4 w-4" />,
+  },
+  {
+    id: 420,
+    needTitle: "Woodwork tuition — I'll teach you homebrewing",
+    needDescription:
+      "Want to learn proper joinery — mortise and tenon, dovetails, sharpening chisels. Brewer of ten years with a solid all-grain setup. One workshop session for one brew day.",
+    offerType: "service",
+    offerDescription: "Homebrewing lessons — all-grain, full process",
+    location: "Somersby",
+    category: "skills-swap",
+    icon: <Hammer className="h-4 w-4" />,
+  },
+  {
+    id: 421,
+    needTitle: "Auslan practice partner — I'll teach you calligraphy",
+    needDescription:
+      "Learning Auslan and need a regular practice partner, any level better than mine. Happy to trade modern calligraphy and brush lettering lessons — materials provided.",
+    offerType: "service",
+    offerDescription: "Calligraphy and brush lettering lessons",
+    location: "Erina",
+    category: "skills-swap",
+    icon: <Sparkles className="h-4 w-4" />,
+  },
+  {
+    id: 422,
+    needTitle: "Fishing lessons — I'll teach you to cook the catch",
+    needDescription:
+      "Keen cook who catches nothing. After someone to teach me beach and rock fishing basics — gear, spots, timing. I'll teach you to fillet, pan-fry, and do justice to whatever comes home.",
+    offerType: "service",
+    offerDescription: "Cooking lessons — fish preparation and dishes",
+    location: "Woy Woy",
+    category: "skills-swap",
+    icon: <ChefHat className="h-4 w-4" />,
+  },
+  {
+    id: 423,
+    needTitle: "Crochet tuition — I'll teach you sewing basics",
+    needDescription:
+      "Competent sewer wanting to learn crochet — granny squares to amigurumi if I'm lucky. Will teach you machine basics, seams, hems, and how to actually read a pattern.",
+    offerType: "service",
+    offerDescription: "Sewing machine lessons — basics to pattern reading",
+    location: "Erina",
+    category: "skills-swap",
+    icon: <Shirt className="h-4 w-4" />,
+  },
+  {
+    id: 424,
+    needTitle: "Drum lessons — I'll teach you bass guitar",
+    needDescription:
+      "Bassist of 12 years wants to finally learn drums (garage kit ready to go). Will teach you proper bass technique, walking lines, and how to hold down a rhythm section.",
+    offerType: "service",
+    offerDescription: "Bass guitar lessons — technique and theory",
+    location: "Gosford",
+    category: "skills-swap",
+    icon: <Music className="h-4 w-4" />,
+  },
+  {
+    id: 425,
+    needTitle: "Tiling lessons — I'll teach you plastering",
+    needDescription:
+      "Handy renovator who can plaster but can't tile to save himself. After someone to teach me layout, cutting, and grout. In return, patching, cornices, and a smooth finish.",
+    offerType: "service",
+    offerDescription: "Plastering lessons — patching to cornices",
+    location: "Gosford",
+    category: "skills-swap",
+    icon: <Paintbrush className="h-4 w-4" />,
+  },
+  {
+    id: 426,
+    needTitle: "Motorbike learner — I'll teach you bike mechanics",
+    needDescription:
+      "Licensed car driver with a learner bike licence, after supervised practice on quiet streets. Mechanic by trade — I'll teach you to true wheels, index gears, and service your own pushbike.",
+    offerType: "service",
+    offerDescription: "Bicycle maintenance lessons — wheels, gears, servicing",
+    location: "Kincumber",
+    category: "skills-swap",
+    icon: <Bike className="h-4 w-4" />,
+  },
+
+  // ── Skills → Service (offer lessons, need a service) ──
+  {
+    id: 427,
+    needTitle: "I'll teach you guitar — fix my fence",
+    needDescription:
+      "Twenty years of guitar, all styles. About 8 metres of fence needs two posts replaced and panels rehung. Weekly guitar lessons until the fence is standing straight and true.",
+    offerType: "service",
+    offerDescription: "Guitar lessons — weekly, all styles",
+    location: "Gosford",
+    category: "skills-for-service",
+    icon: <Guitar className="h-4 w-4" />,
+  },
+  {
+    id: 428,
+    needTitle: "Piano lessons for a fortnightly house clean",
+    needDescription:
+      "Music teacher with a piano studio at home, increasingly buried in housework. Offering proper weekly piano lessons (beginners welcome) for a thorough clean every two weeks.",
+    offerType: "service",
+    offerDescription: "Weekly piano lessons — beginner to intermediate",
+    location: "Terrigal",
+    category: "skills-for-service",
+    icon: <Music className="h-4 w-4" />,
+  },
+  {
+    id: 429,
+    needTitle: "Teach your kid to swim — clean my gutters",
+    needDescription:
+      "AustSwim qualified, great with nervous kids. Our two-storey gutters are full of leaves and I'm not going up there. A term of swim lessons for one proper gutter clean.",
+    offerType: "service",
+    offerDescription: "Kids' swimming lessons — a full term",
+    location: "Woy Woy",
+    category: "skills-for-service",
+    icon: <Waves className="h-4 w-4" />,
+  },
+  {
+    id: 430,
+    needTitle: "Cooking lessons — service my pushbike",
+    needDescription:
+      "Chef offering proper cooking lessons — knife work, sauces, weeknight meals. Commuter bike needs a full service: brakes, gears, chain. One lesson per service, fair trade.",
+    offerType: "service",
+    offerDescription: "Cooking lessons — knife skills to full meals",
+    location: "Kincumber",
+    category: "skills-for-service",
+    icon: <ChefHat className="h-4 w-4" />,
+  },
+  {
+    id: 431,
+    needTitle: "Spanish conversation — mow my lawn",
+    needDescription:
+      "Native Spanish speaker offering relaxed conversation practice over coffee. Quarter-acre block, mower and fuel supplied, needs a mow and whipper-snip every fortnight through the growing season.",
+    offerType: "service",
+    offerDescription: "Spanish conversation practice — weekly sessions",
+    location: "Avoca Beach",
+    category: "skills-for-service",
+    icon: <Globe className="h-4 w-4" />,
+  },
+  {
+    id: 432,
+    needTitle: "Photography lessons — assemble my flatpacks",
+    needDescription:
+      "Professional photographer offering lessons on your camera — settings, composition, editing. In return, someone to assemble a wardrobe and two bookshelves before my patience runs out.",
+    offerType: "service",
+    offerDescription: "Photography lessons — camera to Lightroom",
+    location: "Erina",
+    category: "skills-for-service",
+    icon: <Camera className="h-4 w-4" />,
+  },
+  {
+    id: 433,
+    needTitle: "Sourdough masterclass — do a tip run for me",
+    needDescription:
+      "Fifteen years of sourdough — I'll teach you the whole process over three sessions, starter included. In exchange, a trailer load to the tip and back: green waste and a broken clothesline.",
+    offerType: "service",
+    offerDescription: "Sourdough baking lessons — three sessions plus starter",
+    location: "Somersby",
+    category: "skills-for-service",
+    icon: <Sprout className="h-4 w-4" />,
+  },
+  {
+    id: 434,
+    needTitle: "Maths tutoring — help me move house",
+    needDescription:
+      "Engineer offering HSC maths tutoring, extension included. Moving two streets away in three weeks — after a couple of strong pairs of arms for boxes, furniture, and the inevitable couch negotiation.",
+    offerType: "service",
+    offerDescription: "HSC maths tutoring — weekly through exams",
+    location: "Gosford",
+    category: "skills-for-service",
+    icon: <GraduationCap className="h-4 w-4" />,
+  },
+  {
+    id: 435,
+    needTitle: "Watercolour lessons — walk my dog weekdays",
+    needDescription:
+      "Artist offering small-group watercolour lessons at the beach — materials provided. Our elderly lab needs a gentle 30-minute walk Monday to Friday; she'll teach you nothing but love you forever.",
+    offerType: "service",
+    offerDescription: "Watercolour painting lessons — materials included",
+    location: "Copacabana",
+    category: "skills-for-service",
+    icon: <Dog className="h-4 w-4" />,
+  },
+  {
+    id: 436,
+    needTitle: "Guitar lessons — detail my car",
+    needDescription:
+      "Gigging guitarist offering structured lessons for beginners. The wagon is embarrassing after winter — after a full inside-and-out detail, and lessons continue until it's gleaming.",
+    offerType: "service",
+    offerDescription: "Guitar lessons — structured beginner programme",
+    location: "Macmasters Beach",
+    category: "skills-for-service",
+    icon: <Car className="h-4 w-4" />,
+  },
+  {
+    id: 437,
+    needTitle: "Chess coaching — clear my overgrown garden",
+    needDescription:
+      "Tournament player offering chess coaching for kids or adults. Back garden has gone feral — after someone for a solid clearing day, whipper-snipping, weeding, and green waste to the bin.",
+    offerType: "service",
+    offerDescription: "Chess coaching — tactics and game analysis",
+    location: "Woy Woy",
+    category: "skills-for-service",
+    icon: <Gamepad2 className="h-4 w-4" />,
+  },
+  {
+    id: 438,
+    needTitle: "Yoga classes — fix my leaking tap",
+    needDescription:
+      "Yoga teacher offering small studio classes, all levels. Bathroom tap drips day and night and the washer situation is beyond me. A term of classes for a plumber or very confident handyperson.",
+    offerType: "service",
+    offerDescription: "Yoga classes — a full term, all levels",
+    location: "Kincumber",
+    category: "skills-for-service",
+    icon: <Dumbbell className="h-4 w-4" />,
+  },
+  {
+    id: 439,
+    needTitle: "Knitting lessons — clean out my garage",
+    needDescription:
+      "Avid knitter offering one-on-one lessons — scarves to jumpers. Garage needs a proper sort-out: sweep, shelves organised, donate pile to the car. Two lessons for a full day's work.",
+    offerType: "service",
+    offerDescription: "Knitting lessons — beginner to garment projects",
+    location: "Terrigal",
+    category: "skills-for-service",
+    icon: <Shirt className="h-4 w-4" />,
+  },
+
+  // ── Service → Skills (offer a service, want lessons) ──
+  {
+    id: 440,
+    needTitle: "I'll detail your car — teach me Spanish",
+    needDescription:
+      "Mobile detailer, fully equipped, years of five-star results. Want to learn Spanish properly — conversational, weekly, ideally with some structure. Your car sparkles, my brain does too.",
+    offerType: "service",
+    offerDescription: "Full mobile car detail — inside and out",
+    location: "Gosford",
+    category: "service-for-skills",
+    icon: <Car className="h-4 w-4" />,
+  },
+  {
+    id: 441,
+    needTitle: "Lawn mowed all summer — teach me guitar",
+    needDescription:
+      "Fit retiree with a ride-on and too much time. Your nature strip and back lawn mowed and edged fortnightly right through summer, in exchange for weekly beginner guitar lessons.",
+    offerType: "service",
+    offerDescription: "Fortnightly lawn mowing and edging — all summer",
+    location: "Kincumber",
+    category: "service-for-skills",
+    icon: <Sprout className="h-4 w-4" />,
+  },
+  {
+    id: 442,
+    needTitle: "Babysitting — teach me piano",
+    needDescription:
+      "Responsible uni student with first aid and references, offering two evenings of babysitting a week. Always wanted to learn piano — after a patient teacher with a keyboard or piano at home.",
+    offerType: "service",
+    offerDescription: "Two evenings of babysitting per week",
+    location: "Erina",
+    category: "service-for-skills",
+    icon: <Baby className="h-4 w-4" />,
+  },
+  {
+    id: 443,
+    needTitle: "Fortnightly house clean — teach me to surf",
+    needDescription:
+      "Thorough, reliable cleaner offering a proper fortnightly clean of a three-bedroom house. Never surfed but grew up near the water — after a patient surf coach with a spare foamie.",
+    offerType: "service",
+    offerDescription: "Thorough fortnightly house clean",
+    location: "Terrigal",
+    category: "service-for-skills",
+    icon: <Sparkles className="h-4 w-4" />,
+  },
+  {
+    id: 444,
+    needTitle: "Weekly grocery run — Spanish conversation",
+    needDescription:
+      "P-plater with a reliable hatchback, happy to do your weekly supermarket run and heavy lifting. Studying Spanish and need real conversation practice — an hour of chat each trip.",
+    offerType: "service",
+    offerDescription: "Weekly grocery shopping run — pickup to pantry",
+    location: "Woy Woy",
+    category: "service-for-skills",
+    icon: <ShoppingBag className="h-4 w-4" />,
+  },
+  {
+    id: 445,
+    needTitle: "Home-cooked dinners — teach me to swim",
+    needDescription:
+      "Decent home cook offering a fortnight of family dinners — lasagne, curries, proper soups. Adult non-swimmer after patient lessons, ideally at the pool early mornings before work.",
+    offerType: "service",
+    offerDescription: "Home-cooked dinners every weeknight for two weeks",
+    location: "Avoca Beach",
+    category: "service-for-skills",
+    icon: <ChefHat className="h-4 w-4" />,
+  },
+  {
+    id: 446,
+    needTitle: "I'll fix your bike — teach me photography",
+    needDescription:
+      "Bike mechanic offering full services and repairs — brakes, gears, wheel truing. Phone photos are fine but I want to learn a real camera. One service for a block of lessons.",
+    offerType: "service",
+    offerDescription: "Full bicycle service and repairs",
+    location: "Copacabana",
+    category: "service-for-skills",
+    icon: <Bike className="h-4 w-4" />,
+  },
+  {
+    id: 447,
+    needTitle: "Daily dog walks — teach me watercolour",
+    needDescription:
+      "Work from home and love dogs — offering a solid hour-long walk every weekday. Want to learn watercolour from someone who paints; I have zero supplies and endless enthusiasm.",
+    offerType: "service",
+    offerDescription: "Hour-long dog walks every weekday",
+    location: "Macmasters Beach",
+    category: "service-for-skills",
+    icon: <Dog className="h-4 w-4" />,
+  },
+  {
+    id: 448,
+    needTitle: "Moving-day muscle — teach me drums",
+    needDescription:
+      "Strong, careful, and good at tetris-ing a trailer. Offering a full moving day — lifting, carrying, packing the truck — for a course of beginner drum lessons. I have earplugs for the neighbours.",
+    offerType: "service",
+    offerDescription: "A full day of moving help — lifting and loading",
+    location: "Gosford",
+    category: "service-for-skills",
+    icon: <Package className="h-4 w-4" />,
+  },
+  {
+    id: 449,
+    needTitle: "Garden blitz — teach us to dance",
+    needDescription:
+      "Landscaper offering a full garden blitz day — weeding, mulching, pruning, the works. My wife and I have a wedding coming and two left feet. A few dance lessons and the garden will both be transformed.",
+    offerType: "service",
+    offerDescription: "Full garden blitz — weeding, mulching, pruning",
+    location: "Kincumber",
+    category: "service-for-skills",
+    icon: <Flower2 className="h-4 w-4" />,
+  },
+  {
+    id: 450,
+    needTitle: "Windows washed — teach me bookkeeping",
+    needDescription:
+      "Professional window cleaner, inside and out, single and double storey. Starting a small side business and drowning in receipts — after someone to teach me bookkeeping basics and BAS prep.",
+    offerType: "service",
+    offerDescription: "Full window clean — interior and exterior",
+    location: "Somersby",
+    category: "service-for-skills",
+    icon: <Home className="h-4 w-4" />,
+  },
+  {
+    id: 451,
+    needTitle: "BBQ serviced and cleaned — teach me woodwork",
+    needDescription:
+      "Handy with tools — offering a full BBQ service: burners, plates, deep clean, gas check. Want to learn real woodwork — joints, finishing, small project builds from someone with a workshop.",
+    offerType: "service",
+    offerDescription: "Full BBQ service — burners, plates, deep clean",
+    location: "Woy Woy",
+    category: "service-for-skills",
+    icon: <Wrench className="h-4 w-4" />,
+  },
+  {
+    id: 452,
+    needTitle: "House-sitting and plant care — teach me Italian",
+    needDescription:
+      "Trusted house-sitter with references — mail collected, plants watered, dog spoiled. Planning a trip to Italy in two years and want to learn the language properly, starting now.",
+    offerType: "service",
+    offerDescription: "House-sitting — plants, pets, mail, security checks",
+    location: "Terrigal",
+    category: "service-for-skills",
+    icon: <Leaf className="h-4 w-4" />,
+  },
+
   // ── Goods → Service ──
   {
     id: 14,
