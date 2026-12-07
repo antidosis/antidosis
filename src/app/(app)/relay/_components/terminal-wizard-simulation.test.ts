@@ -766,12 +766,12 @@ const CALLOUT_BATTERY: CallOutCase[] = [
   },
   {
     text: "anyone have a trailer I could borrow this weekend, offering $20",
-    expect: { offerType: "money", offerValue: "20", needCategory: "borrow-lend" },
+    expect: { offerType: "money", offerValue: "20", needCategory: "money-for-hire" },
     complete: false,
   },
   {
     text: "I need to borrow a ladder, offering $20 cash",
-    expect: { offerType: "money", needCategory: "borrow-lend" },
+    expect: { offerType: "money", needCategory: "money-for-hire" },
     complete: false,
   },
   {
@@ -782,7 +782,7 @@ const CALLOUT_BATTERY: CallOutCase[] = [
   },
   {
     text: "does anyone have a kayak trailer I can borrow for the weekend offering $15",
-    expect: { offerType: "money", offerValue: "15", needCategory: "borrow-lend" },
+    expect: { offerType: "money", offerValue: "15", needCategory: "money-for-hire" },
     complete: false,
   },
   {
@@ -948,11 +948,11 @@ describe("parser → wizard → schema round-trip battery", () => {
     // Force the worst case: drafts whose inferred category clashes with the
     // offer type must have the category dropped by parser or wizard.
     const clash: CallOutDraft = {
-      title: "Borrow a trailer",
-      description: "I need to borrow a trailer for a weekend trip up north",
+      title: "Buy a used trailer",
+      description: "Looking to buy a used trailer for weekend trips",
       offerType: "service",
       offerDescription: "I'll fix your fence in return",
-      needCategory: "borrow-lend", // incompatible with offerType=service
+      needCategory: "money-for-goods", // incompatible with offerType=service
       locationName: "gosford_2250",
     };
     const { wizard } = createCallOutWizard(clash);

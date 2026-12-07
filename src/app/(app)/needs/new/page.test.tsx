@@ -363,3 +363,43 @@ describe("CreateNeedPage regulated-work declaration", () => {
     await waitFor(() => expect(postButton()).toBeEnabled());
   });
 });
+
+describe("CreateNeedPage combo exchange type", () => {
+  function needChip(name: string) {
+    const section = screen.getByText("What do you need?").closest("section");
+    const chip = Array.from(section?.querySelectorAll("button") ?? []).find(
+      (b) => b.textContent?.trim() === name
+    );
+    if (!chip) throw new Error(`need chip not found: ${name}`);
+    return chip;
+  }
+
+  it("teaches the multi-offer mechanic under the offer chips", () => {
+    render(<CreateNeedPage />);
+    expect(screen.getByText(/each pick adds another offer you.ll honour/i)).toBeInTheDocument();
+  });
+
+  it("auto-selects the Combo tag for the need side when 2+ offers are picked", async () => {
+    render(<CreateNeedPage />);
+
+    fireEvent.click(needChip("Goods"));
+    fireEvent.click(offerChip("money"));
+    fireEvent.click(offerChip("service"));
+
+    const select = await screen.findByLabelText(/Exchange type/i);
+    await waitFor(() => expect(select).toHaveValue("combo-for-goods"));
+    // The combo option is labelled by the need side and listed first.
+    const options = Array.from(select.querySelectorAll("option")).map((o) => o.textContent);
+    expect(options[1]).toBe("Combo → Goods");
+  });
+
+  it("falls back to the regular pair tag when only one offer is picked", async () => {
+    render(<CreateNeedPage />);
+
+    fireEvent.click(needChip("Money"));
+    fireEvent.click(offerChip("Goods"));
+
+    const select = await screen.findByLabelText(/Exchange type/i);
+    await waitFor(() => expect(select).toHaveValue("goods-for-money"));
+  });
+});

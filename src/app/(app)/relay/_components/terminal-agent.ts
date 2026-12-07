@@ -523,8 +523,11 @@ export function parseCallOut(
   }
   // An inferred mode that clashes with the offer type would pre-fill an
   // invalid combination — drop it and leave the category for the wizard.
+  // One exception: borrowing goods with a cash offer is hiring, not lending
+  // ("can I borrow your trailer, offering $20" = Cash → Hire).
   if (needCategory && (INCOMPATIBLE_EXCHANGE_MODES[offerType] || []).includes(needCategory)) {
-    needCategory = undefined;
+    needCategory =
+      needCategory === "borrow-lend" && offerType === "money" ? "money-for-hire" : undefined;
   }
 
   const destination = needCategory === "rideshare" ? findDestination(needPart, suburbs) : undefined;

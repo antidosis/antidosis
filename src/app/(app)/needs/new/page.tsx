@@ -37,6 +37,7 @@ import { SkillAutocomplete } from "@/components/ui/skill-autocomplete";
 import { Textarea } from "@/components/ui/textarea";
 import {
   AUTO_EXCHANGE_MODE,
+  COMBO_MODE_BY_NEED,
   GIFT_REQUEST_OPEN_LIMIT,
   compatibleExchangeModes,
   getExchangeMode,
@@ -110,6 +111,9 @@ export default function CreateNeedPage() {
     replace: replaceOffers,
   } = useFieldArray({ control, name: "offers" });
   const atOfferMax = offerFields.length >= MAX_OFFER_LINES;
+  // 2+ offer lines = a "Combination" exchange — the combo tag appears and
+  // auto-selects for the current need side.
+  const multiOffer = offerFields.length > 1;
 
   function toggleOfferType(type: NeedOfferLine["type"]) {
     const index = offerFields.findIndex((field) => field.type === type);
@@ -225,23 +229,28 @@ export default function CreateNeedPage() {
   useEffect(() => {
     if (
       exchangeMode &&
-      !compatibleExchangeModes(offerType, needType).some((mode) => mode.value === exchangeMode)
+      !compatibleExchangeModes(offerType, needType, { multiOffer }).some(
+        (mode) => mode.value === exchangeMode
+      )
     ) {
       setValue("needCategory", undefined);
     }
-  }, [offerType, needType, exchangeMode, setValue]);
+  }, [offerType, needType, multiOffer, exchangeMode, setValue]);
 
   // Unambiguous pairs name themselves — pick the tag for the member unless
-  // they've chosen one by hand.
+  // they've chosen one by hand. Multi-offer posts name themselves "Combo".
   useEffect(() => {
     if (!needType) return;
-    const auto = AUTO_EXCHANGE_MODE[`${offerType}+${needType}`];
+    const auto =
+      offerFields.length > 1
+        ? COMBO_MODE_BY_NEED[needType]
+        : AUTO_EXCHANGE_MODE[`${offerType}+${needType}`];
     if (!auto) return;
     const userHasOwnPick = exchangeMode && exchangeMode !== lastAutoModeRef.current;
     if (userHasOwnPick) return;
     lastAutoModeRef.current = auto;
     if (exchangeMode !== auto) setValue("needCategory", auto);
-  }, [offerType, needType, exchangeMode, setValue]);
+  }, [offerType, needType, offerFields.length, exchangeMode, setValue]);
 
   useEffect(() => {
     if (exchangeMode !== "rideshare") setValue("destinationName", undefined);
@@ -791,8 +800,14 @@ export default function CreateNeedPage() {
               </Button>
             ))}
           </div>
-          {!isGiveaway && !isCommunityAsk && atOfferMax && (
+          {!isGiveaway && !isCommunityAsk && (
             <p className="mt-2 text-xs text-ash">
+              Click one or more — each pick adds another offer you&apos;ll honour (up to{" "}
+              {MAX_OFFER_LINES}). A helper can take whichever suits them.
+            </p>
+          )}
+          {!isGiveaway && !isCommunityAsk && atOfferMax && (
+            <p className="mt-1 text-xs text-sun">
               Maximum of {MAX_OFFER_LINES} offers — remove one to swap in another.
             </p>
           )}
@@ -914,7 +929,23 @@ export default function CreateNeedPage() {
               )}
               <div className="mt-5 grid gap-5 sm:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
                 <div className="space-y-2">
-                  <Label htmlFor="need-category">Exchange type (optional)</Label>
+                  <div className="flex items-center gap-2">
+                    <Label htmlFor="need-category">Exchange type (optional)</Label>
+                    <span className="group relative inline-flex">
+                      <button
+                        type="button"
+                        aria-label="How exchange tags read"
+                        className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-line text-[10px] font-semibold text-ash transition-colors hover:border-sun hover:text-sun"
+                      >
+                        i
+                      </button>
+                      <span className="pointer-events-none absolute bottom-full left-0 z-20 mb-2 hidden w-64 rounded border border-line bg-inset p-2.5 text-xs leading-relaxed text-ash shadow-lg group-hover:block group-focus-within:block">
+                        Tags read <span className="text-gold">I have &rarr; I want</span>.{" "}
+                        <span className="text-gold">Goods &rarr; Cash</span> means you&apos;re
+                        offering goods to receive cash — start from what you&apos;re giving.
+                      </span>
+                    </span>
+                  </div>
                   {isCommunityAsk ? (
                     <div className="flex h-10 items-center rounded border border-ember/40 bg-ember/[0.06] px-3 text-base text-ember">
                       Community Ask
@@ -926,11 +957,13 @@ export default function CreateNeedPage() {
                       className="h-10 w-full rounded border border-line bg-inset px-3 text-base text-gold outline-none focus:border-sun"
                     >
                       <option value="">Choose an exchange type</option>
-                      {compatibleExchangeModes(offerType, needType).map((modeItem) => (
-                        <option key={modeItem.value} value={modeItem.value}>
-                          {modeItem.label}
-                        </option>
-                      ))}
+                      {compatibleExchangeModes(offerType, needType, { multiOffer }).map(
+                        (modeItem) => (
+                          <option key={modeItem.value} value={modeItem.value}>
+                            {modeItem.label}
+                          </option>
+                        )
+                      )}
                     </select>
                   )}
                   {exchangeMode && getExchangeMode(exchangeMode)?.example && (

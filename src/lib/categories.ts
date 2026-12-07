@@ -306,6 +306,38 @@ export const EXCHANGE_MODES = [
     twBgSolid: "bg-orchid",
   },
 
+  /* ─── Combo (hybrid — only exists when a post offers 2–3 alternatives) ─── */
+  {
+    value: "combo-for-service",
+    label: "Combo → Service",
+    example: "e.g. Guitar lessons — part cash, part trade",
+    color: "var(--x-f54d99)",
+    twText: "text-magenta",
+    twBorder: "border-magenta/30",
+    twBg: "bg-magenta/5",
+    twBgSolid: "bg-magenta",
+  },
+  {
+    value: "combo-for-goods",
+    label: "Combo → Goods",
+    example: "e.g. Whipper snipper — SEO work, a pentest or $20",
+    color: "var(--x-f54d99)",
+    twText: "text-magenta",
+    twBorder: "border-magenta/30",
+    twBg: "bg-magenta/5",
+    twBgSolid: "bg-magenta",
+  },
+  {
+    value: "combo-for-money",
+    label: "Combo → Cash",
+    example: "e.g. Need $500 — offering goods AND a service",
+    color: "var(--x-f54d99)",
+    twText: "text-magenta",
+    twBorder: "border-magenta/30",
+    twBg: "bg-magenta/5",
+    twBgSolid: "bg-magenta",
+  },
+
   /* ─── Wildcard ─── */
   {
     value: "eccentric",
@@ -348,6 +380,10 @@ export const INCOMPATIBLE_EXCHANGE_MODES: Record<string, string[]> = {
     "money-for-goods",
     "money-for-hire",
     "iou",
+    // Combos only exist once multiple offers are selected.
+    "combo-for-service",
+    "combo-for-goods",
+    "combo-for-money",
     // A community ask means offering nothing in return — impossible alongside
     // a service offer.
     "gift-request",
@@ -365,6 +401,9 @@ export const INCOMPATIBLE_EXCHANGE_MODES: Record<string, string[]> = {
     "iou",
     // Goods↔goods is swap or sale semantics — borrowing never applies.
     "borrow-lend",
+    "combo-for-service",
+    "combo-for-goods",
+    "combo-for-money",
     "gift-request",
   ],
   money: [
@@ -380,6 +419,9 @@ export const INCOMPATIBLE_EXCHANGE_MODES: Record<string, string[]> = {
     "free-giveaway",
     // Borrowing goods is never a cash offer — that's hiring (money-for-hire).
     "borrow-lend",
+    "combo-for-service",
+    "combo-for-goods",
+    "combo-for-money",
     "gift-request",
   ],
   // Offering nothing in return is the community-ask flow — every other mode
@@ -411,6 +453,9 @@ export const INCOMPATIBLE_EXCHANGE_MODES: Record<string, string[]> = {
     "experiences",
     "backpacker-life",
     "promotion",
+    "combo-for-service",
+    "combo-for-goods",
+    "combo-for-money",
     "eccentric",
   ],
 };
@@ -440,6 +485,11 @@ const NEED_SIDE: Record<string, ExchangeSide> = {
   "money-for-hire": "goods",
   iou: "money",
   "community-help": "service",
+  // Combo modes pin their need side like any directional mode — editing a
+  // combo-tagged need pre-fills the right need chip.
+  "combo-for-service": "service",
+  "combo-for-goods": "goods",
+  "combo-for-money": "money",
   // Giveaways pin the need side to "nothing" — they only surface when the
   // poster says they want nothing back (or hasn't picked a need side yet).
   "free-giveaway": "nothing",
@@ -466,6 +516,16 @@ const NEED_TYPE_TO_SIDE: Record<NeedTypeChoice, ExchangeSide> = {
   nothing: "nothing",
 };
 
+/** Combo modes — "Combination" exchange types that only surface when a post
+ *  carries 2+ offer lines. Keyed by the need side for auto-selection. */
+export const COMBO_MODE_BY_NEED: Partial<Record<NeedTypeChoice, ExchangeMode>> = {
+  service: "combo-for-service",
+  item: "combo-for-goods",
+  money: "combo-for-money",
+};
+
+const COMBO_MODE_VALUES = new Set<string>(Object.values(COMBO_MODE_BY_NEED));
+
 export function exchangeNeedSide(value: string | null | undefined): ExchangeSide {
   return (value && NEED_SIDE[value]) || "open";
 }
@@ -484,10 +544,13 @@ export function deriveNeedType(modeValue: string | null | undefined): NeedTypeCh
  * The exchange types that make sense for a chosen pair — the offer side via
  * INCOMPATIBLE_EXCHANGE_MODES, the need side via NEED_SIDE ("open" modes stay
  * visible for every need type so social exchanges are never hidden).
+ * Combo ("Combination") modes are hidden from the default cascade and only
+ * surface when `opts.multiOffer` is set — i.e. the post offers 2+ lines.
  */
 export function compatibleExchangeModes(
   offerType: string,
-  needType?: NeedTypeChoice | null
+  needType?: NeedTypeChoice | null,
+  opts?: { multiOffer?: boolean }
 ): typeof EXCHANGE_MODES {
   // The giveaway flow has exactly one mode — no dropdown noise.
   if (needType === "nothing") {
@@ -501,8 +564,23 @@ export function compatibleExchangeModes(
       (mode) => mode.value === "gift-request"
     ) as unknown as typeof EXCHANGE_MODES;
   }
-  const incompatible = INCOMPATIBLE_EXCHANGE_MODES[offerType] || [];
   const needSide = needType ? NEED_TYPE_TO_SIDE[needType] : null;
+  if (opts?.multiOffer) {
+    // Combination mode for the current need side, ahead of the regular list.
+    const combo = needSide
+      ? EXCHANGE_MODES.filter(
+          (mode) => COMBO_MODE_VALUES.has(mode.value) && NEED_SIDE[mode.value] === needSide
+        )
+      : EXCHANGE_MODES.filter((mode) => COMBO_MODE_VALUES.has(mode.value));
+    const rest = EXCHANGE_MODES.filter(
+      (mode) =>
+        !COMBO_MODE_VALUES.has(mode.value) &&
+        !INCOMPATIBLE_EXCHANGE_MODES[offerType]?.includes(mode.value) &&
+        (!needSide || NEED_SIDE[mode.value] === needSide || NEED_SIDE[mode.value] === "open")
+    );
+    return [...combo, ...rest] as unknown as typeof EXCHANGE_MODES;
+  }
+  const incompatible = INCOMPATIBLE_EXCHANGE_MODES[offerType] || [];
   return EXCHANGE_MODES.filter(
     (mode) =>
       !incompatible.includes(mode.value) &&

@@ -36,6 +36,7 @@ import { SkillAutocomplete } from "@/components/ui/skill-autocomplete";
 import { Textarea } from "@/components/ui/textarea";
 import {
   AUTO_EXCHANGE_MODE,
+  COMBO_MODE_BY_NEED,
   GIFT_REQUEST_OPEN_LIMIT,
   compatibleExchangeModes,
   deriveNeedType,
@@ -97,6 +98,7 @@ export default function EditNeedPage() {
     replace: replaceOffers,
   } = useFieldArray({ control, name: "offers" });
   const atOfferMax = offerFields.length >= MAX_OFFER_LINES;
+  const multiOffer = offerFields.length > 1;
 
   function toggleOfferType(type: NeedOfferLine["type"]) {
     const index = offerFields.findIndex((field) => field.type === type);
@@ -141,25 +143,28 @@ export default function EditNeedPage() {
   useEffect(() => {
     if (
       exchangeMode &&
-      !compatibleExchangeModes(offerType || "service", needType).some(
+      !compatibleExchangeModes(offerType || "service", needType, { multiOffer }).some(
         (mode) => mode.value === exchangeMode
       )
     ) {
       setValue("needCategory", undefined);
     }
-  }, [offerType, needType, exchangeMode, setValue]);
+  }, [offerType, needType, multiOffer, exchangeMode, setValue]);
 
   // Unambiguous pairs name themselves — pick the tag unless the member
-  // already chose one by hand.
+  // already chose one by hand. Multi-offer posts name themselves "Combo".
   useEffect(() => {
     if (!needType) return;
-    const auto = AUTO_EXCHANGE_MODE[`${offerType || "service"}+${needType}`];
+    const auto =
+      offerFields.length > 1
+        ? COMBO_MODE_BY_NEED[needType]
+        : AUTO_EXCHANGE_MODE[`${offerType || "service"}+${needType}`];
     if (!auto) return;
     const userHasOwnPick = exchangeMode && exchangeMode !== lastAutoModeRef.current;
     if (userHasOwnPick) return;
     lastAutoModeRef.current = auto;
     if (exchangeMode !== auto) setValue("needCategory", auto);
-  }, [offerType, needType, exchangeMode, setValue]);
+  }, [offerType, needType, offerFields.length, exchangeMode, setValue]);
 
   useEffect(() => {
     if (exchangeMode !== "rideshare") setValue("destinationName", undefined);
@@ -670,8 +675,14 @@ export default function EditNeedPage() {
                   </p>
                 </div>
               )}
-              {needType !== "nothing" && !isCommunityAsk && atOfferMax && (
+              {needType !== "nothing" && !isCommunityAsk && (
                 <p className="text-[11px] text-ash">
+                  click one or more — each pick adds another offer you&apos;ll honour (up to{" "}
+                  {MAX_OFFER_LINES}); a helper can take whichever suits them
+                </p>
+              )}
+              {needType !== "nothing" && !isCommunityAsk && atOfferMax && (
+                <p className="text-[11px] text-sun">
                   maximum of {MAX_OFFER_LINES} offers — remove one to swap in another
                 </p>
               )}
@@ -728,25 +739,43 @@ export default function EditNeedPage() {
                 </div>
               )}
               <div className="space-y-2">
-                <Label className="text-xs text-ash">Exchange type (optional)</Label>
+                <div className="flex items-center gap-2">
+                  <Label className="text-xs text-ash">Exchange type (optional)</Label>
+                  <span className="group relative inline-flex">
+                    <button
+                      type="button"
+                      aria-label="How exchange tags read"
+                      className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-line text-[10px] font-semibold text-ash transition-colors hover:border-sun hover:text-sun"
+                    >
+                      i
+                    </button>
+                    <span className="pointer-events-none absolute bottom-full left-0 z-20 mb-2 hidden w-64 rounded border border-line bg-inset p-2.5 text-xs leading-relaxed text-ash shadow-lg group-hover:block group-focus-within:block">
+                      Tags read <span className="text-gold">I have &rarr; I want</span>.{" "}
+                      <span className="text-gold">Goods &rarr; Cash</span> means you&apos;re
+                      offering goods to receive cash — start from what you&apos;re giving.
+                    </span>
+                  </span>
+                </div>
                 <div className="flex flex-wrap gap-2">
-                  {compatibleExchangeModes(offerType || "service", needType).map((mode) => {
-                    const active = exchangeMode === mode.value;
-                    return (
-                      <button
-                        key={mode.value}
-                        type="button"
-                        onClick={() => setValue("needCategory", active ? undefined : mode.value)}
-                        className={`text-[11px] uppercase tracking-wider px-2.5 py-1 rounded border transition-colors ${mode.twText} ${
-                          active
-                            ? `${mode.twBorder} ${mode.twBg} border-current`
-                            : "border-line hover:border-current"
-                        }`}
-                      >
-                        {mode.label}
-                      </button>
-                    );
-                  })}
+                  {compatibleExchangeModes(offerType || "service", needType, { multiOffer }).map(
+                    (mode) => {
+                      const active = exchangeMode === mode.value;
+                      return (
+                        <button
+                          key={mode.value}
+                          type="button"
+                          onClick={() => setValue("needCategory", active ? undefined : mode.value)}
+                          className={`text-[11px] uppercase tracking-wider px-2.5 py-1 rounded border transition-colors ${mode.twText} ${
+                            active
+                              ? `${mode.twBorder} ${mode.twBg} border-current`
+                              : "border-line hover:border-current"
+                          }`}
+                        >
+                          {mode.label}
+                        </button>
+                      );
+                    }
+                  )}
                 </div>
               </div>
               {needType !== "nothing" && offerFields.length === 0 && (

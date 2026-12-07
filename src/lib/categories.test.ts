@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 
 import {
   AUTO_EXCHANGE_MODE,
+  COMBO_MODE_BY_NEED,
   EXCHANGE_MODES,
   EXCHANGE_MODE_VALUES,
   compatibleExchangeModes,
@@ -264,7 +265,9 @@ describe("cascade helpers", () => {
     for (const mode of EXCHANGE_MODES) {
       const reachable = ["service", "item", "money", "nothing"].some((offer) =>
         (["service", "item", "money", "nothing"] as NeedTypeChoice[]).some((need) =>
-          compatibleExchangeModes(offer, need).some((m) => m.value === mode.value)
+          compatibleExchangeModes(offer, need, { multiOffer: true }).some(
+            (m) => m.value === mode.value
+          )
         )
       );
       expect(reachable, mode.value).toBe(true);
@@ -320,5 +323,41 @@ describe("cascade helpers", () => {
   it("giveaway pairs auto-name themselves", () => {
     expect(AUTO_EXCHANGE_MODE["service+nothing"]).toBe("free-giveaway");
     expect(AUTO_EXCHANGE_MODE["item+nothing"]).toBe("free-giveaway");
+  });
+});
+
+describe("combo (combination) modes", () => {
+  it("never surface on the default single-offer cascade", () => {
+    for (const offer of ["service", "item", "money"]) {
+      for (const need of ["service", "item", "money"] as NeedTypeChoice[]) {
+        const values = compatibleExchangeModes(offer, need).map((m) => m.value);
+        expect(values, `${offer}+${need}`).not.toContain("combo-for-service");
+        expect(values, `${offer}+${need}`).not.toContain("combo-for-goods");
+        expect(values, `${offer}+${need}`).not.toContain("combo-for-money");
+      }
+    }
+  });
+
+  it("surfaces for multi-offer posts, matched to the need side, listed first", () => {
+    const goods = compatibleExchangeModes("service", "item", { multiOffer: true }).map(
+      (m) => m.value
+    );
+    expect(goods[0]).toBe("combo-for-goods");
+    expect(goods).not.toContain("combo-for-service");
+    expect(goods).not.toContain("combo-for-money");
+
+    const service = compatibleExchangeModes("money", "service", { multiOffer: true }).map(
+      (m) => m.value
+    );
+    expect(service[0]).toBe("combo-for-service");
+
+    const cash = compatibleExchangeModes("item", "money", { multiOffer: true }).map((m) => m.value);
+    expect(cash[0]).toBe("combo-for-money");
+  });
+
+  it("maps each need side to its combo mode", () => {
+    expect(COMBO_MODE_BY_NEED.service).toBe("combo-for-service");
+    expect(COMBO_MODE_BY_NEED.item).toBe("combo-for-goods");
+    expect(COMBO_MODE_BY_NEED.money).toBe("combo-for-money");
   });
 });

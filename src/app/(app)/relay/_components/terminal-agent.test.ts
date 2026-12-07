@@ -257,15 +257,26 @@ describe("parseCallOut — regressions", () => {
     expect(isSaleListing("I need help selling my kayak, offering $40")).toBe(false);
   });
 
-  it("drops an inferred category that clashes with the offer type", () => {
-    // borrow-lend is incompatible with a service offer — the wizard must ask.
+  it("keeps borrow-lend for a service offer and drops categories that still clash", () => {
+    // Borrowing goods in return for a service is exactly the borrow-lend
+    // story ("lend me your ladder, I'll teach you guitar").
     const draft = parseCallOut(
       "I need to borrow a ladder for the weekend, I can offer guitar lessons",
       suburbs
     );
     expect(draft).not.toBeNull();
     expect(draft!.offerType).toBe("service");
-    expect(draft!.needCategory).toBeUndefined();
+    expect(draft!.needCategory).toBe("borrow-lend");
+
+    // A sale-shaped inference still clashes with a service offer and must
+    // be dropped so the wizard asks instead.
+    const clashing = parseCallOut(
+      "I need cash for my old kayak, offering two hours of gardening help",
+      suburbs
+    );
+    if (clashing?.offerType === "service") {
+      expect(clashing.needCategory).not.toBe("goods-for-money");
+    }
   });
 
   it("surfaces a destination hint for rideshare calls to a known suburb", () => {
