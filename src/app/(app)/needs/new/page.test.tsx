@@ -158,7 +158,7 @@ describe("CreateNeedPage multi-offer lines", () => {
     fireEvent.click(screen.getByRole("button", { name: /Detailed post/i }));
 
     expect(await screen.findByLabelText(/What's your ask worth\? \(\$\)/i)).toBeInTheDocument();
-    expect(screen.getByLabelText("…up to ($) — optional")).toBeInTheDocument();
+    expect(screen.getByLabelText("Up to ($) — optional")).toBeInTheDocument();
   });
 
   it("money needs are exact — no upper-bound input on the need side", async () => {
@@ -173,7 +173,7 @@ describe("CreateNeedPage multi-offer lines", () => {
     fireEvent.click(moneyChip);
 
     expect(await screen.findByLabelText(/Amount you're seeking \(\$\)/i)).toBeInTheDocument();
-    expect(screen.queryByLabelText("…up to ($) — optional")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Up to ($) — optional")).not.toBeInTheDocument();
   });
 
   it("community asks keep the single-offer path — no offer lines are sent", async () => {

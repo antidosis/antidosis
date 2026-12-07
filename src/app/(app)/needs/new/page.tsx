@@ -594,42 +594,41 @@ export default function CreateNeedPage() {
             {mode === "detailed" && !isGiveaway && !isCommunityAsk && (
               <div className="grid gap-5 sm:grid-cols-2">
                 <div className="space-y-2">
-                  <div className={cn("gap-3", needType === "money" ? "grid" : "grid grid-cols-2")}>
-                    <div className={cn(needType === "money" && "sm:max-w-xs")}>
-                      <div className="space-y-2">
-                        <Label htmlFor="need-value">
-                          {needType === "money"
-                            ? "Amount you're seeking ($) — optional"
-                            : "What's your ask worth? ($) — optional"}
-                        </Label>
-                        <Input
-                          id="need-value"
-                          type="number"
-                          min="0"
-                          placeholder="0.00"
-                          className="text-base"
-                          {...register("needValue", { valueAsNumber: true })}
-                        />
-                        {errors.needValue && (
-                          <p className="text-sm text-bad">{errors.needValue.message}</p>
-                        )}
-                      </div>
+                  <div className={cn(needType !== "money" && "sm:max-w-md")}>
+                    <Label htmlFor="need-value">
+                      {needType === "money"
+                        ? "Amount you're seeking ($) — optional"
+                        : "What's your ask worth? ($) — optional"}
+                    </Label>
+                    <div className="mt-2 flex items-center gap-2">
+                      <Input
+                        id="need-value"
+                        type="number"
+                        min="0"
+                        placeholder="0.00"
+                        className="text-base"
+                        {...register("needValue", { valueAsNumber: true })}
+                      />
+                      {needType !== "money" && (
+                        <>
+                          <span className="shrink-0 text-xs text-ash">to</span>
+                          <Input
+                            id="need-value-high"
+                            type="number"
+                            min="0"
+                            placeholder="up to"
+                            aria-label="Up to ($) — optional"
+                            className="text-base"
+                            {...register("needValueHigh", { valueAsNumber: true })}
+                          />
+                        </>
+                      )}
                     </div>
-                    {needType !== "money" && (
-                      <div className="space-y-2">
-                        <Label htmlFor="need-value-high">…up to ($) — optional</Label>
-                        <Input
-                          id="need-value-high"
-                          type="number"
-                          min="0"
-                          placeholder="0.00"
-                          className="text-base"
-                          {...register("needValueHigh", { valueAsNumber: true })}
-                        />
-                        {errors.needValueHigh && (
-                          <p className="text-sm text-bad">{errors.needValueHigh.message}</p>
-                        )}
-                      </div>
+                    {errors.needValue && (
+                      <p className="mt-2 text-sm text-bad">{errors.needValue.message}</p>
+                    )}
+                    {errors.needValueHigh && (
+                      <p className="mt-2 text-sm text-bad">{errors.needValueHigh.message}</p>
                     )}
                   </div>
                   <p className="text-xs text-ash">
