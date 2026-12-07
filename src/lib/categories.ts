@@ -81,8 +81,8 @@ export const EXCHANGE_MODES = [
   /* ─── Skills / Service family (blues) ─── */
   {
     value: "skill-swap",
-    label: "Skills ↔ Skills",
-    example: "e.g. I'll teach you to skate if you teach me to surf",
+    label: "Service ↔ Service",
+    example: "e.g. I'll mow your lawn if you fix my leaking tap",
     color: "var(--x-33d4f5)",
     twText: "text-mercury",
     twBorder: "border-mercury/30",

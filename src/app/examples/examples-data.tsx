@@ -133,7 +133,7 @@ export const examples: Example[] = [
     icon: <Shirt className="h-4 w-4" />,
   },
 
-  // ── Skills ↔ Skills ──
+  // ── Service ↔ Service ──
   {
     id: 8,
     needTitle: "Teach me to surf — I'll teach you to skate",
@@ -1520,7 +1520,7 @@ export const examples: Example[] = [
     icon: <Wrench className="h-4 w-4" />,
   },
 
-  // ── Skills ↔ Skills (more) ──
+  // ── Service ↔ Service (more) ──
   {
     id: 130,
     needTitle: "Tennis lessons — I'll teach you to fish",
