@@ -70,6 +70,8 @@ export type NeedDetail = {
     userId: string;
     message: string | null;
     status: string;
+    /** Offers v2: which offer line this fulfiller is taking (null = primary). */
+    offerIndex?: number | null;
     posterMarkedComplete: boolean;
     fulfillerMarkedComplete: boolean;
     user: {
@@ -732,6 +734,7 @@ export default function NeedDetailClient({ needId }: { needId: string }) {
               acceptances={need.acceptances}
               needStatus={need.status}
               needRequiresContract={need.requiresContract}
+              offerLines={offerLines}
               confirmingContract={confirmingContract}
               markingComplete={markingComplete}
               posterReviewAcceptanceId={posterReviewAcceptanceId}

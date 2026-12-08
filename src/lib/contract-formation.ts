@@ -159,7 +159,11 @@ export async function createContractFromAcceptance(acceptanceId: string, posterP
     const chosenOffer =
       acceptance.offerIndex != null ? offerLines[acceptance.offerIndex] : undefined;
     const chosenOfferSummary = chosenOffer
-      ? `${chosenOffer.description}${formatOfferValue(chosenOffer) ? ` (${formatOfferValue(chosenOffer)})` : ""}`
+      ? // Money lines carry their amount in the description already — appending
+        // "($20)" would just duplicate it. Value matters on service/goods lines.
+        chosenOffer.type === "money" || !formatOfferValue(chosenOffer)
+        ? chosenOffer.description
+        : `${chosenOffer.description} (${formatOfferValue(chosenOffer)})`
       : null;
 
     // NOTE: Other acceptances are NOT declined here.

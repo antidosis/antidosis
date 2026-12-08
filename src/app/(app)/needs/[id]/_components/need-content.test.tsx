@@ -126,9 +126,9 @@ describe("NeedContent multi-line offers (Offers v2)", () => {
     { type: "item", description: "An old trailer", valueLow: null, valueHigh: null },
   ];
 
-  it("renders an explicit numbered 'open to' list when the need has multiple offer lines", () => {
+  it("renders an explicit numbered 'your pick' list when the need has multiple offer lines", () => {
     renderContent({ offers: multiOffers });
-    expect(screen.getByText("open to")).toBeInTheDocument();
+    expect(screen.getByText("your pick")).toBeInTheDocument();
     expect(screen.getByText("1.")).toBeInTheDocument();
     expect(screen.getByText("2.")).toBeInTheDocument();
     expect(screen.getByText("3.")).toBeInTheDocument();
@@ -150,7 +150,7 @@ describe("NeedContent multi-line offers (Offers v2)", () => {
     renderContent({
       offers: [{ type: "money", description: "$120 cash", valueLow: 120, valueHigh: null }],
     });
-    expect(screen.queryByText("open to")).not.toBeInTheDocument();
+    expect(screen.queryByText("your pick")).not.toBeInTheDocument();
     expect(screen.getByText("offering in exchange")).toBeInTheDocument();
     expect(screen.getByText("$120 cash")).toBeInTheDocument();
     expect(screen.getByText("est. value $120")).toBeInTheDocument();
@@ -158,7 +158,7 @@ describe("NeedContent multi-line offers (Offers v2)", () => {
 
   it("falls back to the legacy single offer when offers is null", () => {
     renderContent({ offers: null });
-    expect(screen.queryByText("open to")).not.toBeInTheDocument();
+    expect(screen.queryByText("your pick")).not.toBeInTheDocument();
     expect(screen.getByText("$120 cash")).toBeInTheDocument();
     expect(screen.getByText("est. value $120")).toBeInTheDocument();
   });
@@ -171,7 +171,7 @@ describe("NeedContent multi-line offers (Offers v2)", () => {
       offerDescription: "",
       offerValue: null,
     });
-    expect(screen.queryByText("open to")).not.toBeInTheDocument();
+    expect(screen.queryByText("your pick")).not.toBeInTheDocument();
     expect(screen.getByText("Nothing in return")).toBeInTheDocument();
   });
 });

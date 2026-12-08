@@ -339,7 +339,7 @@ export function NeedContent({
           {offerIcon}
           <span className="text-xs text-ash uppercase tracking-wider">
             {offerLines.length > 1
-              ? "open to"
+              ? "your pick"
               : need.offerType === "nothing"
                 ? "offering in return"
                 : "offering in exchange"}

@@ -172,7 +172,7 @@ export default function ExamplesPage() {
                     <div className="pt-3 border-t border-line">
                       <div className="flex items-center gap-2 mb-1.5">
                         <span className="text-[9px] font-bold uppercase tracking-widest text-ok">
-                          {example.offers && example.offers.length > 1 ? "Open to" : "I Offer"}
+                          {example.offers && example.offers.length > 1 ? "Your pick" : "I Offer"}
                         </span>
                         <div className="flex-1 h-px bg-line" />
                       </div>

@@ -238,4 +238,42 @@ describe("createContractFromAcceptance", () => {
     expect(createCall.data.partyATerms).toContain("Need: Need plumber");
     expect(createCall.data.partyATerms).toContain("Terrigal");
   });
+
+  it("snapshots the chosen offer line when the fulfiller picked one of several", async () => {
+    const comboAcceptance = {
+      ...mockAcceptance,
+      offerIndex: 2,
+      need: {
+        ...mockAcceptance.need,
+        offerType: "service",
+        offerDescription: "SEO work on your website",
+        offerValue: 300,
+        offers: [
+          {
+            type: "service",
+            description: "SEO work on your website",
+            valueLow: 300,
+            valueHigh: null,
+          },
+          { type: "service", description: "A pentest of your app", valueLow: 400, valueHigh: 600 },
+          { type: "money", description: "$20 cash", valueLow: 20, valueHigh: null },
+        ],
+      },
+    };
+    mockFindUnique
+      .mockResolvedValueOnce(comboAcceptance)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(comboAcceptance.need);
+    mockFindMany.mockResolvedValueOnce([]);
+    mockCreate.mockResolvedValueOnce({ id: "contract-1" });
+    mockUpdate.mockResolvedValueOnce({});
+
+    await createContractFromAcceptance("accept-1", "poster-1");
+
+    const createCall = mockCreate.mock.calls[0][0];
+    expect(createCall.data.partyATerms).toContain("Offer accepted: $20 cash");
+    const eventCall = mockContractEventCreate.mock.calls[0][0];
+    expect(eventCall.data.detail.offerIndex).toBe(2);
+    expect(eventCall.data.detail.chosenOffer).toBe("$20 cash");
+  });
 });

@@ -84,6 +84,8 @@ export const GET = withApiHandler(
       userId: true,
       message: true,
       status: true,
+      // Offers v2: which offer line this fulfiller is taking (null = primary).
+      offerIndex: true,
       posterMarkedComplete: true,
       fulfillerMarkedComplete: true,
       user: {

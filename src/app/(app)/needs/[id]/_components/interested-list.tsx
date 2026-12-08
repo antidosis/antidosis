@@ -28,6 +28,8 @@ interface Acceptance {
   userId: string;
   message: string | null;
   status: string;
+  /** Offers v2: which offer line this fulfiller is taking (null = primary). */
+  offerIndex?: number | null;
   posterMarkedComplete: boolean;
   fulfillerMarkedComplete: boolean;
   user: AcceptanceUser;
@@ -43,6 +45,13 @@ interface InterestedListProps {
   acceptances: Acceptance[];
   needStatus: string;
   needRequiresContract: boolean;
+  /** Offers v2 lines, to resolve which offer each fulfiller picked. */
+  offerLines?: {
+    type: string;
+    description: string;
+    valueLow?: number | null;
+    valueHigh?: number | null;
+  }[];
   confirmingContract: string | null;
   markingComplete: boolean;
   posterReviewAcceptanceId: string | null;
@@ -64,6 +73,7 @@ export function InterestedList({
   acceptances,
   needStatus,
   needRequiresContract,
+  offerLines,
   confirmingContract,
   markingComplete,
   posterReviewAcceptanceId,
@@ -278,6 +288,11 @@ export function InterestedList({
             </div>
             {a.message && (
               <p className="text-xs text-parchment mt-2 bg-inset p-2.5 rounded">{a.message}</p>
+            )}
+            {a.offerIndex != null && offerLines?.[a.offerIndex] && (
+              <p className="mt-2 text-[11px] text-sun">
+                Taking: {offerLines[a.offerIndex].description}
+              </p>
             )}
             {/* Poster review form inline */}
             {posterReviewAcceptanceId === a.id && (
