@@ -608,19 +608,15 @@ export function compatibleExchangeModes(
   }
   const needSide = needType ? NEED_TYPE_TO_SIDE[needType] : null;
   if (opts?.multiOffer) {
-    // Combination mode for the current need side, ahead of the regular list.
-    const combo = needSide
+    // A multi-offer post IS a combination — offer only the combo tag for the
+    // current need side (all three when the need side isn't picked yet).
+    return (needSide
       ? EXCHANGE_MODES.filter(
           (mode) => COMBO_MODE_VALUES.has(mode.value) && NEED_SIDE[mode.value] === needSide
         )
-      : EXCHANGE_MODES.filter((mode) => COMBO_MODE_VALUES.has(mode.value));
-    const rest = EXCHANGE_MODES.filter(
-      (mode) =>
-        !COMBO_MODE_VALUES.has(mode.value) &&
-        !INCOMPATIBLE_EXCHANGE_MODES[offerType]?.includes(mode.value) &&
-        (!needSide || NEED_SIDE[mode.value] === needSide || NEED_SIDE[mode.value] === "open")
-    );
-    return [...combo, ...rest] as unknown as typeof EXCHANGE_MODES;
+      : EXCHANGE_MODES.filter((mode) =>
+          COMBO_MODE_VALUES.has(mode.value)
+        )) as unknown as typeof EXCHANGE_MODES;
   }
   const incompatible = INCOMPATIBLE_EXCHANGE_MODES[offerType] || [];
   return EXCHANGE_MODES.filter(

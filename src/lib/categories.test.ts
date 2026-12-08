@@ -263,11 +263,10 @@ describe("cascade helpers", () => {
 
   it("every mode is reachable from at least one pair", () => {
     for (const mode of EXCHANGE_MODES) {
+      if (mode.value.startsWith("combo-for-")) continue; // combos have their own test
       const reachable = ["service", "item", "money", "nothing"].some((offer) =>
         (["service", "item", "money", "nothing"] as NeedTypeChoice[]).some((need) =>
-          compatibleExchangeModes(offer, need, { multiOffer: true }).some(
-            (m) => m.value === mode.value
-          )
+          compatibleExchangeModes(offer, need).some((m) => m.value === mode.value)
         )
       );
       expect(reachable, mode.value).toBe(true);
@@ -338,21 +337,20 @@ describe("combo (combination) modes", () => {
     }
   });
 
-  it("surfaces for multi-offer posts, matched to the need side, listed first", () => {
-    const goods = compatibleExchangeModes("service", "item", { multiOffer: true }).map(
-      (m) => m.value
-    );
-    expect(goods[0]).toBe("combo-for-goods");
-    expect(goods).not.toContain("combo-for-service");
-    expect(goods).not.toContain("combo-for-money");
-
-    const service = compatibleExchangeModes("money", "service", { multiOffer: true }).map(
-      (m) => m.value
-    );
-    expect(service[0]).toBe("combo-for-service");
-
-    const cash = compatibleExchangeModes("item", "money", { multiOffer: true }).map((m) => m.value);
-    expect(cash[0]).toBe("combo-for-money");
+  it("multi-offer posts offer ONLY the combo tag, matched to the need side", () => {
+    expect(
+      compatibleExchangeModes("service", "item", { multiOffer: true }).map((m) => m.value)
+    ).toEqual(["combo-for-goods"]);
+    expect(
+      compatibleExchangeModes("money", "service", { multiOffer: true }).map((m) => m.value)
+    ).toEqual(["combo-for-service"]);
+    expect(
+      compatibleExchangeModes("item", "money", { multiOffer: true }).map((m) => m.value)
+    ).toEqual(["combo-for-money"]);
+    // No need side picked yet: all three combos, nothing else.
+    expect(
+      compatibleExchangeModes("service", null, { multiOffer: true }).map((m) => m.value)
+    ).toEqual(["combo-for-service", "combo-for-goods", "combo-for-money"]);
   });
 
   it("maps each need side to its combo mode", () => {

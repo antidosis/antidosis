@@ -172,27 +172,46 @@ export default function ExamplesPage() {
                     <div className="pt-3 border-t border-line">
                       <div className="flex items-center gap-2 mb-1.5">
                         <span className="text-[9px] font-bold uppercase tracking-widest text-ok">
-                          I Offer
+                          {example.offers && example.offers.length > 1 ? "Open to" : "I Offer"}
                         </span>
                         <div className="flex-1 h-px bg-line" />
                       </div>
-                      <div className="flex items-start gap-2.5">
-                        <div className="p-1.5 bg-raise text-ash shrink-0 mt-0.5">
-                          {offerIcons[example.offerType]}
+                      {example.offers && example.offers.length > 0 ? (
+                        <ul className="space-y-2">
+                          {example.offers.map((offer, i) => (
+                            <li key={i} className="flex items-start gap-2.5">
+                              <div className="p-1.5 bg-raise text-ash shrink-0 mt-0.5">
+                                {offerIcons[offer.type]}
+                              </div>
+                              <div>
+                                <p className="text-sm text-parchment">{offer.description}</p>
+                                <span className="text-[10px] text-ash uppercase tracking-wide mt-0.5 inline-block">
+                                  {offer.type}
+                                  {i === 0 ? " · primary" : ""}
+                                </span>
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <div className="flex items-start gap-2.5">
+                          <div className="p-1.5 bg-raise text-ash shrink-0 mt-0.5">
+                            {offerIcons[example.offerType]}
+                          </div>
+                          <div>
+                            <p className="text-sm text-parchment">{example.offerDescription}</p>
+                            {example.offerType === "nothing" ? (
+                              <span className="text-[10px] text-ember uppercase tracking-wide mt-0.5 inline-block">
+                                Asking for a hand — nothing offered in return
+                              </span>
+                            ) : (
+                              <span className="text-[10px] text-ash uppercase tracking-wide mt-0.5 inline-block">
+                                {example.offerType}
+                              </span>
+                            )}
+                          </div>
                         </div>
-                        <div>
-                          <p className="text-sm text-parchment">{example.offerDescription}</p>
-                          {example.offerType === "nothing" ? (
-                            <span className="text-[10px] text-ember uppercase tracking-wide mt-0.5 inline-block">
-                              Asking for a hand — nothing offered in return
-                            </span>
-                          ) : (
-                            <span className="text-[10px] text-ash uppercase tracking-wide mt-0.5 inline-block">
-                              {example.offerType}
-                            </span>
-                          )}
-                        </div>
-                      </div>
+                      )}
                     </div>
                   </div>
                 );
