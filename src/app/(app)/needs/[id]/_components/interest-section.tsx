@@ -122,16 +122,19 @@ export function InterestSection({
             first.
           </p>
           <form onSubmit={onSubmitOffer} className="space-y-3">
-            {offerLines.length > 1 && (
+            {offerLines.length > 1 && offerSelection !== "bundle" && (
               <div>
                 <p className="text-xs text-ash mb-2">
-                  {offerSelection === "combine"
-                    ? "Which offer(s) are you taking? Pick one or more."
+                  {offerSelection === "pick_one_or_all" || offerSelection === "combine"
+                    ? "Which are you taking — one offer, or the whole bundle?"
                     : "Which offer are you taking?"}
                 </p>
                 <div className="space-y-1.5">
                   {offerLines.map((line, i) => {
-                    const selected = selectedOffers.includes(i);
+                    const selected =
+                      offerSelection === "pick_one_or_all" || offerSelection === "combine"
+                        ? selectedOffers.length === 1 && selectedOffers[0] === i
+                        : selectedOffers.includes(i);
                     return (
                       <label
                         key={i}
@@ -143,7 +146,7 @@ export function InterestSection({
                         )}
                       >
                         <input
-                          type={offerSelection === "combine" ? "checkbox" : "radio"}
+                          type="radio"
                           name="offer-index"
                           checked={selected}
                           onChange={() => onToggleOffer(i)}
@@ -156,8 +159,33 @@ export function InterestSection({
                       </label>
                     );
                   })}
+                  {(offerSelection === "pick_one_or_all" || offerSelection === "combine") && (
+                    <label
+                      className={cn(
+                        "flex items-center gap-2 border rounded px-3 py-2 cursor-pointer text-sm transition-colors",
+                        selectedOffers.length > 1
+                          ? "border-sun/50 bg-raise"
+                          : "border-line bg-raise/50 hover:border-ash"
+                      )}
+                    >
+                      <input
+                        type="radio"
+                        name="offer-index"
+                        checked={selectedOffers.length > 1}
+                        onChange={() => onToggleOffer(-1)}
+                        className="accent-sun"
+                      />
+                      <span className="font-medium text-gold">All of them — the full bundle</span>
+                    </label>
+                  )}
                 </div>
               </div>
+            )}
+            {offerLines.length > 1 && offerSelection === "bundle" && (
+              <p className="text-xs leading-relaxed text-magenta">
+                This deal includes every offer listed — all {offerLines.length} of them. Nothing to
+                pick.
+              </p>
             )}
             <div>
               <Textarea

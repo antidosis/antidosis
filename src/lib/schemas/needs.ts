@@ -51,7 +51,10 @@ const offersField = z
   .nullable();
 
 // Offers v2: how multiple offer lines behave for each fulfiller.
-const offerSelectionField = z.enum(["pick_one", "combine"]).optional().nullable();
+const offerSelectionField = z
+  .enum(["pick_one", "pick_one_or_all", "bundle", "combine"])
+  .optional()
+  .nullable();
 
 export const WEEKDAY_CODES = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 export type WeekdayCode = (typeof WEEKDAY_CODES)[number];

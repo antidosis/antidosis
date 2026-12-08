@@ -940,20 +940,32 @@ export default function CreateNeedPage() {
                         {...register("offerSelection")}
                       />
                       <span className="text-xs leading-relaxed text-parchment">
-                        <strong>One per person.</strong> Each helper picks a single offer — your
-                        pick of the three.
+                        <strong>One per person.</strong> Each fulfiller picks a single offer — their
+                        choice of the three.
                       </span>
                     </label>
                     <label className="flex cursor-pointer items-start gap-2.5">
                       <input
                         type="radio"
-                        value="combine"
+                        value="pick_one_or_all"
                         className="mt-0.5 h-4 w-4 accent-[var(--c-sun)]"
                         {...register("offerSelection")}
                       />
                       <span className="text-xs leading-relaxed text-parchment">
-                        <strong>Combinations welcome.</strong> One person can take any mix — one,
-                        two, or all three offers. The final split is settled between you in chat.
+                        <strong>One, or all.</strong> A fulfiller takes either a single offer or the
+                        whole bundle — their call.
+                      </span>
+                    </label>
+                    <label className="flex cursor-pointer items-start gap-2.5">
+                      <input
+                        type="radio"
+                        value="bundle"
+                        className="mt-0.5 h-4 w-4 accent-[var(--c-sun)]"
+                        {...register("offerSelection")}
+                      />
+                      <span className="text-xs leading-relaxed text-parchment">
+                        <strong>The full bundle.</strong> Every offer listed is included in the deal
+                        — the fulfiller doesn&apos;t pick, it&apos;s all theirs.
                       </span>
                     </label>
                   </div>

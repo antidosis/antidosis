@@ -341,20 +341,29 @@ export function NeedContent({
           {offerIcon}
           <span className="text-xs text-ash uppercase tracking-wider">
             {offerLines.length > 1
-              ? need.offerSelection === "combine"
-                ? "your pick — combinations welcome"
-                : "your pick"
+              ? need.offerSelection === "bundle"
+                ? "the bundle"
+                : need.offerSelection === "pick_one_or_all" || need.offerSelection === "combine"
+                  ? "your pick — one or all"
+                  : "your pick"
               : need.offerType === "nothing"
                 ? "offering in return"
                 : "offering in exchange"}
           </span>
         </div>
-        {offerLines.length > 1 && need.offerSelection === "combine" && (
+        {offerLines.length > 1 && need.offerSelection === "bundle" && (
           <p className="mb-2 text-[11px] leading-relaxed text-magenta">
-            Take any mix — one, two, or all three. Tick whichever combination you&apos;re offering
-            for; the final split is settled in chat.
+            Every offer listed is included in the deal — no picking, it&apos;s all part of the
+            exchange.
           </p>
         )}
+        {offerLines.length > 1 &&
+          (need.offerSelection === "pick_one_or_all" || need.offerSelection === "combine") && (
+            <p className="mb-2 text-[11px] leading-relaxed text-magenta">
+              Take a single offer, or the whole bundle — tick whichever you&apos;re offering for;
+              details settle in chat.
+            </p>
+          )}
         {offerLines.length > 1 ? (
           <ul className="space-y-2">
             {offerLines.map((line, i) => (

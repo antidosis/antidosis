@@ -273,10 +273,19 @@ describe("InterestSection offer picker (Offers v2)", () => {
     expect(onToggleOffer).toHaveBeenCalledWith(1);
   });
 
-  it("combine posts use checkboxes and invite picking more than one", () => {
-    renderInterest({ offerLines: multiOffers, offerSelection: "combine" });
-    expect(screen.getByText(/Pick one or more/i)).toBeInTheDocument();
-    expect(screen.getByRole("checkbox", { name: /SEO work on your website/ })).toBeInTheDocument();
+  it("'one, or all' posts add a full-bundle radio next to the single offers", () => {
+    renderInterest({ offerLines: multiOffers, offerSelection: "pick_one_or_all" });
+    expect(screen.getByText(/one offer, or the whole bundle/i)).toBeInTheDocument();
+    expect(
+      screen.getByRole("radio", { name: /All of them — the full bundle/i })
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+  });
+
+  it("bundle posts show no picker at all", () => {
+    renderInterest({ offerLines: multiOffers, offerSelection: "bundle" });
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+    expect(screen.getByText(/includes every offer listed/i)).toBeInTheDocument();
   });
 
   it("posts the selected offer set for multi-line needs", () => {

@@ -178,10 +178,14 @@ export default function ExamplesPage() {
                       </div>
                       {example.offers && example.offers.length > 0 ? (
                         <div>
-                          {example.offerSelection === "combine" && (
+                          {example.offerSelection === "bundle" && (
                             <p className="mb-2 text-[10px] leading-relaxed text-magenta">
-                              Combinations welcome — one person can take any mix of these; the final
-                              split is settled in chat.
+                              The full bundle — every offer listed is included in the deal.
+                            </p>
+                          )}
+                          {example.offerSelection === "pick_one_or_all" && (
+                            <p className="mb-2 text-[10px] leading-relaxed text-magenta">
+                              One, or all — the fulfiller takes a single offer or the whole bundle.
                             </p>
                           )}
                           <ul className="space-y-2">

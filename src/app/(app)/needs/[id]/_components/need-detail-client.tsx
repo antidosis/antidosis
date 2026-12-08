@@ -140,18 +140,11 @@ export default function NeedDetailClient({ needId }: { needId: string }) {
   const [submittingOffer, setSubmittingOffer] = useState(false);
   const { toast } = useToast();
 
-  // "pick_one" behaves like a radio (exactly one line); "combine" lets the
-  // fulfiller tick several, always keeping at least one selected.
+  // Radio semantics: a line index selects just that line; -1 selects the
+  // whole bundle (the "one, or all" posts). "bundle" posts have no picker —
+  // every line is included server-side.
   function toggleOffer(index: number) {
-    setSelectedOffers((current) => {
-      if (need?.offerSelection === "combine") {
-        if (current.includes(index)) {
-          return current.length > 1 ? current.filter((i) => i !== index) : current;
-        }
-        return [...current, index].sort((a, b) => a - b);
-      }
-      return [index];
-    });
+    setSelectedOffers(index === -1 ? offerLines.map((_, i) => i) : [index]);
   }
   const [showInterestForm, setShowInterestForm] = useState(false);
 
@@ -387,10 +380,13 @@ export default function NeedDetailClient({ needId }: { needId: string }) {
     }
     setSubmittingOffer(true);
     const body: Record<string, unknown> = { needId, message: offerMessage };
-    // Multi-line offers: send which lines the fulfiller picked (one for
-    // "pick one" posts, one or more for "combine"). Single-line needs post
-    // no indexes — the poster's primary offer is implied.
-    if (offerLines.length > 1) body.offerIndexes = selectedOffers;
+    // Multi-line offers: send which lines the fulfiller picked (a single
+    // line, or the whole set for bundle / "one, or all" posts). Single-line
+    // needs post no indexes — the poster's primary offer is implied.
+    if (offerLines.length > 1) {
+      body.offerIndexes =
+        need?.offerSelection === "bundle" ? offerLines.map((_, i) => i) : selectedOffers;
+    }
     const res = await fetch("/api/v1/acceptances", {
       method: "POST",
       headers: { "Content-Type": "application/json" },

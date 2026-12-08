@@ -106,19 +106,27 @@ export const POST = withApiHandler(async (req: NextRequest) => {
     return NextResponse.json({ error: "Need is not open" }, { status: 400 });
   }
 
-  // The chosen offer lines must exist and obey the post's selection mode.
-  // "pick_one" (the default) takes exactly one line; "combine" lets one
-  // fulfiller take any several. Empty set = the legacy flow (poster decides).
+  // The chosen offer lines must exist and obey the post's selection mode:
+  // "pick_one" = exactly one line; "pick_one_or_all" = one line or the whole
+  // set; "bundle" = every line is included, the fulfiller doesn't pick
+  // (legacy "combine" rows behave like "pick_one_or_all"). Empty set = the
+  // legacy flow where the poster decides.
   const offerLines = deriveNeedOffers(need.offers, {
     offerType: need.offerType,
     offerDescription: need.offerDescription,
     offerValue: need.offerValue,
   });
-  let chosen: number[] | undefined = rawOfferIndexes
-    ? [...new Set(rawOfferIndexes)].sort((a, b) => a - b)
-    : offerIndex != null
-      ? [offerIndex]
-      : undefined;
+  let selection = need.offerSelection ?? "pick_one";
+  if (selection === "combine") selection = "pick_one_or_all"; // legacy alias
+  if (offerLines.length <= 1) selection = "pick_one";
+  let chosen: number[] | undefined =
+    selection === "bundle"
+      ? offerLines.map((_, i) => i)
+      : rawOfferIndexes
+        ? [...new Set(rawOfferIndexes)].sort((a, b) => a - b)
+        : offerIndex != null
+          ? [offerIndex]
+          : undefined;
   if (chosen && chosen.length === 0) chosen = undefined;
   if (chosen) {
     if (chosen.some((i) => i >= offerLines.length)) {
@@ -127,12 +135,20 @@ export const POST = withApiHandler(async (req: NextRequest) => {
         { status: 400 }
       );
     }
-    const selection = need.offerSelection ?? "pick_one";
-    if (offerLines.length > 1 && selection === "pick_one" && chosen.length > 1) {
+    if (selection === "pick_one" && chosen.length > 1) {
       return NextResponse.json(
         {
           error:
-            "This post takes one offer per person — pick a single offer, or ask the poster if they'd allow combinations.",
+            "This post takes one offer per person — pick a single offer, or ask the poster if they'd allow the full bundle.",
+        },
+        { status: 400 }
+      );
+    }
+    if (selection === "pick_one_or_all" && chosen.length > 1 && chosen.length < offerLines.length) {
+      return NextResponse.json(
+        {
+          error:
+            "This post takes a single offer or the whole bundle — pick one offer, or tick all of them.",
         },
         { status: 400 }
       );

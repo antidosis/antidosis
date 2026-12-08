@@ -1186,3 +1186,76 @@ describe("POST /api/v1/needs (content screening)", () => {
     expect(createData.moderationFlag).toBeNull();
   });
 });
+
+describe("POST /api/v1/needs (offer selection modes)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockDetectRegulatedWork.mockReturnValue(null);
+    mockRateLimit.mockResolvedValue({ allowed: true });
+    mockGetUser.mockResolvedValue({
+      data: {
+        user: { id: "user-1", email: "test@example.com", email_confirmed_at: "2024-01-01" },
+      },
+      error: null,
+    });
+    mockProfileFindUnique.mockResolvedValue({
+      id: "profile-1",
+      mobileVerified: true,
+      bannedAt: null,
+      mobile: "+61400000000",
+    });
+    mockNeedCreate.mockImplementation(({ data }: { data: Record<string, unknown> }) => ({
+      id: "need-1",
+      ...data,
+      requiredSkills: [],
+    }));
+  });
+
+  function makePost(body?: Record<string, unknown>): NextRequest {
+    return new Request("http://localhost/api/v1/needs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: body ? JSON.stringify(body) : undefined,
+    }) as NextRequest;
+  }
+
+  const base = {
+    title: "Full website overhaul",
+    description: "Five-page site, mobile-ready, done before the market season opens.",
+    offerType: "money",
+    offerDescription: "$500 cash",
+    isLocal: true,
+    locationName: "terrigal_2260",
+    requiredSkills: [],
+    images: [],
+    offerImages: [],
+    offers: [
+      { type: "money", description: "$500 cash", valueLow: 500, valueHigh: null },
+      { type: "service", description: "Two design sprints", valueLow: 250, valueHigh: null },
+      { type: "item", description: "A near-new whipper snipper", valueLow: 250, valueHigh: null },
+    ],
+  };
+
+  it("persists offer_selection with 2+ offers, defaulting to pick_one", async () => {
+    const res = await POST(makePost(base));
+    expect(res.status).toBe(201);
+    expect(mockNeedCreate.mock.calls[0][0].data.offerSelection).toBe("pick_one");
+
+    mockNeedCreate.mockClear();
+    const bundle = await POST(makePost({ ...base, offerSelection: "bundle" }));
+    expect(bundle.status).toBe(201);
+    expect(mockNeedCreate.mock.calls[0][0].data.offerSelection).toBe("bundle");
+  });
+
+  it("single-offer posts carry no selection mode", async () => {
+    const res = await POST(
+      makePost({
+        ...base,
+        offers: [{ type: "money", description: "$500 cash", valueLow: 500 }],
+        offerSelection: "bundle",
+      })
+    );
+    expect(res.status).toBe(201);
+    expect(mockNeedCreate.mock.calls[0][0].data.offerSelection).toBeNull();
+  });
+});

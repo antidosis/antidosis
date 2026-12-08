@@ -51,8 +51,9 @@ export type Example = {
   /** Multi-offer lines — when present, renders like a real marketplace combo
    *  post (numbered "open to" list) instead of the single-offer block. */
   offers?: { type: "service" | "item" | "money"; description: string }[];
-  /** "combine" = one person may take several offers (they add up). */
-  offerSelection?: "pick_one" | "combine";
+  /** "pick_one_or_all" = one offer or the whole bundle; "bundle" = every offer
+   *  is included in the deal. Absent = one offer per person. */
+  offerSelection?: "pick_one" | "pick_one_or_all" | "bundle";
   location: string;
   category: ExchangeMode;
   icon: React.ReactNode;
@@ -3884,7 +3885,7 @@ export const examples: Example[] = [
     id: 376,
     needTitle: "Regular lawn mow — half cash, half eggs",
     needDescription:
-      "Quarter-acre block in Kincumber, mower provided. After someone reliable for a mow and whipper-snip every fortnight through spring. Happy for one person to take the whole season — cash and eggs can mix each visit.",
+      "Quarter-acre block in Kincumber, mower provided. After someone reliable for a mow and whipper-snip every fortnight through spring — half paid in cash, half in free-range eggs, plus an hour of garden help at your place each visit.",
     offerType: "money",
     offerDescription: "$45 cash per visit",
     offers: [
@@ -3892,7 +3893,7 @@ export const examples: Example[] = [
       { type: "item", description: "A tray of free-range eggs" },
       { type: "service", description: "An hour of garden help at your place" },
     ],
-    offerSelection: "combine",
+    offerSelection: "bundle",
     location: "Kincumber",
     category: "combo-for-service",
     icon: <Sprout className="h-4 w-4" />,
@@ -3929,9 +3930,9 @@ export const examples: Example[] = [
   },
   {
     id: 379,
-    needTitle: "HSC maths tutoring — half cash, half trade",
+    needTitle: "HSC maths tutoring — cash, trade, or the lot",
     needDescription:
-      "Year 12 student in Erina struggling with advanced maths, after a weekly tutor through to the exams.",
+      "Year 12 student in Erina struggling with advanced maths, after a weekly tutor through to the exams — cash on its own is fine, or the whole bundle for the term.",
     offerType: "money",
     offerDescription: "The standard tutoring rate in cash",
     offers: [
@@ -3939,7 +3940,7 @@ export const examples: Example[] = [
       { type: "service", description: "Small-business bookkeeping and invoicing" },
       { type: "item", description: "A weekly veggie box from the garden" },
     ],
-    offerSelection: "combine",
+    offerSelection: "pick_one_or_all",
     location: "Erina",
     category: "combo-for-service",
     icon: <GraduationCap className="h-4 w-4" />,
@@ -3948,7 +3949,7 @@ export const examples: Example[] = [
     id: 380,
     needTitle: "Resume overhaul — produce box plus $40",
     needDescription:
-      "Ten years in hospo, trying to move into admin, and my resume reads like a menu. After someone who can restructure it properly.",
+      "Ten years in hospo, trying to move into admin, and my resume reads like a menu. After someone who can restructure it properly — the produce box and the $40 both, plus a home-cooked dinner for two as thanks.",
     offerType: "item",
     offerDescription: "A box of homegrown produce — seasonal veg and herbs",
     offers: [
@@ -3956,7 +3957,7 @@ export const examples: Example[] = [
       { type: "money", description: "$40 cash" },
       { type: "service", description: "A home-cooked dinner for two" },
     ],
-    offerSelection: "combine",
+    offerSelection: "bundle",
     location: "Avoca Beach",
     category: "combo-for-service",
     icon: <Leaf className="h-4 w-4" />,
@@ -3980,7 +3981,7 @@ export const examples: Example[] = [
     id: 382,
     needTitle: "Bedroom repaint — part cash, part carpentry",
     needDescription:
-      "Three-bedroom place at Macmasters, one bedroom needs ceilings and walls done, paint supplied. I'm a carpenter and can build whatever you need in trade.",
+      "Three-bedroom place at Macmasters, one bedroom needs ceilings and walls done, paint supplied. Part cash, part carpentry — $250 plus the shelves and the deck box, both.",
     offerType: "money",
     offerDescription: "$250 cash for the job",
     offers: [
@@ -3988,7 +3989,7 @@ export const examples: Example[] = [
       { type: "service", description: "Custom shelves built to your specs" },
       { type: "service", description: "A deck box made to order" },
     ],
-    offerSelection: "combine",
+    offerSelection: "bundle",
     location: "Macmasters Beach",
     category: "combo-for-service",
     icon: <Paintbrush className="h-4 w-4" />,
@@ -4064,14 +4065,14 @@ export const examples: Example[] = [
     id: 387,
     needTitle: "Friday-night babysitter — cash plus yoga",
     needDescription:
-      "Two easy kids (6 and 8), usually asleep by 8:30, need a sitter most Friday nights.",
+      "Two easy kids (6 and 8), usually asleep by 8:30, need a sitter most Friday nights — half the going rate in cash plus free entry to my yoga classes for the whole term.",
     offerType: "money",
     offerDescription: "Half the going rate in cash",
     offers: [
       { type: "money", description: "Half the going rate in cash" },
       { type: "service", description: "Free entry to my yoga classes for the whole term" },
     ],
-    offerSelection: "combine",
+    offerSelection: "bundle",
     location: "Kincumber",
     category: "combo-for-service",
     icon: <Baby className="h-4 w-4" />,
@@ -4131,7 +4132,7 @@ export const examples: Example[] = [
     id: 391,
     needTitle: "Whipper snipper that actually starts",
     needDescription:
-      "Ours died mid-nature-strip and I'm done pulling the cord. After a reliable petrol whipper snipper, any brand.",
+      "Ours died mid-nature-strip and I'm done pulling the cord. After a reliable petrol whipper snipper, any brand — the $60, the SEO work, the security check, or the whole lot.",
     offerType: "money",
     offerDescription: "$60 cash",
     offers: [
@@ -4139,7 +4140,7 @@ export const examples: Example[] = [
       { type: "service", description: "SEO work on your small-business website" },
       { type: "service", description: "A basic security check of your laptop" },
     ],
-    offerSelection: "combine",
+    offerSelection: "pick_one_or_all",
     location: "Somersby",
     category: "combo-for-goods",
     icon: <Leaf className="h-4 w-4" />,
@@ -4163,7 +4164,7 @@ export const examples: Example[] = [
     id: 393,
     needTitle: "Espresso machine upgrade",
     needDescription:
-      "My $80 supermarket machine has given up and I've tasted real coffee. After a decent secondhand manual machine.",
+      "My $80 supermarket machine has given up and I've tasted real coffee. After a decent secondhand manual machine — $120 cash, a car detail, a month of Sunday loaves, or all three.",
     offerType: "money",
     offerDescription: "$120 cash",
     offers: [
@@ -4171,7 +4172,7 @@ export const examples: Example[] = [
       { type: "service", description: "A full detail of your car" },
       { type: "item", description: "A sourdough loaf every Sunday for a month" },
     ],
-    offerSelection: "combine",
+    offerSelection: "pick_one_or_all",
     location: "Terrigal",
     category: "combo-for-goods",
     icon: <Coffee className="h-4 w-4" />,
@@ -4194,7 +4195,7 @@ export const examples: Example[] = [
     id: 395,
     needTitle: "Sit-on-top kayak for summer",
     needDescription:
-      "Want to get on the water before Christmas, after a sit-on-top kayak in reasonable nick.",
+      "Want to get on the water before Christmas, after a sit-on-top kayak in reasonable nick — $150 cash plus two jars of raw honey and a tray of free-range eggs weekly for a month, the lot.",
     offerType: "money",
     offerDescription: "$150 cash",
     offers: [
@@ -4202,7 +4203,7 @@ export const examples: Example[] = [
       { type: "item", description: "Two jars of raw honey" },
       { type: "item", description: "A tray of free-range eggs weekly for a month" },
     ],
-    offerSelection: "combine",
+    offerSelection: "bundle",
     location: "Macmasters Beach",
     category: "combo-for-goods",
     icon: <Waves className="h-4 w-4" />,
@@ -4241,7 +4242,7 @@ export const examples: Example[] = [
     id: 398,
     needTitle: "Camping gear for a weekend away",
     needDescription:
-      "Taking the kids camping for the first time and need a tent (4-person), a stove and a couple of sleeping mats — borrow or buy.",
+      "Taking the kids camping for the first time and need a tent (4-person), a stove and a couple of sleeping mats — borrow or buy. The $80, the eggs and honey, the day of labour, or the whole lot.",
     offerType: "money",
     offerDescription: "$80 cash",
     offers: [
@@ -4249,7 +4250,7 @@ export const examples: Example[] = [
       { type: "item", description: "A crate of backyard eggs and a jar of honey" },
       { type: "service", description: "A full day of garden labour" },
     ],
-    offerSelection: "combine",
+    offerSelection: "pick_one_or_all",
     location: "Somersby",
     category: "combo-for-goods",
     icon: <Tent className="h-4 w-4" />,
@@ -4290,14 +4291,14 @@ export const examples: Example[] = [
     id: 401,
     needTitle: "Selling gear to cover rego — guitar plus yard work",
     needDescription:
-      "Rego and greenslip due the same fortnight, of course. Need $350 to cover both.",
+      "Rego and greenslip due the same fortnight, of course. Need $350 to cover both — the Epiphone and a weekend of yard work, both included.",
     offerType: "item",
     offerDescription: "My Epiphone acoustic — great condition, soft case included",
     offers: [
       { type: "item", description: "My Epiphone acoustic — great condition, soft case included" },
       { type: "service", description: "A full weekend of yard work" },
     ],
-    offerSelection: "combine",
+    offerSelection: "bundle",
     location: "Woy Woy",
     category: "combo-for-money",
     icon: <Guitar className="h-4 w-4" />,
@@ -4318,7 +4319,7 @@ export const examples: Example[] = [
   },
   {
     id: 403,
-    needTitle: "Surf gear and lessons — take the lot",
+    needTitle: "Surf gear and lessons — one line or the lot",
     needDescription:
       "Need $400 to get the ute out of the mechanic. Happy to split the bundle if you only want one line.",
     offerType: "item",
@@ -4328,7 +4329,7 @@ export const examples: Example[] = [
       { type: "item", description: "A near-new spring wetsuit, size L" },
       { type: "service", description: "Ten beginner guitar lessons" },
     ],
-    offerSelection: "combine",
+    offerSelection: "pick_one_or_all",
     location: "Terrigal",
     category: "combo-for-money",
     icon: <Waves className="h-4 w-4" />,
@@ -4337,7 +4338,7 @@ export const examples: Example[] = [
     id: 404,
     needTitle: "Market stall licence due — produce and labour",
     needDescription:
-      "Council wants $200 for next quarter's stall permit and the cashflow is tight till Christmas.",
+      "Council wants $200 for next quarter's stall permit and the cashflow is tight till Christmas — one line on its own, or the whole lot.",
     offerType: "item",
     offerDescription: "A crate of garden produce every fortnight",
     offers: [
@@ -4345,7 +4346,7 @@ export const examples: Example[] = [
       { type: "service", description: "Your market stall minded any Saturday" },
       { type: "service", description: "A weekend of garden labour" },
     ],
-    offerSelection: "combine",
+    offerSelection: "pick_one_or_all",
     location: "Kincumber",
     category: "combo-for-money",
     icon: <Sprout className="h-4 w-4" />,
@@ -4353,7 +4354,8 @@ export const examples: Example[] = [
   {
     id: 405,
     needTitle: "Year 7 camp fees — baking plus a working bee",
-    needDescription: "Camp fees are $260 and the uniform list ate this month.",
+    needDescription:
+      "Camp fees are $260 and the uniform list ate this month — the weekly sourdough, the weekly eggs and the working-bee hands, all of it.",
     offerType: "item",
     offerDescription: "A fresh sourdough every week for the school term",
     offers: [
@@ -4361,7 +4363,7 @@ export const examples: Example[] = [
       { type: "item", description: "A dozen backyard eggs weekly for the term" },
       { type: "service", description: "A pair of hands at your next working bee" },
     ],
-    offerSelection: "combine",
+    offerSelection: "bundle",
     location: "Erina",
     category: "combo-for-money",
     icon: <ChefHat className="h-4 w-4" />,
@@ -4462,14 +4464,14 @@ export const examples: Example[] = [
     id: 412,
     needTitle: "Demo recording for the band — house concert included",
     needDescription:
-      "The band finally has enough originals for an EP and the studio wants $600 up front.",
+      "The band finally has enough originals for an EP and the studio wants $600 up front — the house concert and the homebrew-and-lasagne spread, all included.",
     offerType: "service",
     offerDescription: "A private house concert — we bring the PA",
     offers: [
       { type: "service", description: "A private house concert — we bring the PA" },
       { type: "item", description: "A slab of homebrew and two trays of lasagne" },
     ],
-    offerSelection: "combine",
+    offerSelection: "bundle",
     location: "Terrigal",
     category: "combo-for-money",
     icon: <Music className="h-4 w-4" />,

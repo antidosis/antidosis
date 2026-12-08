@@ -497,13 +497,67 @@ describe("POST /api/v1/acceptances (offers v2 offerIndex)", () => {
     expect(mockAcceptanceCreate).not.toHaveBeenCalled();
   });
 
-  it("accepts several offers on a combine post", async () => {
-    mockNeedFindUnique.mockResolvedValue({ ...MULTI_OFFER_NEED, offerSelection: "combine" });
+  it("accepts the full set on a 'one, or all' post", async () => {
+    mockNeedFindUnique.mockResolvedValue({
+      ...MULTI_OFFER_NEED,
+      offerSelection: "pick_one_or_all",
+    });
     seedProfiles();
 
     const res = await POST(makeRequest({ needId: NEED_ID, offerIndexes: [0, 1, 2] }));
 
     expect(res.status).toBe(201);
+    expect(mockAcceptanceCreate.mock.calls[0][0].data.offerIndexes).toEqual([0, 1, 2]);
+  });
+
+  it("rejects a partial subset on a 'one, or all' post", async () => {
+    mockNeedFindUnique.mockResolvedValue({
+      ...MULTI_OFFER_NEED,
+      offerSelection: "pick_one_or_all",
+    });
+    seedProfiles();
+
+    const res = await POST(makeRequest({ needId: NEED_ID, offerIndexes: [0, 1] }));
+    const body = await res.json();
+
+    expect(res.status).toBe(400);
+    expect(body.error).toContain("whole bundle");
+    expect(mockAcceptanceCreate).not.toHaveBeenCalled();
+  });
+
+  it("treats a single pick on a 'one, or all' post as fine", async () => {
+    mockNeedFindUnique.mockResolvedValue({
+      ...MULTI_OFFER_NEED,
+      offerSelection: "pick_one_or_all",
+    });
+    seedProfiles();
+
+    const res = await POST(makeRequest({ needId: NEED_ID, offerIndexes: [2] }));
+
+    expect(res.status).toBe(201);
+    expect(mockAcceptanceCreate.mock.calls[0][0].data.offerIndexes).toEqual([2]);
+  });
+
+  it("bundle posts store every offer regardless of what was sent", async () => {
+    mockNeedFindUnique.mockResolvedValue({ ...MULTI_OFFER_NEED, offerSelection: "bundle" });
+    seedProfiles();
+
+    const res = await POST(makeRequest({ needId: NEED_ID }));
+
+    expect(res.status).toBe(201);
+    expect(mockAcceptanceCreate.mock.calls[0][0].data.offerIndexes).toEqual([0, 1, 2]);
+  });
+
+  it("legacy combine rows behave like 'one, or all'", async () => {
+    mockNeedFindUnique.mockResolvedValue({ ...MULTI_OFFER_NEED, offerSelection: "combine" });
+    seedProfiles();
+
+    const subset = await POST(makeRequest({ needId: NEED_ID, offerIndexes: [0, 1] }));
+    expect(subset.status).toBe(400);
+
+    mockAcceptanceCreate.mockClear();
+    const all = await POST(makeRequest({ needId: NEED_ID, offerIndexes: [0, 1, 2] }));
+    expect(all.status).toBe(201);
     expect(mockAcceptanceCreate.mock.calls[0][0].data.offerIndexes).toEqual([0, 1, 2]);
   });
 

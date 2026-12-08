@@ -754,19 +754,31 @@ export default function EditNeedPage() {
                         {...register("offerSelection")}
                       />
                       <span className="text-xs leading-relaxed text-parchment">
-                        <strong>one per person</strong> — each helper picks a single offer
+                        <strong>one per person</strong> — each fulfiller picks a single offer
                       </span>
                     </label>
                     <label className="flex cursor-pointer items-start gap-2.5">
                       <input
                         type="radio"
-                        value="combine"
+                        value="pick_one_or_all"
                         className="mt-0.5 h-4 w-4 accent-[var(--c-sun)]"
                         {...register("offerSelection")}
                       />
                       <span className="text-xs leading-relaxed text-parchment">
-                        <strong>combinations welcome</strong> — one person can take any mix: one,
-                        two, or all three offers; the final split is settled in chat
+                        <strong>one, or all</strong> — a fulfiller takes a single offer or the whole
+                        bundle
+                      </span>
+                    </label>
+                    <label className="flex cursor-pointer items-start gap-2.5">
+                      <input
+                        type="radio"
+                        value="bundle"
+                        className="mt-0.5 h-4 w-4 accent-[var(--c-sun)]"
+                        {...register("offerSelection")}
+                      />
+                      <span className="text-xs leading-relaxed text-parchment">
+                        <strong>the full bundle</strong> — every offer listed is included; no
+                        picking
                       </span>
                     </label>
                   </div>
