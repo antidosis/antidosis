@@ -765,8 +765,8 @@ export default function EditNeedPage() {
                         {...register("offerSelection")}
                       />
                       <span className="text-xs leading-relaxed text-parchment">
-                        <strong>combinations welcome</strong> — one person can take on two or all
-                        three offers; the more they take, the more the deal is worth
+                        <strong>combinations welcome</strong> — one person can take any mix: one,
+                        two, or all three offers; the final split is settled in chat
                       </span>
                     </label>
                   </div>

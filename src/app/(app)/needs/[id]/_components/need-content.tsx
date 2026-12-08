@@ -351,8 +351,8 @@ export function NeedContent({
         </div>
         {offerLines.length > 1 && need.offerSelection === "combine" && (
           <p className="mb-2 text-[11px] leading-relaxed text-magenta">
-            One person can take two or all three of these — the deal adds up. Tick whichever
-            combination you&apos;re offering for.
+            Take any mix — one, two, or all three. Tick whichever combination you&apos;re offering
+            for; the final split is settled in chat.
           </p>
         )}
         {offerLines.length > 1 ? (

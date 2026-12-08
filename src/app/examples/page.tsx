@@ -180,8 +180,8 @@ export default function ExamplesPage() {
                         <div>
                           {example.offerSelection === "combine" && (
                             <p className="mb-2 text-[10px] leading-relaxed text-magenta">
-                              Combinations welcome — one person can take two or all three; the deal
-                              adds up.
+                              Combinations welcome — one person can take any mix of these; the final
+                              split is settled in chat.
                             </p>
                           )}
                           <ul className="space-y-2">
