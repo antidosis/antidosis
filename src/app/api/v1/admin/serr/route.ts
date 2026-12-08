@@ -88,7 +88,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     select: {
       id: true,
       updatedAt: true,
-      offerIndex: true,
+      offerIndexes: true,
       need: {
         select: {
           title: true,
@@ -105,15 +105,15 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     },
   });
 
-  // Offers v2: which offer line each linked acceptance took.
+  // Offers v2: which offer lines each linked acceptance took.
   const linkedAcceptances = linkedAcceptanceIds.length
     ? await prisma.acceptance.findMany({
         where: { id: { in: linkedAcceptanceIds } },
-        select: { id: true, offerIndex: true },
+        select: { id: true, offerIndexes: true },
       })
     : [];
   const offerIndexByAcceptanceId = new Map(
-    linkedAcceptances.map((a) => [a.id, a.offerIndex] as const)
+    linkedAcceptances.map((a) => [a.id, a.offerIndexes] as const)
   );
 
   const sellersById = new Map<string, SerrSeller>();
@@ -142,47 +142,49 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     }
     return seller;
   };
-  // Offers v2: the reported consideration is the offer line the fulfiller
-  // actually took (acceptance.offerIndex), not always the primary line.
-  // Value ranges report their midpoint as the agreed estimate.
+  // Offers v2: the reported consideration is the offer lines the fulfiller
+  // actually took (acceptance.offerIndexes). Value ranges report their
+  // midpoint as the agreed estimate; multiple chosen money lines sum.
   type SerrNeed = {
     title: string;
     offerType: string;
     offerValue: number | null;
     offers: unknown;
   };
-  const chosenOffer = (need: SerrNeed, offerIndex: number | null | undefined): NeedOfferLine => {
+  const chosenOffers = (
+    need: SerrNeed,
+    offerIndexes: number[] | null | undefined
+  ): NeedOfferLine[] => {
     const lines = deriveNeedOffers(need.offers, {
       offerType: need.offerType,
       offerDescription: "",
       offerValue: need.offerValue,
     });
-    return (
-      (offerIndex != null && lines[offerIndex]) ||
-      lines[0] || {
-        type: "service",
-        description: "",
-        valueLow: null,
-        valueHigh: null,
-      }
-    );
-  };
-  const offerCashAmount = (offer: NeedOfferLine): number => {
-    if (offer.type !== "money" || offer.valueLow == null) return 0;
-    if (offer.valueHigh != null && offer.valueHigh > offer.valueLow) {
-      return (offer.valueLow + offer.valueHigh) / 2;
+    if (offerIndexes && offerIndexes.length > 0) {
+      return offerIndexes.map((i) => lines[i]).filter((line): line is NeedOfferLine => !!line);
     }
-    return offer.valueLow;
+    return lines[0]
+      ? [lines[0]]
+      : [{ type: "service", description: "", valueLow: null, valueHigh: null }];
   };
+  const offerCashAmount = (offers: NeedOfferLine[]): number =>
+    offers.reduce((sum, offer) => {
+      if (offer.type !== "money" || offer.valueLow == null) return sum;
+      if (offer.valueHigh != null && offer.valueHigh > offer.valueLow) {
+        return sum + (offer.valueLow + offer.valueHigh) / 2;
+      }
+      return sum + offer.valueLow;
+    }, 0);
+  const offerPrimaryType = (offers: NeedOfferLine[]): string => offers[0]?.type ?? "service";
 
   for (const c of contracts) {
     const seller = sellerFor(c.partyB);
     if (seller) {
       const chosen = c.need
-        ? chosenOffer(c.need, c.acceptanceId ? offerIndexByAcceptanceId.get(c.acceptanceId) : null)
-        : null;
-      const offerType = chosen
-        ? chosen.type
+        ? chosenOffers(c.need, c.acceptanceId ? offerIndexByAcceptanceId.get(c.acceptanceId) : null)
+        : [];
+      const offerType = chosen.length
+        ? offerPrimaryType(chosen)
         : (c.need?.offerType ?? c.considerationType ?? "direct");
       seller.transactions.push({
         source: "contract",
@@ -190,7 +192,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
         completedAt: c.completedAt as Date,
         needTitle: c.need?.title ?? c.title ?? "Direct agreement",
         offerType,
-        cashAmountAud: chosen
+        cashAmountAud: chosen.length
           ? offerCashAmount(chosen)
           : c.considerationType === "money"
             ? (c.considerationValue ?? 0)
@@ -200,10 +202,10 @@ export const GET = withApiHandler(async (req: NextRequest) => {
     // Business-posted needs: the poster provided value too (unless the offer
     // was cash, which makes them the buyer). Attribute that side of the
     // exchange to the business identity snapshotted at post time.
-    const businessOffer = c.need
-      ? chosenOffer(c.need, c.acceptanceId ? offerIndexByAcceptanceId.get(c.acceptanceId) : null)
-      : null;
-    if (c.need?.postedAs === "business" && businessOffer?.type !== "money") {
+    const businessChosen = c.need
+      ? chosenOffers(c.need, c.acceptanceId ? offerIndexByAcceptanceId.get(c.acceptanceId) : null)
+      : [];
+    if (c.need?.postedAs === "business" && offerPrimaryType(businessChosen) !== "money") {
       const businessSeller = sellerFor(c.need.poster, "business", {
         fullName: c.need.posterBusinessName,
         abn: c.need.posterAbn,
@@ -213,25 +215,25 @@ export const GET = withApiHandler(async (req: NextRequest) => {
         id: c.id,
         completedAt: c.completedAt as Date,
         needTitle: c.need.title,
-        offerType: businessOffer?.type ?? c.need.offerType,
+        offerType: offerPrimaryType(businessChosen),
         cashAmountAud: 0,
       });
     }
   }
   for (const a of acceptances) {
     const seller = sellerFor(a.user);
-    const chosen = chosenOffer(a.need, a.offerIndex);
+    const chosen = chosenOffers(a.need, a.offerIndexes);
     if (seller) {
       seller.transactions.push({
         source: "acceptance",
         id: a.id,
         completedAt: a.updatedAt,
         needTitle: a.need.title,
-        offerType: chosen.type,
+        offerType: offerPrimaryType(chosen),
         cashAmountAud: offerCashAmount(chosen),
       });
     }
-    if (a.need.postedAs === "business" && chosen.type !== "money") {
+    if (a.need.postedAs === "business" && offerPrimaryType(chosen) !== "money") {
       const businessSeller = sellerFor(a.need.poster, "business", {
         fullName: a.need.posterBusinessName,
         abn: a.need.posterAbn,
@@ -241,7 +243,7 @@ export const GET = withApiHandler(async (req: NextRequest) => {
         id: a.id,
         completedAt: a.updatedAt,
         needTitle: a.need.title,
-        offerType: chosen.type,
+        offerType: offerPrimaryType(chosen),
         cashAmountAud: 0,
       });
     }

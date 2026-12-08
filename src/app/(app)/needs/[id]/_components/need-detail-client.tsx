@@ -49,6 +49,8 @@ export type NeedDetail = {
   offerValue: number | null;
   /** Offers v2 typed offer lines (JSON); null on legacy rows. */
   offers?: unknown;
+  /** Offers v2: "pick_one" (default) | "combine" — can a fulfiller take several lines? */
+  offerSelection?: string | null;
   isLocal: boolean;
   locationName: string | null;
   destinationName: string | null;
@@ -70,8 +72,8 @@ export type NeedDetail = {
     userId: string;
     message: string | null;
     status: string;
-    /** Offers v2: which offer line this fulfiller is taking (null = primary). */
-    offerIndex?: number | null;
+    /** Offers v2: which offer lines this fulfiller is taking (empty = poster decides). */
+    offerIndexes?: number[];
     posterMarkedComplete: boolean;
     fulfillerMarkedComplete: boolean;
     user: {
@@ -134,9 +136,23 @@ export default function NeedDetailClient({ needId }: { needId: string }) {
 
   /* interest form */
   const [offerMessage, setOfferMessage] = useState("");
-  const [offerIndex, setOfferIndex] = useState(0);
+  const [selectedOffers, setSelectedOffers] = useState<number[]>([0]);
   const [submittingOffer, setSubmittingOffer] = useState(false);
   const { toast } = useToast();
+
+  // "pick_one" behaves like a radio (exactly one line); "combine" lets the
+  // fulfiller tick several, always keeping at least one selected.
+  function toggleOffer(index: number) {
+    setSelectedOffers((current) => {
+      if (need?.offerSelection === "combine") {
+        if (current.includes(index)) {
+          return current.length > 1 ? current.filter((i) => i !== index) : current;
+        }
+        return [...current, index].sort((a, b) => a - b);
+      }
+      return [index];
+    });
+  }
   const [showInterestForm, setShowInterestForm] = useState(false);
 
   /* messaging */
@@ -371,9 +387,10 @@ export default function NeedDetailClient({ needId }: { needId: string }) {
     }
     setSubmittingOffer(true);
     const body: Record<string, unknown> = { needId, message: offerMessage };
-    // Multi-line offers: send which line the fulfiller picked. Single-line
-    // needs post no index — the poster's primary offer is implied.
-    if (offerLines.length > 1) body.offerIndex = offerIndex;
+    // Multi-line offers: send which lines the fulfiller picked (one for
+    // "pick one" posts, one or more for "combine"). Single-line needs post
+    // no indexes — the poster's primary offer is implied.
+    if (offerLines.length > 1) body.offerIndexes = selectedOffers;
     const res = await fetch("/api/v1/acceptances", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -662,8 +679,9 @@ export default function NeedDetailClient({ needId }: { needId: string }) {
               needRequiresContract={need.requiresContract}
               posterId={need.poster.id}
               offerLines={offerLines}
-              offerIndex={offerIndex}
-              onOfferIndexChange={setOfferIndex}
+              offerSelection={need.offerSelection ?? null}
+              selectedOffers={selectedOffers}
+              onToggleOffer={toggleOffer}
               showInterestForm={showInterestForm}
               onToggleInterestForm={() => setShowInterestForm(!showInterestForm)}
               offerMessage={offerMessage}

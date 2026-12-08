@@ -98,6 +98,7 @@ export default function CreateNeedPage() {
       requiresContract: false,
       postedAs: "personal",
       offers: [],
+      offerSelection: "pick_one",
     },
   });
 
@@ -925,6 +926,37 @@ export default function CreateNeedPage() {
                       </div>
                     </div>
                   ))}
+                </div>
+              )}
+              {multiOffer && (
+                <div className="mt-4 rounded-lg border border-magenta/25 bg-magenta/[0.04] p-3.5">
+                  <p className="text-xs font-medium text-gold">How do your offers work?</p>
+                  <div className="mt-2 space-y-2">
+                    <label className="flex cursor-pointer items-start gap-2.5">
+                      <input
+                        type="radio"
+                        value="pick_one"
+                        className="mt-0.5 h-4 w-4 accent-[var(--c-sun)]"
+                        {...register("offerSelection")}
+                      />
+                      <span className="text-xs leading-relaxed text-parchment">
+                        <strong>One per person.</strong> Each helper picks a single offer — your
+                        pick of the three.
+                      </span>
+                    </label>
+                    <label className="flex cursor-pointer items-start gap-2.5">
+                      <input
+                        type="radio"
+                        value="combine"
+                        className="mt-0.5 h-4 w-4 accent-[var(--c-sun)]"
+                        {...register("offerSelection")}
+                      />
+                      <span className="text-xs leading-relaxed text-parchment">
+                        <strong>Combinations welcome.</strong> One person can take two or all three
+                        offers — the deal adds up ($500 + two $250s makes a $1,000 job).
+                      </span>
+                    </label>
+                  </div>
                 </div>
               )}
               <div className="mt-5 grid gap-5 sm:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">

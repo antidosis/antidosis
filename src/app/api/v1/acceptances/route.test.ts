@@ -422,7 +422,9 @@ describe("POST /api/v1/acceptances (offers v2 offerIndex)", () => {
     offers: [
       { type: "service", description: "SEO work on your website", valueLow: 300, valueHigh: null },
       { type: "money", description: "$20 cash", valueLow: 20, valueHigh: null },
+      { type: "service", description: "A pentest of your app", valueLow: 400, valueHigh: 600 },
     ],
+    offerSelection: "pick_one",
     requiredSkills: [],
   };
 
@@ -438,24 +440,34 @@ describe("POST /api/v1/acceptances (offers v2 offerIndex)", () => {
     });
   }
 
-  it("stores the chosen offer index when it exists on the need", async () => {
+  it("stores the chosen offer set when it exists on the need", async () => {
     mockNeedFindUnique.mockResolvedValue(MULTI_OFFER_NEED);
     seedProfiles();
 
-    const res = await POST(makeRequest({ needId: NEED_ID, offerIndex: 1 }));
+    const res = await POST(makeRequest({ needId: NEED_ID, offerIndexes: [1] }));
     const body = await res.json();
 
     expect(res.status).toBe(201);
     expect(mockAcceptanceCreate).toHaveBeenCalledOnce();
-    expect(mockAcceptanceCreate.mock.calls[0][0].data.offerIndex).toBe(1);
-    expect(body.acceptance.offerIndex).toBe(1);
+    expect(mockAcceptanceCreate.mock.calls[0][0].data.offerIndexes).toEqual([1]);
+    expect(body.acceptance.offerIndexes).toEqual([1]);
+  });
+
+  it("maps the legacy offerIndex alias into a single-element set", async () => {
+    mockNeedFindUnique.mockResolvedValue(MULTI_OFFER_NEED);
+    seedProfiles();
+
+    const res = await POST(makeRequest({ needId: NEED_ID, offerIndex: 1 }));
+
+    expect(res.status).toBe(201);
+    expect(mockAcceptanceCreate.mock.calls[0][0].data.offerIndexes).toEqual([1]);
   });
 
   it("rejects an offer index that doesn't exist on the need", async () => {
     mockNeedFindUnique.mockResolvedValue(MULTI_OFFER_NEED);
     seedProfiles();
 
-    const res = await POST(makeRequest({ needId: NEED_ID, offerIndex: 2 }));
+    const res = await POST(makeRequest({ needId: NEED_ID, offerIndexes: [3] }));
     const body = await res.json();
 
     expect(res.status).toBe(400);
@@ -463,14 +475,36 @@ describe("POST /api/v1/acceptances (offers v2 offerIndex)", () => {
     expect(mockAcceptanceCreate).not.toHaveBeenCalled();
   });
 
-  it("defaults to the primary offer (null index) when none is picked", async () => {
+  it("defaults to the legacy empty set when none is picked", async () => {
     mockNeedFindUnique.mockResolvedValue(MULTI_OFFER_NEED);
     seedProfiles();
 
     const res = await POST(makeRequest({ needId: NEED_ID }));
 
     expect(res.status).toBe(201);
-    expect(mockAcceptanceCreate.mock.calls[0][0].data.offerIndex).toBeNull();
+    expect(mockAcceptanceCreate.mock.calls[0][0].data.offerIndexes).toEqual([]);
+  });
+
+  it("rejects multiple offers on a pick_one post", async () => {
+    mockNeedFindUnique.mockResolvedValue(MULTI_OFFER_NEED);
+    seedProfiles();
+
+    const res = await POST(makeRequest({ needId: NEED_ID, offerIndexes: [0, 1] }));
+    const body = await res.json();
+
+    expect(res.status).toBe(400);
+    expect(body.error).toContain("one offer per person");
+    expect(mockAcceptanceCreate).not.toHaveBeenCalled();
+  });
+
+  it("accepts several offers on a combine post", async () => {
+    mockNeedFindUnique.mockResolvedValue({ ...MULTI_OFFER_NEED, offerSelection: "combine" });
+    seedProfiles();
+
+    const res = await POST(makeRequest({ needId: NEED_ID, offerIndexes: [0, 1, 2] }));
+
+    expect(res.status).toBe(201);
+    expect(mockAcceptanceCreate.mock.calls[0][0].data.offerIndexes).toEqual([0, 1, 2]);
   });
 
   it("accepts index 0 for a legacy single-offer need", async () => {
@@ -482,6 +516,7 @@ describe("POST /api/v1/acceptances (offers v2 offerIndex)", () => {
       offerDescription: "$50",
       offerValue: 50,
       offers: null,
+      offerSelection: null,
       requiredSkills: [],
     });
     seedProfiles();
@@ -489,6 +524,6 @@ describe("POST /api/v1/acceptances (offers v2 offerIndex)", () => {
     const res = await POST(makeRequest({ needId: NEED_ID, offerIndex: 0 }));
 
     expect(res.status).toBe(201);
-    expect(mockAcceptanceCreate.mock.calls[0][0].data.offerIndex).toBe(0);
+    expect(mockAcceptanceCreate.mock.calls[0][0].data.offerIndexes).toEqual([0]);
   });
 });

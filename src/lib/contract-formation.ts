@@ -148,23 +148,25 @@ export async function createContractFromAcceptance(acceptanceId: string, posterP
       },
     });
 
-    // Offers v2: when the fulfiller picked one of several offer lines, the
-    // contract records exactly which line was accepted — the terms snapshot
-    // is the single source of truth for what was agreed.
+    // Offers v2: snapshot every offer line the fulfiller took — the terms
+    // record exactly what was agreed, whether that's one line or a bundle.
     const offerLines = deriveNeedOffers(need?.offers ?? null, {
       offerType: need?.offerType ?? "service",
       offerDescription: need?.offerDescription ?? "",
       offerValue: need?.offerValue ?? null,
     });
-    const chosenOffer =
-      acceptance.offerIndex != null ? offerLines[acceptance.offerIndex] : undefined;
-    const chosenOfferSummary = chosenOffer
-      ? // Money lines carry their amount in the description already — appending
-        // "($20)" would just duplicate it. Value matters on service/goods lines.
-        chosenOffer.type === "money" || !formatOfferValue(chosenOffer)
-        ? chosenOffer.description
-        : `${chosenOffer.description} (${formatOfferValue(chosenOffer)})`
-      : null;
+    // Empty array / missing column = the legacy flow (poster decides which
+    // offer applies), so there's no chosen line to snapshot.
+    const chosenIndexes = Array.isArray(acceptance.offerIndexes) ? acceptance.offerIndexes : [];
+    const chosenOffers = chosenIndexes
+      .map((i) => offerLines[i])
+      .filter((line): line is NonNullable<typeof line> => !!line);
+    const lineSummary = (line: (typeof offerLines)[number]) =>
+      line.type === "money" || !formatOfferValue(line)
+        ? line.description
+        : `${line.description} (${formatOfferValue(line)})`;
+    const chosenSummary =
+      chosenOffers.length > 0 ? chosenOffers.map(lineSummary).join(" + ") : null;
 
     // NOTE: Other acceptances are NOT declined here.
     // They remain pending/accepted until BOTH parties agree to terms.
@@ -187,7 +189,7 @@ export async function createContractFromAcceptance(acceptanceId: string, posterP
           notes: "",
         }),
         partyATerms: need
-          ? `Need: ${need.title}\nDeadline: ${need.deadline ? need.deadline.toISOString().split("T")[0] : "not specified"}\nLocation: ${need.locationName || "not specified"}${chosenOfferSummary ? `\nOffer accepted: ${chosenOfferSummary}` : ""}`
+          ? `Need: ${need.title}\nDeadline: ${need.deadline ? need.deadline.toISOString().split("T")[0] : "not specified"}\nLocation: ${need.locationName || "not specified"}${chosenSummary ? `\nOffer${chosenOffers.length > 1 ? "s" : ""} accepted: ${chosenSummary}` : ""}`
           : null,
         partyBTerms: null,
         deadlineTerms: need?.timeRange || null,
@@ -217,8 +219,8 @@ export async function createContractFromAcceptance(acceptanceId: string, posterP
           acceptanceId,
           needId: acceptance.needId,
           needTitle: need?.title ?? null,
-          offerIndex: acceptance.offerIndex ?? null,
-          chosenOffer: chosenOfferSummary,
+          offerIndexes: chosenIndexes,
+          chosenOffer: chosenSummary,
           partyAId: acceptance.need.posterId,
           partyBId: acceptance.userId,
         },

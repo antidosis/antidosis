@@ -50,6 +50,9 @@ const offersField = z
   .optional()
   .nullable();
 
+// Offers v2: how multiple offer lines behave for each fulfiller.
+const offerSelectionField = z.enum(["pick_one", "combine"]).optional().nullable();
+
 export const WEEKDAY_CODES = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 export type WeekdayCode = (typeof WEEKDAY_CODES)[number];
 
@@ -103,6 +106,7 @@ export const createNeedSchema = z
       .max(2000, "Offer description must be under 2000 characters"),
     offerValue: offerValueField,
     offers: offersField,
+    offerSelection: offerSelectionField,
     needValue: needValueField,
     needValueHigh: needValueField,
     isLocal: z.boolean().default(true),
@@ -178,6 +182,7 @@ export const updateNeedSchema = z
       .optional(),
     offerValue: offerValueField,
     offers: offersField,
+    offerSelection: offerSelectionField,
     needValue: needValueField,
     needValueHigh: needValueField,
     isLocal: z.boolean().optional(),

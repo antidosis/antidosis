@@ -26,10 +26,12 @@ interface InterestSectionProps {
   needStatus: string;
   needRequiresContract: boolean;
   posterId: string;
-  /** Derived offer lines — a multi-line need asks the fulfiller which line they take. */
+  /** Derived offer lines — a multi-line need asks the fulfiller which lines they take. */
   offerLines: NeedOfferLine[];
-  offerIndex: number;
-  onOfferIndexChange: (index: number) => void;
+  /** Offers v2: "pick_one" (one line per person) or "combine" (several allowed). */
+  offerSelection: string | null;
+  selectedOffers: number[];
+  onToggleOffer: (index: number) => void;
   showInterestForm: boolean;
   onToggleInterestForm: () => void;
   offerMessage: string;
@@ -62,8 +64,9 @@ export function InterestSection({
   needRequiresContract,
   posterId,
   offerLines,
-  offerIndex,
-  onOfferIndexChange,
+  offerSelection,
+  selectedOffers,
+  onToggleOffer,
   showInterestForm,
   onToggleInterestForm,
   offerMessage,
@@ -121,31 +124,38 @@ export function InterestSection({
           <form onSubmit={onSubmitOffer} className="space-y-3">
             {offerLines.length > 1 && (
               <div>
-                <p className="text-xs text-ash mb-2">Which offer are you taking?</p>
+                <p className="text-xs text-ash mb-2">
+                  {offerSelection === "combine"
+                    ? "Which offer(s) are you taking? Pick one or more."
+                    : "Which offer are you taking?"}
+                </p>
                 <div className="space-y-1.5">
-                  {offerLines.map((line, i) => (
-                    <label
-                      key={i}
-                      className={cn(
-                        "flex items-center gap-2 border rounded px-3 py-2 cursor-pointer text-sm transition-colors",
-                        offerIndex === i
-                          ? "border-sun/50 bg-raise"
-                          : "border-line bg-raise/50 hover:border-ash"
-                      )}
-                    >
-                      <input
-                        type="radio"
-                        name="offer-index"
-                        checked={offerIndex === i}
-                        onChange={() => onOfferIndexChange(i)}
-                        className="accent-sun"
-                      />
-                      <span className="text-parchment">{line.description}</span>
-                      {formatOfferValue(line) && (
-                        <span className="text-xs text-ash">{formatOfferValue(line)}</span>
-                      )}
-                    </label>
-                  ))}
+                  {offerLines.map((line, i) => {
+                    const selected = selectedOffers.includes(i);
+                    return (
+                      <label
+                        key={i}
+                        className={cn(
+                          "flex items-center gap-2 border rounded px-3 py-2 cursor-pointer text-sm transition-colors",
+                          selected
+                            ? "border-sun/50 bg-raise"
+                            : "border-line bg-raise/50 hover:border-ash"
+                        )}
+                      >
+                        <input
+                          type={offerSelection === "combine" ? "checkbox" : "radio"}
+                          name="offer-index"
+                          checked={selected}
+                          onChange={() => onToggleOffer(i)}
+                          className="accent-sun"
+                        />
+                        <span className="text-parchment">{line.description}</span>
+                        {formatOfferValue(line) && (
+                          <span className="text-xs text-ash">{formatOfferValue(line)}</span>
+                        )}
+                      </label>
+                    );
+                  })}
                 </div>
               </div>
             )}

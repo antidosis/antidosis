@@ -84,8 +84,9 @@ export const GET = withApiHandler(
       userId: true,
       message: true,
       status: true,
-      // Offers v2: which offer line this fulfiller is taking (null = primary).
-      offerIndex: true,
+      // Offers v2: which offer lines this fulfiller is taking (empty = the
+      // legacy flow where the poster decides).
+      offerIndexes: true,
       posterMarkedComplete: true,
       fulfillerMarkedComplete: true,
       user: {
@@ -317,6 +318,8 @@ export const PATCH = withApiHandler(
     );
     if (nextOfferLines) {
       updateData.offers = nextOfferLines as Prisma.InputJsonValue;
+      updateData.offerSelection =
+        nextOfferLines.length < 2 ? null : (data.offerSelection ?? "pick_one");
       if (nextPrimary) {
         updateData.offerType = nextPrimary.offerType;
         updateData.offerDescription = nextPrimary.offerDescription;
@@ -413,6 +416,7 @@ export const PATCH = withApiHandler(
       // An ask offers nothing — offer-photos and offer lines never apply.
       if (data.offerImages !== undefined) updateData.offerImages = [];
       updateData.offers = [];
+      updateData.offerSelection = null;
     }
     if (data.latitude !== undefined) updateData.latitude = data.latitude;
     if (data.longitude !== undefined) updateData.longitude = data.longitude;

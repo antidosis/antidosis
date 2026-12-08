@@ -18,8 +18,12 @@ import { createClient } from "@/lib/supabase/server";
 const createSchema = z.object({
   needId: z.string().uuid(),
   message: z.string().max(1000).optional(),
-  // Offers v2: which offer line the fulfiller is taking (index into the
-  // need's offers list). Null/absent = the poster's primary offer.
+  // Offers v2: which offer lines the fulfiller is taking (1–3). Posted as a
+  // set so a "combine" post can be taken as several (or all) offers. The
+  // element cap is loose — the route checks against the post's actual offer
+  // count so stale clients get a friendly message, not a schema error.
+  offerIndexes: z.array(z.number().int().min(0).max(9)).max(3).optional(),
+  // Legacy alias kept for old clients — mapped into a single-element set.
   offerIndex: z.number().int().min(0).max(2).optional().nullable(),
 });
 
@@ -77,7 +81,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
   if (!parseResult.success) {
     return NextResponse.json({ error: parseResult.error.issues }, { status: 400 });
   }
-  const { needId, message, offerIndex } = parseResult.data;
+  const { needId, message, offerIndexes: rawOfferIndexes, offerIndex } = parseResult.data;
 
   // Verify need exists and is open
   const need = await prisma.need.findUnique({
@@ -90,6 +94,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
       offerDescription: true,
       offerValue: true,
       offers: true,
+      offerSelection: true,
       requiredSkills: { select: { name: true } },
     },
   });
@@ -101,18 +106,37 @@ export const POST = withApiHandler(async (req: NextRequest) => {
     return NextResponse.json({ error: "Need is not open" }, { status: 400 });
   }
 
-  // The chosen offer line must exist. Legacy needs (no offers column) have
-  // exactly one implicit offer, so index 0 is the only valid pick.
+  // The chosen offer lines must exist and obey the post's selection mode.
+  // "pick_one" (the default) takes exactly one line; "combine" lets one
+  // fulfiller take any several. Empty set = the legacy flow (poster decides).
   const offerLines = deriveNeedOffers(need.offers, {
     offerType: need.offerType,
     offerDescription: need.offerDescription,
     offerValue: need.offerValue,
   });
-  if (offerIndex != null && offerIndex >= offerLines.length) {
-    return NextResponse.json(
-      { error: "That offer isn't available on this post anymore." },
-      { status: 400 }
-    );
+  let chosen: number[] | undefined = rawOfferIndexes
+    ? [...new Set(rawOfferIndexes)].sort((a, b) => a - b)
+    : offerIndex != null
+      ? [offerIndex]
+      : undefined;
+  if (chosen && chosen.length === 0) chosen = undefined;
+  if (chosen) {
+    if (chosen.some((i) => i >= offerLines.length)) {
+      return NextResponse.json(
+        { error: "That offer isn't available on this post anymore." },
+        { status: 400 }
+      );
+    }
+    const selection = need.offerSelection ?? "pick_one";
+    if (offerLines.length > 1 && selection === "pick_one" && chosen.length > 1) {
+      return NextResponse.json(
+        {
+          error:
+            "This post takes one offer per person — pick a single offer, or ask the poster if they'd allow combinations.",
+        },
+        { status: 400 }
+      );
+    }
   }
 
   // Prevent accepting your own need
@@ -171,7 +195,7 @@ export const POST = withApiHandler(async (req: NextRequest) => {
         needId,
         userId: profile.id,
         message: message || null,
-        offerIndex: offerIndex ?? null,
+        offerIndexes: chosen ?? [],
       },
       include: {
         user: {

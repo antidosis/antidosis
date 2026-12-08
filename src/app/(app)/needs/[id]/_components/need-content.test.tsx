@@ -198,6 +198,9 @@ describe("InterestSection offer picker (Offers v2)", () => {
     offerMessage: "",
     onOfferMessageChange: () => {},
     submittingOffer: false,
+    offerSelection: "pick_one",
+    selectedOffers: [0],
+    onToggleOffer: () => {},
     onSubmitOffer: () => {},
     markingComplete: false,
     onMarkComplete: () => {},
@@ -218,21 +221,24 @@ describe("InterestSection offer picker (Offers v2)", () => {
 
   function renderInterest({
     offerLines,
-    offerIndex = 0,
-    onOfferIndexChange = () => {},
+    offerSelection = "pick_one",
+    selectedOffers = [0],
+    onToggleOffer = () => {},
     onSubmitOffer = () => {},
   }: {
     offerLines: NeedOfferLine[];
-    offerIndex?: number;
-    onOfferIndexChange?: (index: number) => void;
+    offerSelection?: string | null;
+    selectedOffers?: number[];
+    onToggleOffer?: (index: number) => void;
     onSubmitOffer?: (e: React.FormEvent) => void;
   }) {
     return render(
       <InterestSection
         {...baseInterestProps}
         offerLines={offerLines}
-        offerIndex={offerIndex}
-        onOfferIndexChange={onOfferIndexChange}
+        offerSelection={offerSelection}
+        selectedOffers={selectedOffers}
+        onToggleOffer={onToggleOffer}
         onSubmitOffer={onSubmitOffer}
       />
     );
@@ -261,28 +267,35 @@ describe("InterestSection offer picker (Offers v2)", () => {
   });
 
   it("reports the picked index when the selection changes", () => {
-    const onOfferIndexChange = vi.fn();
-    renderInterest({ offerLines: multiOffers, onOfferIndexChange });
+    const onToggleOffer = vi.fn();
+    renderInterest({ offerLines: multiOffers, onToggleOffer });
     fireEvent.click(screen.getByRole("radio", { name: /\$150 cash/ }));
-    expect(onOfferIndexChange).toHaveBeenCalledWith(1);
+    expect(onToggleOffer).toHaveBeenCalledWith(1);
   });
 
-  it("posts the selected offerIndex for multi-line needs", () => {
+  it("combine posts use checkboxes and invite picking more than one", () => {
+    renderInterest({ offerLines: multiOffers, offerSelection: "combine" });
+    expect(screen.getByText(/Pick one or more/i)).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: /SEO work on your website/ })).toBeInTheDocument();
+  });
+
+  it("posts the selected offer set for multi-line needs", () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 201, json: async () => ({}) });
     vi.stubGlobal("fetch", fetchMock);
 
     function Harness({ offerLines }: { offerLines: NeedOfferLine[] }) {
-      const [offerIndex, setOfferIndex] = useState(0);
+      const [selectedOffers, setSelectedOffers] = useState<number[]>([0]);
       return (
         <InterestSection
           {...baseInterestProps}
           offerLines={offerLines}
-          offerIndex={offerIndex}
-          onOfferIndexChange={setOfferIndex}
+          offerSelection="pick_one"
+          selectedOffers={selectedOffers}
+          onToggleOffer={(i) => setSelectedOffers([i])}
           onSubmitOffer={(e) => {
             e.preventDefault();
             const body: Record<string, unknown> = { needId: "need-1", message: "" };
-            if (offerLines.length > 1) body.offerIndex = offerIndex;
+            if (offerLines.length > 1) body.offerIndexes = selectedOffers;
             void fetch("/api/v1/acceptances", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
@@ -298,15 +311,15 @@ describe("InterestSection offer picker (Offers v2)", () => {
     fireEvent.click(screen.getByRole("button", { name: /Submit Interest/i }));
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const sent = JSON.parse((fetchMock.mock.calls[0][1] as RequestInit).body as string);
-    expect(sent.offerIndex).toBe(1);
+    expect(sent.offerIndexes).toEqual([1]);
     unmount();
 
-    // single-line need posts no index
+    // single-line need posts no indexes
     fetchMock.mockClear();
     const { unmount: unmountSingle } = render(<Harness offerLines={singleOffer} />);
     fireEvent.click(screen.getByRole("button", { name: /Submit Interest/i }));
     const sentSingle = JSON.parse((fetchMock.mock.calls[0][1] as RequestInit).body as string);
-    expect(sentSingle).not.toHaveProperty("offerIndex");
+    expect(sentSingle).not.toHaveProperty("offerIndexes");
     unmountSingle();
 
     vi.unstubAllGlobals();

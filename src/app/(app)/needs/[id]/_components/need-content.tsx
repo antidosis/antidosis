@@ -39,6 +39,8 @@ interface NeedContentProps {
     /** Offers v2: typed offer lines (JSON). Null on legacy rows — the legacy
      *  single-offer columns above are the fallback. */
     offers?: unknown;
+    /** Offers v2: "pick_one" | "combine" — may a fulfiller take several lines? */
+    offerSelection?: string | null;
     /** Assumed value of the ask (optional fairness signal). */
     needValue?: number | null;
     /** JSON weekday-code list, e.g. '["mon","wed"]'. */
@@ -339,12 +341,20 @@ export function NeedContent({
           {offerIcon}
           <span className="text-xs text-ash uppercase tracking-wider">
             {offerLines.length > 1
-              ? "your pick"
+              ? need.offerSelection === "combine"
+                ? "your pick — combinations welcome"
+                : "your pick"
               : need.offerType === "nothing"
                 ? "offering in return"
                 : "offering in exchange"}
           </span>
         </div>
+        {offerLines.length > 1 && need.offerSelection === "combine" && (
+          <p className="mb-2 text-[11px] leading-relaxed text-magenta">
+            One person can take two or all three of these — the deal adds up. Tick whichever
+            combination you&apos;re offering for.
+          </p>
+        )}
         {offerLines.length > 1 ? (
           <ul className="space-y-2">
             {offerLines.map((line, i) => (

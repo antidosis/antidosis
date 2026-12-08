@@ -51,6 +51,8 @@ export type Example = {
   /** Multi-offer lines — when present, renders like a real marketplace combo
    *  post (numbered "open to" list) instead of the single-offer block. */
   offers?: { type: "service" | "item" | "money"; description: string }[];
+  /** "combine" = one person may take several offers (they add up). */
+  offerSelection?: "pick_one" | "combine";
   location: string;
   category: ExchangeMode;
   icon: React.ReactNode;
@@ -3865,7 +3867,7 @@ export const examples: Example[] = [
   // ── Combo → Service (need a service, offer a mix) ──
   {
     id: 375,
-    needTitle: "Fence repair — cash plus homebrew",
+    needTitle: "Fence repair — cash or homebrew",
     needDescription:
       "Three fence posts rotted out along the side boundary, panels still good. After someone with tools and know-how to reset them this month.",
     offerType: "money",
@@ -3882,7 +3884,7 @@ export const examples: Example[] = [
     id: 376,
     needTitle: "Regular lawn mow — half cash, half eggs",
     needDescription:
-      "Quarter-acre block in Kincumber, mower provided. After someone reliable for a mow and whipper-snip every fortnight through spring.",
+      "Quarter-acre block in Kincumber, mower provided. After someone reliable for a mow and whipper-snip every fortnight through spring. Happy for one person to take the whole season — cash and eggs can mix each visit.",
     offerType: "money",
     offerDescription: "$45 cash per visit",
     offers: [
@@ -3890,6 +3892,7 @@ export const examples: Example[] = [
       { type: "item", description: "A tray of free-range eggs" },
       { type: "service", description: "An hour of garden help at your place" },
     ],
+    offerSelection: "combine",
     location: "Kincumber",
     category: "combo-for-service",
     icon: <Sprout className="h-4 w-4" />,
@@ -3936,6 +3939,7 @@ export const examples: Example[] = [
       { type: "service", description: "Small-business bookkeeping and invoicing" },
       { type: "item", description: "A weekly veggie box from the garden" },
     ],
+    offerSelection: "combine",
     location: "Erina",
     category: "combo-for-service",
     icon: <GraduationCap className="h-4 w-4" />,
@@ -3952,6 +3956,7 @@ export const examples: Example[] = [
       { type: "money", description: "$40 cash" },
       { type: "service", description: "A home-cooked dinner for two" },
     ],
+    offerSelection: "combine",
     location: "Avoca Beach",
     category: "combo-for-service",
     icon: <Leaf className="h-4 w-4" />,
@@ -3983,6 +3988,7 @@ export const examples: Example[] = [
       { type: "service", description: "Custom shelves built to your specs" },
       { type: "service", description: "A deck box made to order" },
     ],
+    offerSelection: "combine",
     location: "Macmasters Beach",
     category: "combo-for-service",
     icon: <Paintbrush className="h-4 w-4" />,
@@ -4065,6 +4071,7 @@ export const examples: Example[] = [
       { type: "money", description: "Half the going rate in cash" },
       { type: "service", description: "Free entry to my yoga classes for the whole term" },
     ],
+    offerSelection: "combine",
     location: "Kincumber",
     category: "combo-for-service",
     icon: <Baby className="h-4 w-4" />,
@@ -4132,6 +4139,7 @@ export const examples: Example[] = [
       { type: "service", description: "SEO work on your small-business website" },
       { type: "service", description: "A basic security check of your laptop" },
     ],
+    offerSelection: "combine",
     location: "Somersby",
     category: "combo-for-goods",
     icon: <Leaf className="h-4 w-4" />,
@@ -4163,6 +4171,7 @@ export const examples: Example[] = [
       { type: "service", description: "A full detail of your car" },
       { type: "item", description: "A sourdough loaf every Sunday for a month" },
     ],
+    offerSelection: "combine",
     location: "Terrigal",
     category: "combo-for-goods",
     icon: <Coffee className="h-4 w-4" />,
@@ -4193,6 +4202,7 @@ export const examples: Example[] = [
       { type: "item", description: "Two jars of raw honey" },
       { type: "item", description: "A tray of free-range eggs weekly for a month" },
     ],
+    offerSelection: "combine",
     location: "Macmasters Beach",
     category: "combo-for-goods",
     icon: <Waves className="h-4 w-4" />,
@@ -4239,6 +4249,7 @@ export const examples: Example[] = [
       { type: "item", description: "A crate of backyard eggs and a jar of honey" },
       { type: "service", description: "A full day of garden labour" },
     ],
+    offerSelection: "combine",
     location: "Somersby",
     category: "combo-for-goods",
     icon: <Tent className="h-4 w-4" />,
@@ -4286,6 +4297,7 @@ export const examples: Example[] = [
       { type: "item", description: "My Epiphone acoustic — great condition, soft case included" },
       { type: "service", description: "A full weekend of yard work" },
     ],
+    offerSelection: "combine",
     location: "Woy Woy",
     category: "combo-for-money",
     icon: <Guitar className="h-4 w-4" />,
@@ -4306,8 +4318,9 @@ export const examples: Example[] = [
   },
   {
     id: 403,
-    needTitle: "Car's in the shop — surfboard, lessons, or both",
-    needDescription: "Need $400 to get the ute out of the mechanic.",
+    needTitle: "Surf gear and lessons — take the lot",
+    needDescription:
+      "Need $400 to get the ute out of the mechanic. Happy to split the bundle if you only want one line.",
     offerType: "item",
     offerDescription: "My 7-foot mini-mal — dings repaired, ready to ride",
     offers: [
@@ -4315,6 +4328,7 @@ export const examples: Example[] = [
       { type: "item", description: "A near-new spring wetsuit, size L" },
       { type: "service", description: "Ten beginner guitar lessons" },
     ],
+    offerSelection: "combine",
     location: "Terrigal",
     category: "combo-for-money",
     icon: <Waves className="h-4 w-4" />,
@@ -4331,6 +4345,7 @@ export const examples: Example[] = [
       { type: "service", description: "Your market stall minded any Saturday" },
       { type: "service", description: "A weekend of garden labour" },
     ],
+    offerSelection: "combine",
     location: "Kincumber",
     category: "combo-for-money",
     icon: <Sprout className="h-4 w-4" />,
@@ -4346,6 +4361,7 @@ export const examples: Example[] = [
       { type: "item", description: "A dozen backyard eggs weekly for the term" },
       { type: "service", description: "A pair of hands at your next working bee" },
     ],
+    offerSelection: "combine",
     location: "Erina",
     category: "combo-for-money",
     icon: <ChefHat className="h-4 w-4" />,
@@ -4453,6 +4469,7 @@ export const examples: Example[] = [
       { type: "service", description: "A private house concert — we bring the PA" },
       { type: "item", description: "A slab of homebrew and two trays of lasagne" },
     ],
+    offerSelection: "combine",
     location: "Terrigal",
     category: "combo-for-money",
     icon: <Music className="h-4 w-4" />,

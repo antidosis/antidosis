@@ -177,22 +177,30 @@ export default function ExamplesPage() {
                         <div className="flex-1 h-px bg-line" />
                       </div>
                       {example.offers && example.offers.length > 0 ? (
-                        <ul className="space-y-2">
-                          {example.offers.map((offer, i) => (
-                            <li key={i} className="flex items-start gap-2.5">
-                              <div className="p-1.5 bg-raise text-ash shrink-0 mt-0.5">
-                                {offerIcons[offer.type]}
-                              </div>
-                              <div>
-                                <p className="text-sm text-parchment">{offer.description}</p>
-                                <span className="text-[10px] text-ash uppercase tracking-wide mt-0.5 inline-block">
-                                  {offer.type}
-                                  {i === 0 ? " · primary" : ""}
-                                </span>
-                              </div>
-                            </li>
-                          ))}
-                        </ul>
+                        <div>
+                          {example.offerSelection === "combine" && (
+                            <p className="mb-2 text-[10px] leading-relaxed text-magenta">
+                              Combinations welcome — one person can take two or all three; the deal
+                              adds up.
+                            </p>
+                          )}
+                          <ul className="space-y-2">
+                            {example.offers.map((offer, i) => (
+                              <li key={i} className="flex items-start gap-2.5">
+                                <div className="p-1.5 bg-raise text-ash shrink-0 mt-0.5">
+                                  {offerIcons[offer.type]}
+                                </div>
+                                <div>
+                                  <p className="text-sm text-parchment">{offer.description}</p>
+                                  <span className="text-[10px] text-ash uppercase tracking-wide mt-0.5 inline-block">
+                                    {offer.type}
+                                    {i === 0 ? " · primary" : ""}
+                                  </span>
+                                </div>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
                       ) : (
                         <div className="flex items-start gap-2.5">
                           <div className="p-1.5 bg-raise text-ash shrink-0 mt-0.5">

@@ -85,6 +85,7 @@ export default function EditNeedPage() {
       urgency: 0,
       allowUrgentContact: false,
       offers: [],
+      offerSelection: "pick_one",
     },
   });
 
@@ -241,6 +242,7 @@ export default function EditNeedPage() {
           needCategory: need.needCategory || undefined,
           offerValue: need.offerValue || undefined,
           offers: restoredOffers,
+          offerSelection: need.offerSelection ?? "pick_one",
           locationName: need.locationName || undefined,
           destinationName: need.destinationName || undefined,
           urgency: need.urgency ?? 0,
@@ -279,6 +281,7 @@ export default function EditNeedPage() {
     // offer lines for them (the lanes were pre-filled with none).
     if (needType === "nothing" || isCommunityAsk) {
       delete (data as Partial<FormData>).offers;
+      delete (data as Partial<FormData>).offerSelection;
     }
     const res = await fetch(`/api/v1/needs/${needId}`, {
       method: "PATCH",
@@ -737,6 +740,36 @@ export default function EditNeedPage() {
                       </div>
                     </div>
                   ))}
+                </div>
+              )}
+              {multiOffer && (
+                <div className="mt-4 rounded border border-magenta/25 bg-magenta/[0.04] p-3.5">
+                  <p className="text-xs font-medium text-gold">how do your offers work?</p>
+                  <div className="mt-2 space-y-2">
+                    <label className="flex cursor-pointer items-start gap-2.5">
+                      <input
+                        type="radio"
+                        value="pick_one"
+                        className="mt-0.5 h-4 w-4 accent-[var(--c-sun)]"
+                        {...register("offerSelection")}
+                      />
+                      <span className="text-xs leading-relaxed text-parchment">
+                        <strong>one per person</strong> — each helper picks a single offer
+                      </span>
+                    </label>
+                    <label className="flex cursor-pointer items-start gap-2.5">
+                      <input
+                        type="radio"
+                        value="combine"
+                        className="mt-0.5 h-4 w-4 accent-[var(--c-sun)]"
+                        {...register("offerSelection")}
+                      />
+                      <span className="text-xs leading-relaxed text-parchment">
+                        <strong>combinations welcome</strong> — one person can take two or all three
+                        offers; the deal adds up
+                      </span>
+                    </label>
+                  </div>
                 </div>
               )}
               <div className="space-y-2">

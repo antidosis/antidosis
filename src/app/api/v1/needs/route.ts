@@ -337,6 +337,11 @@ export const POST = withApiHandler(async (req: NextRequest) => {
             ? stripOfferValues(offerLines)
             : offerLines
           : undefined) as Prisma.InputJsonValue | undefined,
+      // Alternatives vs combinations only mean something with 2+ lines.
+      offerSelection:
+        !isGiftRequest && offerLines && offerLines.length > 1
+          ? (data.offerSelection ?? "pick_one")
+          : null,
       needValue: freeExchange ? null : (data.needValue ?? null),
       needValueLow: freeExchange ? null : (data.needValue ?? null),
       needValueHigh: freeExchange ? null : (data.needValueHigh ?? null),

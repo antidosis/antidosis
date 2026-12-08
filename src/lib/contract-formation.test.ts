@@ -242,7 +242,7 @@ describe("createContractFromAcceptance", () => {
   it("snapshots the chosen offer line when the fulfiller picked one of several", async () => {
     const comboAcceptance = {
       ...mockAcceptance,
-      offerIndex: 2,
+      offerIndexes: [2],
       need: {
         ...mockAcceptance.need,
         offerType: "service",
@@ -273,7 +273,46 @@ describe("createContractFromAcceptance", () => {
     const createCall = mockCreate.mock.calls[0][0];
     expect(createCall.data.partyATerms).toContain("Offer accepted: $20 cash");
     const eventCall = mockContractEventCreate.mock.calls[0][0];
-    expect(eventCall.data.detail.offerIndex).toBe(2);
+    expect(eventCall.data.detail.offerIndexes).toEqual([2]);
     expect(eventCall.data.detail.chosenOffer).toBe("$20 cash");
+  });
+
+  it("snapshots every line of a combined pick (offer sets)", async () => {
+    const comboAcceptance = {
+      ...mockAcceptance,
+      offerIndexes: [0, 1, 2],
+      need: {
+        ...mockAcceptance.need,
+        offerType: "money",
+        offerDescription: "$500 cash",
+        offerValue: 500,
+        offers: [
+          { type: "money", description: "$500 cash", valueLow: 500, valueHigh: null },
+          { type: "service", description: "Two design sprints", valueLow: 250, valueHigh: null },
+          {
+            type: "item",
+            description: "A near-new whipper snipper",
+            valueLow: 250,
+            valueHigh: null,
+          },
+        ],
+      },
+    };
+    mockFindUnique
+      .mockResolvedValueOnce(comboAcceptance)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(comboAcceptance.need);
+    mockFindMany.mockResolvedValueOnce([]);
+    mockCreate.mockResolvedValueOnce({ id: "contract-1" });
+    mockUpdate.mockResolvedValueOnce({});
+
+    await createContractFromAcceptance("accept-1", "poster-1");
+
+    const createCall = mockCreate.mock.calls[0][0];
+    expect(createCall.data.partyATerms).toContain("Offers accepted: $500 cash");
+    expect(createCall.data.partyATerms).toContain("Two design sprints (≈$250)");
+    expect(createCall.data.partyATerms).toContain("whipper snipper (≈$250)");
+    const eventCall = mockContractEventCreate.mock.calls[0][0];
+    expect(eventCall.data.detail.offerIndexes).toEqual([0, 1, 2]);
   });
 });

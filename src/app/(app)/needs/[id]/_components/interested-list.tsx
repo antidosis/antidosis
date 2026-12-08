@@ -28,8 +28,8 @@ interface Acceptance {
   userId: string;
   message: string | null;
   status: string;
-  /** Offers v2: which offer line this fulfiller is taking (null = primary). */
-  offerIndex?: number | null;
+  /** Offers v2: which offer lines this fulfiller is taking (empty = poster decides). */
+  offerIndexes?: number[];
   posterMarkedComplete: boolean;
   fulfillerMarkedComplete: boolean;
   user: AcceptanceUser;
@@ -289,9 +289,13 @@ export function InterestedList({
             {a.message && (
               <p className="text-xs text-parchment mt-2 bg-inset p-2.5 rounded">{a.message}</p>
             )}
-            {a.offerIndex != null && offerLines?.[a.offerIndex] && (
+            {a.offerIndexes && a.offerIndexes.length > 0 && offerLines && (
               <p className="mt-2 text-[11px] text-sun">
-                Taking: {offerLines[a.offerIndex].description}
+                Taking:{" "}
+                {a.offerIndexes
+                  .map((i) => offerLines[i]?.description)
+                  .filter(Boolean)
+                  .join(" + ")}
               </p>
             )}
             {/* Poster review form inline */}

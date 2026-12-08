@@ -184,6 +184,10 @@ model Need {
   // offerValue columns so mobile builds and SERR keep working. Rows created
   // before this column get their offers derived from the legacy fields.
   offers             Json?     @map("offers")
+  // Offers v2: how multiple offer lines behave. "pick_one" (default) = each
+  // fulfiller takes exactly one line; "combine" = one fulfiller may take any
+  // several (or all) lines. Null/anything else behaves as "pick_one".
+  offerSelection     String?   @map("offer_selection")
   isLocal            Boolean   @default(true) @map("is_local")
   locationName       String?   @map("location_name")
   destinationName    String?   @map("destination_name")
@@ -252,9 +256,11 @@ model Acceptance {
   userId                  String   @map("user_id")
   message                 String?
   status                  String   @default("pending")
-  // Offers v2: which offer line (index into Need.offers) the fulfiller is
-  // taking. Null = the legacy single-offer flow / poster's choice.
-  offerIndex              Int?     @map("offer_index")
+  // Offers v2: which offer lines (index into Need.offers) the fulfiller is
+  // taking — always a non-empty set. One entry for "pick one" posts, several
+  // when the poster allows combinations. Empty array = the legacy flow
+  // (poster decides which offer applies).
+  offerIndexes        Int[]    @map("offer_indexes")
   posterMarkedComplete    Boolean  @default(false) @map("poster_marked_complete")
   fulfillerMarkedComplete Boolean  @default(false) @map("fulfiller_marked_complete")
   createdAt               DateTime @default(now()) @map("created_at")
