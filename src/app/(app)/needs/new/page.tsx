@@ -952,8 +952,8 @@ export default function CreateNeedPage() {
                         {...register("offerSelection")}
                       />
                       <span className="text-xs leading-relaxed text-parchment">
-                        <strong>Combinations welcome.</strong> One person can take two or all three
-                        offers — the deal adds up ($500 + two $250s makes a $1,000 job).
+                        <strong>Combinations welcome.</strong> One person can take on two or all
+                        three offers — the more they take, the more the deal is worth.
                       </span>
                     </label>
                   </div>
